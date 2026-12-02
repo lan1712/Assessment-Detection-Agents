@@ -1,0 +1,62 @@
+{
+  "assignment_id": "BT01",
+  "language": "cpp",
+  "template_code": "",
+  "submissions": [
+    {
+      "submission_id": "S01",
+      "student_id": "SV01",
+      "source_code": "#include <iostream>\r\n#include <vector>\r\n\r\nusing namespace std;\r\n\r\nclass Solution {\r\npublic:\r\n    int countPrimes(int n) {\r\n        if (n < 3) return 0;\r\n\r\n        vector<bool> isPrime(n, true);\r\n        isPrime[0] = isPrime[1] = false;\r\n\r\n        for (long long i = 2; i * i < n; ++i) {\r\n            if (isPrime[i]) {\r\n                for (long long j = i * i; j < n; j += i) {\r\n                    isPrime[j] = false;\r\n                }\r\n            }\r\n        }\r\n\r\n        int count = 0;\r\n        for (int i = 2; i < n; ++i) {\r\n            if (isPrime[i]) ++count;\r\n        }\r\n        return count;\r\n    }\r\n};\r\n\r\n// Thêm hàm main để chạy thử trên máy\r\nint main() {\r\n    Solution sol;\r\n    int n ;\r\n    cin >> n;\r\n    cout << sol.countPrimes(n) << endl;\r\n    return 0;\r\n}"
+    },
+    {
+      "submission_id": "S02",
+      "student_id": "SV02",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nbool kiemTra(int x)\r\n{\r\n    if (x < 2)\r\n        return false;\r\n\r\n    for (int i = 2; i < x; i++)\r\n    {\r\n        if (x % i == 0)\r\n            return false;\r\n    }\r\n\r\n    return true;\r\n}\r\n\r\nint main()\r\n{\r\n    int n, soLuong = 0;\r\n\r\n    cin >> n;\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        if (kiemTra(i))\r\n            soLuong++;\r\n    }\r\n\r\n    cout << soLuong;\r\n\r\n    return 0;\r\n}"
+    },
+    {
+      "submission_id": "S03",
+      "student_id": "SV03",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nint main(){\r\n\r\n    int n;\r\n    int tempt = 0;\r\n    cout << \"Nhap so nguyen to: \";\r\n    cin >> n;\r\n\r\n    if (n < 2) {\r\n        cout << \"Khong co so nguyen to nho hon 2\" << endl;\r\n        return 0;\r\n    }\r\n\r\n    for (int i = 2; i < n; i++) {\r\n\r\n        bool check = true;\r\n\r\n        for (int j = 2; j < i; j++) {\r\n            if (i % j == 0) {\r\n                check = false;\r\n                break;\r\n            }\r\n        }\r\n\r\n        if (check == true) {\r\n            tempt++;\r\n        }\r\n    }\r\n\r\n    cout << tempt << endl;\r\n}"
+    },
+    {
+      "submission_id": "S04",
+      "student_id": "SV04",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nint main()\r\n{\r\n    int n, m = 0;\r\n\r\n    cin >> n;\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        int count = 0;\r\n\r\n        for (int j = 2; j < i; j++)\r\n        {\r\n            if (i % j == 0)\r\n            {\r\n                count++;\r\n            }\r\n        }\r\n\r\n        if (count == 0)\r\n        {\r\n            m++;\r\n        }\r\n    }\r\n\r\n    cout << m << endl;\r\n}"
+    },
+    {
+      "submission_id": "S05",
+      "student_id": "SV05",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nint main()\r\n{\r\n    int n, ketQua = 0;\r\n\r\n    cin >> n;\r\n\r\n    bool a[100001] = {};\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        if (a[i] == false)\r\n        {\r\n            ketQua++;\r\n\r\n            for (int j = i * 2; j < n; j += i)\r\n            {\r\n                a[j] = true;\r\n            }\r\n        }\r\n    }\r\n\r\n    cout << ketQua ;\r\n\r\n    return 0;\r\n}"
+    },
+    {
+      "submission_id": "S06",
+      "student_id": "SV06",
+      "source_code": "\r\n#include <iostream>\r\n#include <string>\r\n#include <vector>\r\n\r\nusing namespace std;\r\n\r\nclass NguyenBan {\r\n    public:\r\n    int countPrimes(int n) {\r\n        int cnt = 0;\r\n        vector<bool> prime(n + 1, true);\r\n        prime[0] = prime[1] = false;\r\n        for (int i = 2; i < n; i++) {\r\n            if (prime[i]) {\r\n                cnt++;\r\n                for (int j = i * 2; j < n; j = j + i) {\r\n                    prime[j] = 0;\r\n                }\r\n            }\r\n        }\r\n        return cnt;\r\n    }\r\n};\r\n\r\n\r\n\r\n\r\nint main() {\r\n    NguyenBan nb;\r\n    int n;\r\n    cout << \"Enter a number: \";\r\n    if (!(cin >> n) || n < 0) {\r\n        cout << \"Please enter a non-negative integer.\" << endl;\r\n        return 1;\r\n    }\r\n    cout << nb.countPrimes(n) << '\\n';\r\n    return 0;\r\n}\r\n"
+    },
+    {
+      "submission_id": "S07",
+      "student_id": "SV07",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nint main()\r\n{\r\n    int n, dem = 0;\r\n\r\n    cin >> n;\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        int demUoc = 0;\r\n\r\n        for (int j = 2; j < i; j++)\r\n        {\r\n            if (i % j == 0)\r\n            {\r\n                demUoc++;\r\n            }\r\n        }\r\n\r\n        if (demUoc == 0)\r\n        {\r\n            dem++;\r\n        }\r\n    }\r\n\r\n    cout << dem << endl;\r\n}"
+    },
+    {
+      "submission_id": "S08",
+      "student_id": "SV08",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nbool laSoNguyenTo(int so) {\r\n    if (so < 2) return false;\r\n    for (int uoc = 2; uoc * uoc <= so; ++uoc) {\r\n        if (so % uoc == 0) return false;\r\n    }\r\n    return true;\r\n}\r\n\r\nint demSoNguyenTo(int n) {\r\n    int bienDem = 0;\r\n    for (int so = 2; so < n; ++so) {\r\n        if (laSoNguyenTo(so)) {\r\n            ++bienDem;\r\n        }\r\n    }\r\n    return bienDem;\r\n}\r\n\r\nint main() {\r\n    int n;\r\n    cin >> n;\r\n    cout << demSoNguyenTo(n) << '\\n';\r\n    return 0;\r\n}"
+    },
+    {
+      "submission_id": "S09",
+      "student_id": "SV09",
+      "source_code": "#include <iostream>\r\nusing namespace std;\r\n\r\nint main()\r\n{\r\n    int n, m = 0;\r\n\r\n    cin >> n;\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        int count = 0;\r\n\r\n        for (int j = 2; j < i; j++)\r\n        {\r\n            if (i % j == 0)\r\n            {\r\n                count++;\r\n            }\r\n        }\r\n\r\n        if (count == 0)\r\n        {\r\n            m++;\r\n        }\r\n    }\r\n\r\n    cout << m << endl;\r\n}"
+    },
+    {
+      "submission_id": "S10",
+      "student_id": "SV10",
+      "source_code": "#include <iostream>\n#include <vector>\n#include <cmath>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int countPrimes(int n) {\n        if (n <= 2) {\n            return 0;\n        }\n\n        vector<bool> prime(n, true);\n        prime[0] = false;\n        prime[1] = false;\n\n        for (int i = 2; i <= sqrt(n - 1); i++) {\n            if (prime[i]) {\n                for (int j = i * i; j < n; j += i) {\n                    prime[j] = false;\n                }\n            }\n        }\n\n        int result = 0;\n\n        for (int k = 2; k < n; k++) {\n            result += prime[k];\n        }\n\n        return result;\n    }\n};\n\nint main() {\n    Solution sol;\n    int n;\n    cin >> n;\n    cout << sol.countPrimes(n) << endl;\n    return 0;\n}"
+    },
+    {
+      "submission_id": "S11",
+      "student_id": "SV11",
+      "source_code": "#include <iostream>\r\n#include <cmath>\r\nusing namespace std;\r\n\r\nint main()\r\n{\r\n    int n, dem = 0;\r\n\r\n    cin >> n;\r\n\r\n    for (int i = 2; i < n; i++)\r\n    {\r\n        int laNguyenTo = 1;\r\n\r\n        for (int j = 2; j <= sqrt(i); j++)\r\n        {\r\n            if (i % j == 0)\r\n            {\r\n                laNguyenTo = 0;\r\n                break;\r\n            }\r\n        }\r\n\r\n        if (laNguyenTo == 1)\r\n            dem++;\r\n    }\r\n\r\n    cout << dem  ;\r\n\r\n    return 0;\r\n}"
+    }
+  ]
+}

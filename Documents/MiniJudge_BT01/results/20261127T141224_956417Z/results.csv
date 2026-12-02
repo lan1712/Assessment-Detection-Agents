@@ -1,0 +1,11 @@
+﻿submission_id,test_case_id,input,expected_output,actual_output,status,executed,cpu_seconds,wall_seconds,cg_memory_kb,max_rss_kb,exitcode,isolate_returncode
+H03,TC01,10,4,"4
+",AC,True,0.003,0.004,492,3972,0,0
+H03,TC02,0,0,"0
+",AC,True,0.004,0.004,476,3984,0,0
+H03,TC03,2,0,"0
+",AC,True,0.004,0.004,468,3996,0,0
+H03,TC04,50,15,"15
+",AC,True,0.004,0.004,488,3984,0,0
+H03,TC05,5000000,348513,"348513
+",AC,True,0.023,0.024,980,4396,0,0

@@ -1,0 +1,75 @@
+
+{
+  "problem_id": "BT01",
+  "problem_name": "Count Primes",
+  "rubric_version": "1.0",
+  "max_score": 10,
+  "criteria": [
+    {
+      "id": "C01",
+      "name": "Correctness",
+      "max_score": 5,
+      "evaluation_method": "sandbox",
+      "total_test_cases": 5,
+      "score_per_passed_test": 1
+    },
+    {
+      "id": "O01",
+      "name": "Time Complexity",
+      "max_score": 2,
+      "evaluation_method": "code_analysis",
+      "levels": [
+        {"description": "O(N) or O(N log log N)", "score": 2},
+        {"description": "O(N log N)", "score": 1.5},
+        {"description": "O(N sqrt(N))", "score": 1},
+        {"description": "O(N^2)", "score": 0.5},
+        {"description": "Unsatisfactory", "score": 0}
+      ]
+    },
+    {
+      "id": "O02",
+      "name": "Space Complexity",
+      "max_score": 1,
+      "evaluation_method": "code_analysis",
+      "levels": [
+        {"description": "Appropriate memory usage", "score": 1},
+        {"description": "Redundant memory usage", "score": 0.5},
+        {"description": "Unsatisfactory", "score": 0}
+      ]
+    },
+    {
+      "id": "Q01",
+      "name": "Naming Convention",
+      "max_score": 0.5,
+      "allowed_scores": [0, 0.25, 0.5]
+    },
+    {
+      "id": "Q02",
+      "name": "Readability",
+      "max_score": 0.5,
+      "allowed_scores": [0, 0.25, 0.5]
+    },
+    {
+      "id": "Q03",
+      "name": "Code Structure",
+      "max_score": 0.5,
+      "allowed_scores": [0, 0.25, 0.5]
+    },
+    {
+      "id": "Q04",
+      "name": "Redundancy and Best Practices",
+      "max_score": 0.5,
+      "allowed_scores": [0, 0.25, 0.5]
+    }
+  ],
+  "grading_rules": {
+    "partial_credit": true,
+    "require_sandbox_evidence": true,
+    "require_score_explanation": true,
+    "automatic_similarity_penalty": false,
+    "high_similarity_requires_review": true,
+    "suspected_hardcode_requires_review": true,
+    "allow_complete_solution_in_feedback": false,
+    "validate_total_score": true
+  }
+}

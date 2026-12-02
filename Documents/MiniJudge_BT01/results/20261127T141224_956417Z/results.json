@@ -1,0 +1,153 @@
+{
+  "problem_id": "BT01",
+  "test_version": "1.0",
+  "engine": "isolate",
+  "isolate_version": "The process isolator 2.7\n(c) 2012--2026 Martin Mares and Bernard Blackham",
+  "compiler": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "run_limits": {
+    "cpu_seconds": 2,
+    "wall_seconds": 5,
+    "memory_kb": 131072,
+    "processes": 1,
+    "file_kb": 1024
+  },
+  "compile_limits": {
+    "cpu_seconds": 20,
+    "wall_seconds": 40,
+    "memory_kb": 524288,
+    "processes": 32,
+    "file_kb": 16384
+  },
+  "submissions": [
+    {
+      "submission_id": "H03",
+      "source_sha256": "41444aa49229149538469f705b9b61b275e71cc5dd8e84721744d60a947e2d2e",
+      "compilation_status": "AC",
+      "correctness_score": 5,
+      "max_correctness": 5,
+      "tests": [
+        {
+          "submission_id": "H03",
+          "test_case_id": "TC01",
+          "input": "10",
+          "expected_output": "4",
+          "actual_output": "4\n",
+          "status": "AC",
+          "executed": true,
+          "cpu_seconds": "0.003",
+          "wall_seconds": "0.004",
+          "cg_memory_kb": "492",
+          "max_rss_kb": "3972",
+          "exitcode": "0",
+          "isolate_returncode": 0,
+          "metadata": {
+            "time": "0.003",
+            "time-wall": "0.004",
+            "max-rss": "3972",
+            "csw-voluntary": "5",
+            "csw-forced": "3",
+            "cg-mem": "492",
+            "exitcode": "0"
+          }
+        },
+        {
+          "submission_id": "H03",
+          "test_case_id": "TC02",
+          "input": "0",
+          "expected_output": "0",
+          "actual_output": "0\n",
+          "status": "AC",
+          "executed": true,
+          "cpu_seconds": "0.004",
+          "wall_seconds": "0.004",
+          "cg_memory_kb": "476",
+          "max_rss_kb": "3984",
+          "exitcode": "0",
+          "isolate_returncode": 0,
+          "metadata": {
+            "time": "0.004",
+            "time-wall": "0.004",
+            "max-rss": "3984",
+            "csw-voluntary": "5",
+            "csw-forced": "4",
+            "cg-mem": "476",
+            "exitcode": "0"
+          }
+        },
+        {
+          "submission_id": "H03",
+          "test_case_id": "TC03",
+          "input": "2",
+          "expected_output": "0",
+          "actual_output": "0\n",
+          "status": "AC",
+          "executed": true,
+          "cpu_seconds": "0.004",
+          "wall_seconds": "0.004",
+          "cg_memory_kb": "468",
+          "max_rss_kb": "3996",
+          "exitcode": "0",
+          "isolate_returncode": 0,
+          "metadata": {
+            "time": "0.004",
+            "time-wall": "0.004",
+            "max-rss": "3996",
+            "csw-voluntary": "5",
+            "csw-forced": "5",
+            "cg-mem": "468",
+            "exitcode": "0"
+          }
+        },
+        {
+          "submission_id": "H03",
+          "test_case_id": "TC04",
+          "input": "50",
+          "expected_output": "15",
+          "actual_output": "15\n",
+          "status": "AC",
+          "executed": true,
+          "cpu_seconds": "0.004",
+          "wall_seconds": "0.004",
+          "cg_memory_kb": "488",
+          "max_rss_kb": "3984",
+          "exitcode": "0",
+          "isolate_returncode": 0,
+          "metadata": {
+            "time": "0.004",
+            "time-wall": "0.004",
+            "max-rss": "3984",
+            "csw-voluntary": "5",
+            "csw-forced": "4",
+            "cg-mem": "488",
+            "exitcode": "0"
+          }
+        },
+        {
+          "submission_id": "H03",
+          "test_case_id": "TC05",
+          "input": "5000000",
+          "expected_output": "348513",
+          "actual_output": "348513\n",
+          "status": "AC",
+          "executed": true,
+          "cpu_seconds": "0.023",
+          "wall_seconds": "0.024",
+          "cg_memory_kb": "980",
+          "max_rss_kb": "4396",
+          "exitcode": "0",
+          "isolate_returncode": 0,
+          "metadata": {
+            "time": "0.023",
+            "time-wall": "0.024",
+            "max-rss": "4396",
+            "csw-voluntary": "5",
+            "csw-forced": "6",
+            "cg-mem": "980",
+            "exitcode": "0"
+          }
+        }
+      ]
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,50 @@
+{
+  "problem_id": "BT01",
+  "problem_name": "Count Primes",
+  "version": "1.0",
+  "total_test_cases": 5,
+  "time_limit_ms": null,
+  "memory_limit_kb": null,
+  "test_cases": [
+    {
+      "test_case_id": "TC01",
+      "name": "Normal Input",
+      "type": "functional",
+      "input": "10\n",
+      "expected_output": "4\n",
+      "weight": 1
+    },
+    {
+      "test_case_id": "TC02",
+      "name": "Minimum Boundary",
+      "type": "boundary",
+      "input": "0\n",
+      "expected_output": "0\n",
+      "weight": 1
+    },
+    {
+      "test_case_id": "TC03",
+      "name": "Prime Boundary",
+      "type": "boundary",
+      "input": "2\n",
+      "expected_output": "0\n",
+      "weight": 1
+    },
+    {
+      "test_case_id": "TC04",
+      "name": "Composite Number Handling",
+      "type": "functional",
+      "input": "50\n",
+      "expected_output": "15\n",
+      "weight": 1
+    },
+    {
+      "test_case_id": "TC05",
+      "name": "Maximum Boundary",
+      "type": "boundary_performance",
+      "input": "5000000\n",
+      "expected_output": "348513\n",
+      "weight": 1
+    }
+  ]
+}
