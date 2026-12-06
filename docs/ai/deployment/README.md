@@ -6,6 +6,8 @@ description: Define deployment process, infrastructure, and release procedures
 
 # Deployment Strategy
 
+The backend's implemented deployment pipeline is documented in [Cloudflare Workers deployment](cloudflare.md).
+
 ## Infrastructure
 
 **Where will the application run?**

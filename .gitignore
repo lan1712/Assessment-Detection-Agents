@@ -5,3 +5,9 @@ coverage/
 .env.*
 !.env.example
 *.log
+.wrangler/
+worker-dist/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+wrangler.deploy.json

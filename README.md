@@ -4,7 +4,7 @@ Source base cho Google login, logout và xác thực session. Tham khảo cách 
 
 ## Cài đặt
 
-Yêu cầu Node.js >= 20.19 và Docker Desktop đang chạy.
+Yêu cầu Node.js >= 22.13 và Docker Desktop đang chạy.
 
 ```powershell
 npm install
@@ -74,11 +74,12 @@ flowchart LR
   Middleware --> Service
 ```
 
-Giữ mô hình routes → services → repositories của `code-arena`; hiện chưa đưa Cloudflare Workflows, Hyperdrive hoặc các module chấm bài vào source base.
+Backend entry points: Node.js (`src/index.ts`) and Cloudflare Workers (`src/worker.ts`). Workers connects to PostgreSQL through Hyperdrive. Grading modules are not implemented.
 
 ## Kiểm tra và build
 
 ```powershell
+npm run lint
 npm run typecheck
 npm test
 npm run build
@@ -90,3 +91,7 @@ npm start
 Dependency audit hiện còn cảnh báo mức moderate ở chuỗi dependency phát triển của `drizzle-kit` (`@esbuild-kit` / `esbuild`). Các package này không dùng trong HTTP server production. Không chạy `npm audit fix --force` vì đề xuất hiện tại hạ Drizzle Kit về phiên bản cũ không tương thích.
 
 Tài liệu tham khảo: [Hono Node.js](https://hono.dev/docs/getting-started/nodejs), [Drizzle PostgreSQL](https://orm.drizzle.team/docs/get-started-postgresql).
+
+## Cloudflare Workers and CI/CD
+
+See the [deployment guide](docs/ai/deployment/cloudflare.md) for Hyperdrive setup, the GitHub `cloudflare-dev` environment, and automatic deployment from `dev`. Run `npm run build:worker` to bundle without deploying.
