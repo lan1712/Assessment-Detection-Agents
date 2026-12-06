@@ -1,0 +1,8 @@
+# REVIEW only. Do not rename to active CODEOWNERS before rules/permissions review.
+# /apps/web/                  @Dieu-Dinh
+# /apps/backend/              @nghia1408 @Thanh-Tai-0990
+# /services/judge/            @huytpd1501
+# /services/ai-harness/       @lan1712
+# /research/                  @NguyenVu137
+# /contracts/                 @nghia1408 @Thanh-Tai-0990
+# Both shared backend owners must review shared changes; CODEOWNERS alone does not enforce this.
