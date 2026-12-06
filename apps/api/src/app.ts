@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { swaggerUI } from "@hono/swagger-ui";
+import { openApiDocument } from "./openapi.js";
 import type { Config } from "./config.js";
 import type { GoogleOAuth } from "./auth/google.js";
 import { loadUser } from "./auth/session.js";
@@ -10,6 +12,8 @@ import type { AppEnv } from "./types.js";
 export function createApp(deps: { config: Config; auth: AuthService; google: GoogleOAuth | null; checkDatabase: () => Promise<void> }) {
   const app = new Hono<AppEnv>();
   app.use("*", secureHeaders());
+  app.get("/api/openapi.json", (c) => c.json(openApiDocument));
+  app.get("/api/docs", swaggerUI({ url: "/api/openapi.json", version: "5.32.6", withCredentials: true, validatorUrl: "" }));
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/ready", async (c) => {
     try { await deps.checkDatabase(); return c.json({ ok: true }); }

@@ -30,6 +30,12 @@ Không commit `.env`. Không cần OAuth credentials để chạy unit tests; lo
 
 ## API
 
+Swagger UI: http://localhost:3000/api/docs. OpenAPI 3.1 JSON: http://localhost:3000/api/openapi.json.
+
+Trang Swagger mô tả cả 6 endpoint hiện có, response schema, mã lỗi và xác thực bằng cookie `assessment_session`. Mở `/api/auth/google` trong trình duyệt để đăng nhập, sau đó quay lại Swagger cùng origin để dùng **Try it out** cho `/api/auth/me` và `/api/auth/logout`. Cookie HttpOnly được trình duyệt gửi tự động; nút **Authorize** không thể tự thiết lập cookie này. Luồng Google OAuth cần điều hướng trình duyệt, không chạy trực tiếp bằng **Try it out**.
+
+Swagger UI tải JavaScript/CSS từ jsDelivr (phiên bản cố định); trình duyệt cần truy cập được CDN. Đặc tả JSON không phụ thuộc CDN. Khi thêm hoặc sửa endpoint, cập nhật `apps/api/src/openapi.ts`; schema `User` được sinh từ Zod schema dùng chung.
+
 | Method | Endpoint | Hành vi |
 | --- | --- | --- |
 | GET | `/api/health` | Liveness, không truy vấn DB |
