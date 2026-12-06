@@ -37,12 +37,12 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy Cloudflare dev
+    name: Deploy Cloudflare api dev
     needs: verify
     if: github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: cloudflare-dev
+    environment: API Dev
     concurrency:
       group: cloudflare-dev
       cancel-in-progress: false
