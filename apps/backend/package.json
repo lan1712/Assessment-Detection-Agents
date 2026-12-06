@@ -1,0 +1,6 @@
+{
+  "name": "@codentity/backend",
+  "private": true,
+  "version": "0.0.0",
+  "description": "REVIEW scaffold only; no application dependencies or runtime yet"
+}

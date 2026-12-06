@@ -1,0 +1,12 @@
+{
+  "name": "codentity-ai-review",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": [
+    "apps/web",
+    "apps/backend"
+  ],
+  "engines": {
+    "node": ">=24 <25"
+  }
+}
