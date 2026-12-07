@@ -23,8 +23,9 @@ function fixture(production = false) {
   const auth = createAuthService(repo, "teacher@example.com");
   const google: GoogleOAuth = { authorizationUrl: vi.fn(() => "https://accounts.google.com/o/oauth2/v2/auth"), exchange: vi.fn(async () => profile) };
   const checkDatabase = vi.fn(async () => {});
-  const app = createApp({ config, auth, google, checkDatabase });
-  return { app, auth, repo, config, google, sessions, checkDatabase };
+  const assignmentRepository = { create: vi.fn(), find: vi.fn(), list: vi.fn(), update: vi.fn(), delete: vi.fn() };
+  const app = createApp({ config, auth, google, checkDatabase, assignmentRepository });
+  return { app, auth, repo, config, google, sessions, checkDatabase, assignmentRepository };
 }
 
 function flowCookies(response: Response) {

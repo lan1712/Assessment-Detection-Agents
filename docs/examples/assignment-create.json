@@ -1,0 +1,44 @@
+{
+  "code": "BT01",
+  "title": "Đếm số nguyên tố",
+  "statementMd": "Nhập số nguyên N. In ra số lượng số nguyên tố nhỏ hơn N. Ví dụ N = 10 thì kết quả là 4.",
+  "languages": ["cpp", "python"],
+  "starterCode": {
+    "cpp": "#include <iostream>\nint main() {\n  // Viết lời giải ở đây\n}\n",
+    "python": "# Đọc N và in kết quả\n"
+  },
+  "deadlineAt": null,
+  "timeLimitMs": 2000,
+  "memoryLimitMb": 128,
+  "testCases": [
+    { "input": "10\n", "expectedOutput": "4\n", "isSample": true, "weight": 1 },
+    { "input": "0\n", "expectedOutput": "0\n", "isSample": false, "weight": 1 },
+    { "input": "2\n", "expectedOutput": "0\n", "isSample": false, "weight": 1 },
+    { "input": "50\n", "expectedOutput": "15\n", "isSample": false, "weight": 1 },
+    { "input": "5000000\n", "expectedOutput": "348513\n", "isSample": false, "weight": 1 }
+  ],
+  "rubric": [
+    {
+      "key": "correctness", "name": "Đúng đắn", "description": "Điểm theo tổng trọng số test vượt qua chia tổng trọng số, nhân maxPoints.",
+      "maxPoints": 5, "evaluationMethod": "sandbox", "levels": []
+    },
+    {
+      "key": "optimization", "name": "Tối ưu thuật toán", "description": "Đánh giá độ phức tạp thời gian và bộ nhớ.",
+      "maxPoints": 3, "evaluationMethod": "code_analysis",
+      "levels": [
+        { "points": 3, "description": "Thuật toán và bộ nhớ phù hợp giới hạn đề bài." },
+        { "points": 1, "description": "Còn thao tác hoặc bộ nhớ dư thừa đáng kể." },
+        { "points": 0, "description": "Chưa đáp ứng yêu cầu tối ưu." }
+      ]
+    },
+    {
+      "key": "style", "name": "Phong cách code", "description": "Tên biến, khả năng đọc và cấu trúc chương trình.",
+      "maxPoints": 2, "evaluationMethod": "code_analysis",
+      "levels": [
+        { "points": 2, "description": "Code rõ ràng, có cấu trúc hợp lý." },
+        { "points": 1, "description": "Đọc được nhưng còn điểm cần cải thiện." },
+        { "points": 0, "description": "Code khó đọc, thiếu cấu trúc." }
+      ]
+    }
+  ]
+}

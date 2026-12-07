@@ -29,6 +29,9 @@ describe("Cloudflare Worker", () => {
     const response = await worker.fetch(new Request("https://assessment.example/api/auth/me"), env, { waitUntil: () => {} });
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "unauthenticated" });
+    const assignments = await worker.fetch(new Request("https://assessment.example/api/assignments"), env, { waitUntil: () => {} });
+    expect(assignments.status).toBe(401);
+    expect(await assignments.json()).toEqual({ error: "unauthenticated" });
   });
 
   it("rejects an insecure production origin before connecting to the database", async () => {

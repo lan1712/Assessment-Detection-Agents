@@ -8,6 +8,7 @@ function fixture() {
     auth: { signIn: vi.fn(), logout: vi.fn(), userForSession: vi.fn() },
     google: null,
     checkDatabase: vi.fn(),
+    assignmentRepository: { create: vi.fn(), find: vi.fn(), list: vi.fn(), update: vi.fn(), delete: vi.fn() },
   });
   return app;
 }
@@ -25,6 +26,8 @@ describe("API documentation", () => {
     expect(operations.sort()).toEqual([
       "GET /api/auth/google", "GET /api/auth/google/callback", "GET /api/auth/me",
       "GET /api/health", "GET /api/ready", "POST /api/auth/logout",
+      "POST /api/assignments", "GET /api/assignments", "GET /api/assignments/{id}",
+      "PATCH /api/assignments/{id}", "DELETE /api/assignments/{id}",
     ].sort());
     expect(doc.components.securitySchemes.sessionCookie).toEqual({
       type: "apiKey", in: "cookie", name: "assessment_session",
@@ -35,6 +38,10 @@ describe("API documentation", () => {
     expect(doc.paths["/api/auth/google/callback"].get.responses["400"].content["application/json"].schema.properties.error.enum)
       .toEqual(["invalid_oauth_state", "oauth_denied", "missing_oauth_code"]);
     expect(doc.components.schemas.User.required).toEqual(["id", "email", "name", "avatarUrl", "role"]);
+    expect(doc.paths["/api/assignments"].post.security).toEqual([{ sessionCookie: [] }]);
+    expect(doc.paths["/api/assignments"].post.responses["201"]).toBeDefined();
+    expect(doc.paths["/api/assignments/{id}"].delete.responses["204"]).not.toHaveProperty("content");
+    expect(doc.components.schemas.AssignmentCreate.required).toContain("rubric");
   });
 
   it("serves Swagger UI pointing to the same-origin spec with cookie requests and no external validator", async () => {

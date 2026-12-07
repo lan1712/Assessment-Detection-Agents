@@ -1,6 +1,7 @@
 import { userSchema } from "@assessment/shared";
 import { z } from "zod";
 import { SESSION_COOKIE } from "./auth/session.js";
+import { assignmentOpenApiPaths, assignmentOpenApiSchemas } from "./openapi-assignments.js";
 
 const json = (schema: object) => ({ "application/json": { schema } });
 const ok = { description: "Thành công.", content: json({ $ref: "#/components/schemas/Ok" }) };
@@ -27,8 +28,10 @@ export const openApiDocument = {
   tags: [
     { name: "System", description: "Trạng thái ứng dụng và kết nối database." },
     { name: "Auth", description: "Google OAuth, thông tin người dùng và đăng xuất." },
+    { name: "Assignments", description: "Tạo, xem, sửa, xóa bài tập cùng test case và rubric." },
   ],
   paths: {
+    ...assignmentOpenApiPaths,
     "/api/health": {
       get: {
         operationId: "getHealth", tags: ["System"], summary: "Kiểm tra ứng dụng đang chạy",
@@ -115,6 +118,7 @@ export const openApiDocument = {
       },
     },
     schemas: {
+      ...assignmentOpenApiSchemas,
       User: z.toJSONSchema(userSchema),
       Ok: { type: "object", required: ["ok"], properties: { ok: { type: "boolean", const: true } } },
     },
