@@ -1,4 +1,5 @@
 import { z } from "zod";
+export * from "./assignments.ts";
 
 export const roleSchema = z.enum(["teacher", "student"]);
 export const userSchema = z.object({

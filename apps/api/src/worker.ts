@@ -5,6 +5,7 @@ import { parseConfig } from "./config.js";
 import { createDatabase } from "./db/client.js";
 import { createAuthRepository } from "./repositories/auth.js";
 import { createAuthService } from "./services/auth.js";
+import { createAssignmentRepository } from "./repositories/assignments.js";
 
 export interface WorkerEnv {
   HYPERDRIVE: { connectionString: string };
@@ -29,7 +30,7 @@ export default {
     const database = createDatabase(config.DATABASE_URL, 5);
     try {
       const auth = createAuthService(createAuthRepository(database.db), config.BOOTSTRAP_TEACHER_EMAIL);
-      const app = createApp({ config, auth, google: createGoogleOAuth(config), checkDatabase: async () => { await database.db.execute(sql`select 1`); } });
+      const app = createApp({ config, auth, assignmentRepository: createAssignmentRepository(database.db), google: createGoogleOAuth(config), checkDatabase: async () => { await database.db.execute(sql`select 1`); } });
       return await app.fetch(request);
     } finally {
       ctx.waitUntil(database.close());

@@ -7,11 +7,12 @@ import { parseConfig } from "./config.js";
 import { createDatabase } from "./db/client.js";
 import { createAuthRepository } from "./repositories/auth.js";
 import { createAuthService } from "./services/auth.js";
+import { createAssignmentRepository } from "./repositories/assignments.js";
 
 const config = parseConfig(process.env);
 const database = createDatabase(config.DATABASE_URL);
 const auth = createAuthService(createAuthRepository(database.db), config.BOOTSTRAP_TEACHER_EMAIL);
-const app = createApp({ config, auth, google: createGoogleOAuth(config), checkDatabase: async () => { await database.db.execute(sql`select 1`); } });
+const app = createApp({ config, auth, assignmentRepository: createAssignmentRepository(database.db), google: createGoogleOAuth(config), checkDatabase: async () => { await database.db.execute(sql`select 1`); } });
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => console.log(`API listening on http://localhost:${info.port}`));
 
 let stopping = false;

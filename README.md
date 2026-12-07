@@ -1,6 +1,6 @@
 # Assessment Detection Agents
 
-Source base cho Google login, logout và xác thực session. Tham khảo cách tổ chức của `code-arena`; backend chạy bằng Hono trên Node.js, dữ liệu dùng PostgreSQL + Drizzle. Chưa triển khai bài tập, chấm bài hoặc AI.
+Backend cho Google login, logout, session và quản lý bài tập (đề, test case, rubric). Tham khảo cách tổ chức của `code-arena`; backend chạy bằng Hono trên Node.js, dữ liệu dùng PostgreSQL + Drizzle. Chưa triển khai nộp bài, chấm bài hoặc AI.
 
 ## Cài đặt
 
@@ -32,7 +32,7 @@ Không commit `.env`. Không cần OAuth credentials để chạy unit tests; lo
 
 Swagger UI: http://localhost:3000/api/docs. OpenAPI 3.1 JSON: http://localhost:3000/api/openapi.json.
 
-Trang Swagger mô tả cả 6 endpoint hiện có, response schema, mã lỗi và xác thực bằng cookie `assessment_session`. Mở `/api/auth/google` trong trình duyệt để đăng nhập, sau đó quay lại Swagger cùng origin để dùng **Try it out** cho `/api/auth/me` và `/api/auth/logout`. Cookie HttpOnly được trình duyệt gửi tự động; nút **Authorize** không thể tự thiết lập cookie này. Luồng Google OAuth cần điều hướng trình duyệt, không chạy trực tiếp bằng **Try it out**.
+Trang Swagger mô tả cả 11 thao tác API hiện có, response schema, mã lỗi và xác thực bằng cookie `assessment_session`. Mở `/api/auth/google` trong trình duyệt để đăng nhập, sau đó quay lại Swagger cùng origin để dùng **Try it out** cho `/api/auth/me` và `/api/auth/logout`. Cookie HttpOnly được trình duyệt gửi tự động; nút **Authorize** không thể tự thiết lập cookie này. Luồng Google OAuth cần điều hướng trình duyệt, không chạy trực tiếp bằng **Try it out**.
 
 Swagger UI tải JavaScript/CSS từ jsDelivr (phiên bản cố định); trình duyệt cần truy cập được CDN. Đặc tả JSON không phụ thuộc CDN. Khi thêm hoặc sửa endpoint, cập nhật `apps/api/src/openapi.ts`; schema `User` được sinh từ Zod schema dùng chung.
 
@@ -44,6 +44,13 @@ Swagger UI tải JavaScript/CSS từ jsDelivr (phiên bản cố định); trìn
 | GET | `/api/auth/google/callback` | Đổi code lấy token, đọc profile Google đã xác minh email, tạo session |
 | GET | `/api/auth/me` | Trả thông tin người dùng hiện tại; 401 nếu chưa đăng nhập |
 | POST | `/api/auth/logout` | Thu hồi session và xóa cookie; gọi nhiều lần được |
+| POST | `/api/assignments` | Giáo viên tạo bài tập, test case và rubric |
+| GET | `/api/assignments` | Danh sách bài tập theo quyền, có phân trang |
+| GET | `/api/assignments/:id` | Chi tiết; sinh viên chỉ nhận test mẫu |
+| PATCH | `/api/assignments/:id` | Chủ bài sửa trường được gửi |
+| DELETE | `/api/assignments/:id` | Chủ bài xóa bài và cascade test/rubric |
+
+Xem [hướng dẫn luồng assignments](docs/ai/implementation/assignments-guide.md) để hiểu route → service → repository → database. [Body JSON mẫu](docs/examples/assignment-create.json) dùng để thử POST bằng Postman; cần cookie của teacher. Ba bảng mới được tạo bằng `npm run db:migrate`. Chưa có submissions nên chưa áp dụng khóa sửa/xóa bài sau khi có bài nộp.
 
 Cookie `assessment_session`: HttpOnly, SameSite=Lax, Secure khi dùng HTTPS; thời hạn cố định 7 ngày. PostgreSQL chỉ lưu SHA-256 của token. Session hết hạn bị từ chối khi truy vấn. Source base chưa có tác vụ dọn session hết hạn.
 
