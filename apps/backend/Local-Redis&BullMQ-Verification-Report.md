@@ -73,11 +73,25 @@ Executed from isolated directory `local-evidence/redis-bullmq-test/` (`exit code
 - [x] **Synthetic Enqueue/Consume Log:** Captured full `PING` -> `ENQUEUE` -> `CONSUME` -> `COMPLETED` -> `CLEANUP` execution output with exit code `0`.
 - [x] **Versions & Blockers Documented:** Recorded exact runtime versions (Node `v24.23.0`, Redis `7.x` on Ubuntu 24.04 WSL2) and blockers (Windows Redis `3.0.504` rejected due to `< 5.0.0` constraint; mandatory explicit `ioredis` dependency).
 - [x] **No Separate Backend Created:** Kept test artifacts strictly inside ignored `local-evidence/` without introducing any secondary backend package or duplicate lockfile.
+## Summary
+- Consolidated the local Redis & BullMQ queue verification report into a single review file at `apps/backend/review/W23-TV6-01-queue-setup.md` and removed duplicate report files.
+- Documented exact verified versions: `bullmq@6.7.13`, `ioredis@6.1.1`, `Redis server 8.0.5` (Ubuntu 24.04.5 LTS on WSL2), `Node.js 24.23.0`, and `npm 11.6.1`.
+- Added step-by-step isolated PoC reproduction steps, synthetic `enqueue`/`consume` execution evidence (`exit code 0`), and the approved internal evidence-sharing policy.
+- Clarified separate Redis connection policies (`maxRetriesPerRequest` bounded/default for API Producers vs. `null` for Background Workers).
+- Aligned workspace ownership and dependency approval workflow with `@nghia1408` (retaining a single `@codentity/backend` workspace and single root `package-lock.json`).
 
----
+## Related Issue
+Closes #10
 
+## Verification
+- **Redis Health Check:** `redis-cli ping` returned `PONG` against Redis `8.0.5` (`build=d47fc40702b1fad8`) listening on `127.0.0.1:6379` (WSL2).
+- **Queue Lifecycle PoC:** Executed `node verify-queue.mjs` inside ignored `local-evidence/redis-bullmq-test/` (`SYN-01`, `SYN-02` enqueued, consumed, completed with `SIMULATED_PASS`, and obliterated with `exit code 0`).
+- **Repository & Git Hygiene:** Verified via `git status` and `git diff --check` that no root manifests, root lockfiles, application code, Lite Pack files, or `local-evidence/` artifacts are committed.
+
+## Scope & Gate Disclaimer
+- **Out of Scope:** No production workers, processing pipelines, or workspace dependency installations are included in this PR.
+- **Gate Status:** G0 and G1 remain **OPEN**; this PR does **not** mark G0 or G1 as PASS.
 ## 6. Next Steps
-
 1. **Dependency Pin Approval:** Add exact versions for `bullmq` and `ioredis` (matching `local-evidence/redis-bullmq-test/package.json`) to `dependencies.md` for joint review with TV2.
 2. **Workspace Installation:** After approval, install `bullmq` and `ioredis` into `@codentity/backend` via the root npm workspace (`save-exact=true`, `engine-strict=true`) and verify the single root `package-lock.json` diff.
 3. **Production Worker Integration:** Implement actual queue definitions, retry/backoff policies, and Judge handoff consumers in a subsequent scoped PR once G0/G1 gates are cleared.
