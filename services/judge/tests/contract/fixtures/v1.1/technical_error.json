@@ -1,0 +1,9 @@
+{
+  "success": false,
+  "error": {
+    "code": "JUDGE_UNAVAILABLE",
+    "message": "Synthetic technical failure fixture.",
+    "retryable": true
+  },
+  "request_id": "55555555-5555-4555-8555-555555555555"
+}
