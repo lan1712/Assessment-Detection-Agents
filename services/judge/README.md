@@ -2,7 +2,7 @@
 
 Python 3.12 candidate; local setup and synthetic fixture review. Never execute untrusted source or fall back to host execution; Native Isolate requires authorized environment and SG gate.
 
-Start with the assigned W23 issue and private Lite Pack. Exact dependencies are pending. No runnable business logic is included; only implement approved PoC scope. Record real test output and blockers. P0 before P1.
+Start with the assigned W23 issue and private Lite Pack. Exact dependencies are pending. No production Judge business logic or source execution is included; the synthetic Mock Judge PoC is documented below. Record real test output and blockers. P0 before P1.
 
 ## Environment Inventory & Verification
 
@@ -66,7 +66,7 @@ Reviewed the archived MiniJudge sandbox results dated 2026-11-27.
 - No untrusted source code was executed during these environment checks.
 - No host execution fallback was used.
 - No Isolate-related privilege escalation or access-control changes were attempted.
-- No business implementation or PoC is included.
+- No production Judge/Isolate implementation is included. The synthetic Mock/Contract PoC is documented below.
 - Further Isolate testing must wait for the authorized environment and required approval.
 
 ### 6. Review status
@@ -140,3 +140,62 @@ The proposed Ubuntu 24.04 server should be verified for:
 - Python 3.12 and a compatible GCC/G++ toolchain.
 
 The overall server resources (8 vCPUs, 16 GB RAM and 100 GB SSD) are system-level proposals. Per-job resource limits and concurrency limits for Judge must be defined separately.
+
+---
+
+## W23-TV1-02 — Mock / Contract PoC Update
+
+**Update date:** 2026-12-09
+**Working branch:** `feature-w23-tv1-02`
+
+### 1. Implemented scope
+
+The current PoC contains:
+
+- A synthetic Mock Judge implementation in `src/mocks/mock_judge.py`.
+- Synthetic JudgeRequest and JudgeResponse fixtures for OpenAPI 1.1 RC1.
+- Unit tests for request validation and mock response generation.
+- Contract tests for request, response, verdict and technical error structures.
+- Multi-test and Python-language mock fixtures.
+
+This is a mock/contract PoC only. It is not a production Judge Service and does not compile or execute submitted source code.
+
+### 2. Local verification results
+
+Environment: Python 3.12.3, local WSL2 virtual environment.
+
+| Check | Command | Result |
+|---|---|---|
+| Unit + Contract tests | `PYTHONPATH=services/judge/src python -m pytest -v services/judge/tests/unit services/judge/tests/contract` | 29 passed |
+| RC1 fixture validation | `python3 validate_w23_tv1_fixtures_9.py` | 9/9 PASS |
+| Python syntax compilation | `python -m compileall -q ...` | PASS |
+| Source SHA-256 consistency | SHA-256 of UTF-8 source_code compared with request field | 3/3 PASS |
+| Request/Response identity | 8 identity fields compared with response.data | 5/5 PASS |
+
+The compileall command completed without errors.
+
+The identity check covered:
+`job_id`, `generation`, `fencing_token`, `submission_id`,
+`source_sha256`, `test_set_hash`, `resource_profile`,
+and `deployment_epoch`.
+
+### 3. Limitations
+
+- JSON Schema validation establishes structural conformance to the RC1 component schemas only.
+- Source SHA-256 consistency was checked against the exact UTF-8 source_code bytes in the three request fixtures.
+- Canonical calculation rules for `test_set_hash` remain unresolved.
+- Mock runtime and memory metrics are illustrative, not measured execution evidence.
+- No actual compilation, source execution, Isolate execution, or resource-limit enforcement was performed.
+- OpenAPI 1.1 RC1 remains a review candidate, not an approved baseline.
+
+### 4. Review and handoff
+
+TV3 and TV6 review/integration confirmation was reported by the task owner.
+
+The current PoC results are available for review. This update does not independently establish security-gate approval, production readiness, or G0/G1 PASS.
+
+### 5. Current status
+
+Mock/Contract PoC implementation and the listed local checks have passed.
+
+Actual Judge/Isolate execution remains outside the verified scope and requires the authorized environment and applicable security-gate approval.
