@@ -1,0 +1,9 @@
+{
+  "script": [
+    {"status": "OK", "candidate": {"status": "SCORED", "criterion_key": "style", "score": "2.00", "reasoning": "Synthetic test only", "evidence_refs": ["source"]}},
+    {"status": "TIMEOUT"},
+    {"status": "RATE_LIMIT"},
+    {"status": "INVALID_JSON"},
+    {"status": "AUTH_ERROR"}
+  ]
+}
