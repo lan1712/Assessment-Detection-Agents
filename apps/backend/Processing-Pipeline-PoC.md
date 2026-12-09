@@ -1,95 +1,70 @@
-# Báo cáo Kết quả PoC: W23-TV6-02 — Processing Pipeline PoC
+# Báo cáo Kết quả PoC: W23-TV6-02 — Processing Pipeline PoC (Schema-Aligned)
 
-* **Task ID:** `W23-TV6-02`
-* **Độ ưu tiên:** `P0`
-* **Ngày thực hiện:** `09/12/2026`
-* **Thư mục làm việc:** `local-evidence/redis-bullmq-test/`
-* **Trạng thái:** Đã hoàn tất chạy thử & kiểm thử (`EXIT_CODE: 0`), chờ Reviewer nghiệm thu.
+## 1. Kiến trúc & Mức độ Tương thích Schema
 
----
+Bản PoC mô phỏng luồng xử lý bất đồng bộ trên **3 queues (BullMQ + Redis)** và **4 stages** (`JUDGE`, `STATIC`, `SIMILARITY`, `ASSESS`), được thiết kế bám sát trực tiếp các ràng buộc trong `schema.prisma` và `schema_bootstrap_REVIEW.sql` (bản `REVIEW ONLY`):
 
-## 1. Tổng quan Kiến trúc & Cơ chế Xử lý
-
-Hệ thống mô phỏng (mock) luồng xử lý đánh giá bài nộp qua **3 hàng đợi (BullMQ Queues)** và **4 giai đoạn (Stages)** trên nền tảng Redis local, không phụ thuộc vào service thật:
-
-### Phân bổ 3 Queues & 4 Stages
-1. **Queue 1 (`w23-q1-judge`):** Xử lý giai đoạn `JUDGE` (sử dụng contract fixture OpenAPI 1.1 RC1 từ gói bàn giao `W23-TV1-02`).
-2. **Queue 2 (`w23-q2-static`):** Xử lý giai đoạn `STATIC` (giả lập phân tích tĩnh AST & cảnh báo lint).
-3. **Queue 3 (`w23-q3-similarity-assess`):** Đảm nhận giai đoạn `SIMILARITY` (giả lập kiểm tra độ tương đồng) **và** đóng vai trò điều phối giai đoạn tổng hợp cuối cùng `ASSESS`.
-
-### Cơ chế Kiểm soát Trạng thái (State Machine & Gatekeeper)
-* **Chống tranh chấp đồng thời (Concurrency / Race Condition):** Sử dụng khóa tuần tự (Mutex Lock) theo từng `job_id` khi cập nhật trạng thái vào Redis (`w23:poc:state:<job_id>`), đảm bảo không bị mất dữ liệu hoặc ghi đè sai khi 3 worker hoàn thành cùng một tích tắc.
-* **Chống dữ liệu cũ & trùng lặp (Stale & Duplicate):**
-  * Kiểm tra cặp `generation` và `fencing_token` để từ chối các message lỗi thời (`REJECT_STALE`).
-  * Nếu một stage đã hoàn thành mà nhận lại message trùng lặp, hệ thống bỏ qua (`DUPLICATE_IGNORED`) và không cộng dồn sai số lượng evidence.
-* **Chốt chặn kích hoạt `ASSESS` (Gatekeeper):**
-  * Giai đoạn `ASSESS` **chỉ được mở khóa (`GATE_OPEN`)** khi Job hội tụ đủ **3/3 evidence hợp lệ** (`JUDGE`, `STATIC`, `SIMILARITY`).
-  * Nếu bất kỳ stage nào trả về lỗi kỹ thuật (ví dụ: `JUDGE_UNAVAILABLE` theo schema `technical_error.json` của TV1), toàn bộ Job lập tức chuyển sang trạng thái `FAILED_BLOCKED` và khóa vĩnh viễn việc gọi `ASSESS`.
+* **Phân bổ 3 Queues:**
+  * `w23-q1-judge`: Xử lý stage `JUDGE` (sử dụng contract fixture OpenAPI 1.1 RC1 từ `W23-TV1-02`), ghi kết quả vào bảng `sandbox_results`.
+  * `w23-q2-static`: Xử lý stage `STATIC`, ghi kết quả vào bảng `code_metrics`.
+  * `w23-q3-similarity-assess`: Xử lý stage `SIMILARITY` (ghi vào `similarity_results`) và điều phối stage chốt hạ `ASSESS` (tạo bản ghi `evaluations`).
+* **Tuân thủ Ràng buộc Database (`schema_bootstrap_REVIEW.sql`):**
+  * **`ck_jobs_1` (Phân tách khóa ngoại theo stage):** Stage `SIMILARITY` gắn với `scan_batch_id` (`submission_id = null`), trong khi `JUDGE`, `STATIC`, `ASSESS` gắn với `submission_id` (`scan_batch_id = null`).
+  * **`uq_jobs_1` & `BigInt` `fencing_token`:** Mỗi stage là một row độc lập trong bảng `jobs` với `job_key` duy nhất (`<STAGE>:<ID>:gen1`), chống trùng lặp (`DUPLICATE_IGNORED`) và kiểm tra `fencing_token` kiểu `BigInt`.
+  * **`ck_jobs_5` & `ck_jobs_6` (Điều kiện mở cổng `ASSESS`):** Chỉ khởi tạo job `ASSESS` khi đủ cả 3 evidence hợp lệ (`sandbox_results`, `code_metrics`, `similarity_results`), tự động sinh `input_snapshot_sha256` và khởi tạo đầy đủ `budget_limit_json`, `budget_usage_json`, `budget_reserved_json`, `repair_rounds_used = 0`.
+  * **Xử lý thiếu evidence & lỗi (`assessment_blocker_json`):** Khi thiếu evidence hoặc gặp lỗi (`JUDGE_UNAVAILABLE`), hệ thống cập nhật trực tiếp lý do vào `submissions.assessment_blocker_json` và khóa vĩnh viễn việc tạo job `ASSESS`.
 
 ---
 
-## 2. Môi trường & Bằng chứng Thực thi (Execution Evidence)
+## 2. Bằng chứng Thực thi & Kiểm thử
 
-* **Runtime & Dependencies:** Node.js `v24.23.0`, BullMQ `6.7.13`, ioredis `6.1.1`, Redis Server (local `127.0.0.1:6379`).
-* **Các file mã nguồn PoC:**
-  * `pipeline-poc.mjs`: Định nghĩa 3 queues, workers, logic khóa tuần tự và bộ điều phối chuyển trạng thái.
-  * `test-pipeline.mjs`: Bộ kiểm thử tự động tích hợp (`node:test`) bao phủ 4 kịch bản cốt lõi theo Acceptance Criteria.
-
-### Lệnh chạy kiểm thử
-```powershell
-node --test test-pipeline.mjs; Write-Host "EXIT_CODE: $LASTEXITCODE"
-```
-
-### Kết quả tổng hợp
-* **Tổng số bài test:** `5` (1 suite chính + 4 subtests kịch bản)
-* **Pass:** `5` | **Fail:** `0`
-* **Exit Code:** `0`
-
----
-
-## 3. Chi tiết Log Chuyển đổi Trạng thái & Các Kịch bản Test
-
-Dưới đây là log thực tế thu được từ quá trình chạy kiểm thử tự động:
-
-```text
---- TEST 1: HAPPY CASE (TV1/TV5 FIXTURE) ---
-[Job 11111111] INIT -> Status: PENDING | Queuing stages: JUDGE, STATIC, SIMILARITY
-[Job 11111111] [EVIDENCE_OK] Nhan duoc evidence hop le tu JUDGE
-[Job 11111111] [GATE_HOLD] Hien co 1/3 evidence -> Chua kich hoat ASSESS
-[Job 11111111] [EVIDENCE_OK] Nhan duoc evidence hop le tu STATIC
-[Job 11111111] [GATE_HOLD] Hien co 2/3 evidence -> Chua kich hoat ASSESS
-[Job 11111111] [EVIDENCE_OK] Nhan duoc evidence hop le tu SIMILARITY
-[Job 11111111] [GATE_OPEN] Du 3/3 evidence hop le -> Day vao stage ASSESS
-[Job 11111111] [ASSESS_DONE] Hoan tat danh gia cuoi cung -> Status: ASSESSED_COMPLETED
+* **Thư mục làm việc:** `local-evidence/redis-bullmq-test/` (`pipeline-poc.mjs`, `test-pipeline.mjs`)
+* **Môi trường:** Node.js `v24.23.0`, BullMQ `6.7.13`, `ioredis` `6.1.1`, Redis local.
+* **Lệnh thực thi:**
+  ```powershell
+  node --test test-pipeline.mjs; Write-Host "EXIT_CODE: $LASTEXITCODE"
+  Kết quả: 5/5 tests PASS, 0 failed, EXIT_CODE: 0.
+## 3. Chi tiết Console Log (Stage Transitions & Edge Cases)
+Plaintext
+--- TEST 1: HAPPY CASE (SCHEMA-ALIGNED) ---
+[Sub 11111111] INIT_JOBS -> Created 3 rows in 'jobs' table (JUDGE, STATIC, SIMILARITY) with state=QUEUED
+[Sub 11111111] [JOB_SUCCEEDED] Stage JUDGE -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 11111111] [GATE_HOLD] Thieu evidence (STATIC, SIMILARITY) -> Chua tao job ASSESS
+[Sub 11111111] [JOB_SUCCEEDED] Stage STATIC -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 11111111] [GATE_HOLD] Thieu evidence (SIMILARITY) -> Chua tao job ASSESS
+[Sub 11111111] [JOB_SUCCEEDED] Stage SIMILARITY -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 11111111] [GATE_OPEN] Du 3/3 evidence (sandbox_results, code_metrics, similarity_results) -> Created ASSESS job (sha256=7ef011fec606...)
+[Sub 11111111] [ASSESS_SUCCEEDED] Created 'evaluations' record (id=bd9c32ab, status=PENDING_REVIEW)
 
 --- TEST 2: MISSING EVIDENCE (2/3) ---
-  ✔ 1. [HAPPY CASE] Đủ 3 evidence (JUDGE/STATIC/SIMILARITY) -> Kích hoạt ASSESS (665.1378ms)
-[Job 22222222] INIT -> Status: PENDING | Queuing stages: JUDGE, STATIC
-[Job 22222222] [EVIDENCE_OK] Nhan duoc evidence hop le tu JUDGE
-[Job 22222222] [GATE_HOLD] Hien co 1/3 evidence -> Chua kich hoat ASSESS
-[Job 22222222] [EVIDENCE_OK] Nhan duoc evidence hop le tu STATIC
-[Job 22222222] [GATE_HOLD] Hien co 2/3 evidence -> Chua kich hoat ASSESS
+▶ W23-TV6-02: Schema-Aligned Processing Pipeline PoC
+  ✔ 1. [HAPPY CASE] Đủ 3 evidence -> Tạo ASSESS job (ck_jobs_5) & bản ghi evaluations (OFFICIAL) (660.5624ms)
+[Sub 22222222] INIT_JOBS -> Created 2 rows in 'jobs' table (JUDGE, STATIC) with state=QUEUED
+[Sub 22222222] [JOB_SUCCEEDED] Stage JUDGE -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 22222222] [GATE_HOLD] Thieu evidence (STATIC, SIMILARITY) -> Chua tao job ASSESS
+[Sub 22222222] [JOB_SUCCEEDED] Stage STATIC -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 22222222] [GATE_HOLD] Thieu evidence (SIMILARITY) -> Chua tao job ASSESS
 
---- TEST 3: DUPLICATE STAGE SUBMISSION ---
-  ✔ 2. [MISSING EVIDENCE] Chỉ có 2/3 evidence (thiếu SIMILARITY) -> Chặn ASSESS (515.1336ms)
-[Job 33333333] INIT -> Status: PENDING | Queuing stages: JUDGE, STATIC
-[Job 33333333] [EVIDENCE_OK] Nhan duoc evidence hop le tu JUDGE
-[Job 33333333] [GATE_HOLD] Hien co 1/3 evidence -> Chua kich hoat ASSESS
-[Job 33333333] [EVIDENCE_OK] Nhan duoc evidence hop le tu STATIC
-[Job 33333333] [GATE_HOLD] Hien co 2/3 evidence -> Chua kich hoat ASSESS
-[Job 33333333] [DUPLICATE_IGNORED] Stage JUDGE bi gui trung lap (count=1)
-[Job 33333333] [DUPLICATE_IGNORED] Stage JUDGE bi gui trung lap (count=2)
+--- TEST 3: DUPLICATE JOB_KEY ---
+  ✔ 2. [MISSING EVIDENCE] Thiếu SIMILARITY -> Giữ assessment_blocker_json & không tạo job ASSESS (511.3285ms)
+[Sub 33333333] INIT_JOBS -> Created 2 rows in 'jobs' table (JUDGE, STATIC) with state=QUEUED
+[Sub 33333333] [JOB_SUCCEEDED] Stage JUDGE -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 33333333] [GATE_HOLD] Thieu evidence (STATIC, SIMILARITY) -> Chua tao job ASSESS
+[Sub 33333333] [JOB_SUCCEEDED] Stage STATIC -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 33333333] [GATE_HOLD] Thieu evidence (SIMILARITY) -> Chua tao job ASSESS
+[Sub 33333333] [DUPLICATE_IGNORED] job_key=JUDGE:33333333-0003-4111-8111-111111111111:gen1 da o trang thai SUCCEEDED (dup_count=1)
+[Sub 33333333] [DUPLICATE_IGNORED] job_key=JUDGE:33333333-0003-4111-8111-111111111111:gen1 da o trang thai SUCCEEDED (dup_count=2)
 
 --- TEST 4: STAGE FAILURE (JUDGE_UNAVAILABLE) ---
-  ✔ 3. [DUPLICATE] Gửi trùng lặp stage JUDGE nhiều lần -> Bỏ qua bản trùng, không lỗi đếm (740.7518ms)
-[Job 44444444] INIT -> Status: PENDING | Queuing stages: JUDGE, STATIC, SIMILARITY
-[Job 44444444] [FAILURE] Stage JUDGE that bai (JUDGE_UNAVAILABLE) -> Khoa ASSESS!
-[Job 44444444] [EVIDENCE_OK] Nhan duoc evidence hop le tu STATIC
-[Job 44444444] [BLOCKED_HOLD] Job da bi khoa do loi truoc do -> Giu nguyen FAILED_BLOCKED
-[Job 44444444] [EVIDENCE_OK] Nhan duoc evidence hop le tu SIMILARITY
-[Job 44444444] [BLOCKED_HOLD] Job da bi khoa do loi truoc do -> Giu nguyen FAILED_BLOCKED
-  ✔ 4. [FAILURE] Stage JUDGE trả về technical_error -> Khóa ASSESS ngay cả khi 2 stage kia xong (612.0017ms)
-✔ W23-TV6-02: Processing Pipeline PoC - Stage Transitions & Edge Cases (2555.8796ms)
+  ✔ 3. [DUPLICATE] Trùng lặp job_key (uq_jobs_1) -> Bỏ qua an toàn (720.1711ms)
+[Sub 44444444] INIT_JOBS -> Created 3 rows in 'jobs' table (JUDGE, STATIC, SIMILARITY) with state=QUEUED
+[Sub 44444444] [JOB_FAILED] Stage JUDGE -> state=FAILED (JUDGE_UNAVAILABLE). Updated submissions.assessment_blocker_json!
+[Sub 44444444] [JOB_SUCCEEDED] Stage STATIC -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 44444444] [GATE_BLOCKED] Ton tai stage FAILED -> Khong tao job ASSESS
+[Sub 44444444] [JOB_SUCCEEDED] Stage SIMILARITY -> state=SUCCEEDED | Evidence saved to DB table
+[Sub 44444444] [GATE_BLOCKED] Ton tai stage FAILED -> Khong tao job ASSESS
+  ✔ 4. [FAILURE] Stage JUDGE FAILED -> Ghi assessment_blocker_json & khóa vĩnh viễn ASSESS (611.5538ms)
+✔ W23-TV6-02: Schema-Aligned Processing Pipeline PoC (2527.4541ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -97,25 +72,20 @@ Dưới đây là log thực tế thu được từ quá trình chạy kiểm th
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3036.0289
+ℹ duration_ms 3957.4191
 EXIT_CODE: 0
-```
-
----
-
 ## 4. Ghi nhận Blocker & Phụ thuộc Tích hợp
+Blocker hiện tại: Không có blocker cản trở việc hoàn thành bản PoC này.
 
-* **Blocker hiện tại:** Không có blocker cản trở việc hoàn thành bản PoC này (tuân thủ nguyên tắc chạy mock độc lập, không chờ service thật).
-* **Ghi chú tích hợp giai đoạn sau:**
-  * Trạng thái Job hiện được lưu tạm trên Redis (`w23:poc:state:<job_id>`) do Prisma Schema (từ TV2) và bộ số liệu benchmark của TV5 đang ở trạng thái `PENDING`.
-  * Khi Database Schema được freeze và merge, lớp lưu trữ state của PoC sẽ được thay thế bằng transaction trên Prisma (`Job` & `Evidence` models) và bổ sung kiểm tra ràng buộc `UNIQUE` ở tầng Database để thay cho khóa in-memory hiện tại.
-
----
+Ghi chú tích hợp giai đoạn sau: Đã đồng bộ cấu trúc dữ liệu mô phỏng với bản schema.prisma (REVIEW ONLY). Sau khi G0 được thông qua và Prisma Client được generate chính thức trong @codentity/backend, lớp lưu trữ trạng thái tạm trên Redis sẽ được chuyển sang transaction MySQL thật trên các model Jobs, SandboxResults, CodeMetrics, SimilarityResults, và Evaluations.
 
 ## 5. Checklist Nghiệm thu (Definition of Done)
+[x] Mock flow 4 stages (JUDGE, STATIC, SIMILARITY, ASSESS) trên 3 queues BullMQ.
 
-- [x] Thiết kế và chạy thành công luồng mock 4 stages (`JUDGE`, `STATIC`, `SIMILARITY`, `ASSESS`) trên 3 queues.
-- [x] Đảm bảo `ASSESS` chỉ chạy khi đủ 3/3 evidence hợp lệ.
-- [x] Kiểm thử đầy đủ các trường hợp thiếu evidence, gửi trùng lặp (duplicate) và lỗi kỹ thuật (failure).
-- [x] Lưu đầy đủ lệnh chạy, log chuyển đổi trạng thái và exit code `0`.
-- [ ] **Chờ Reviewer xác nhận trực tiếp trước khi đóng ticket `W23-TV6-02`.**
+[x] Đảm bảo ASSESS chỉ được tạo khi đủ 3/3 evidence hợp lệ và thỏa mãn ck_jobs_1, ck_jobs_5.
+
+[x] Kiểm thử đầy đủ các trường hợp thiếu evidence, trùng lặp (uq_jobs_1) và lỗi kỹ thuật (JUDGE_UNAVAILABLE).
+
+[x] Ghi nhận đầy đủ lệnh chạy, log chuyển đổi trạng thái và EXIT_CODE: 0.
+
+[ ] Chờ Reviewer xác nhận trực tiếp trước khi đóng ticket W23-TV6-02.
