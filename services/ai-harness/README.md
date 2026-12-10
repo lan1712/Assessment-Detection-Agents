@@ -72,4 +72,36 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 
 `src/providers/`: interface nhỏ và scripted Mock Provider, thích nghi từ hành vi MockLLM của toolkit gốc. `src/api/`: hai health routes; `src/config.py`: fail-closed local config; `tests/`: synthetic fixture mới và unit/HTTP tests. Không nhập tài liệu, schema hoặc code toolkit nội bộ nguyên khối. Không kết nối network từ Provider.
 
-Task #13 Evidence/Prompt, #19 Scoring/validation, #25 Viva chưa triển khai. Không tuyên bố readiness, full contract parity, G0 PASS hoặc production safety. Reviewer: TV4 + TV6. Chỉ push nội dung được phép công khai sau review phạm vi; không tự merge hoặc đóng Issue.
+Task #19 Scoring/validation và #25 Viva chưa triển khai. Không tuyên bố readiness, full contract parity, G0 PASS hoặc production safety. Reviewer: TV4 + TV6. Chỉ push nội dung được phép công khai sau review phạm vi; không tự merge hoặc đóng Issue.
+
+## 5. Evidence và Prompt Pipeline local (W23-TV3-02, Issue #13)
+
+Chạy từ `services/ai-harness/` trong venv Python 3.12 đã chuẩn bị ở trên.
+
+```bash
+python -B -m pytest -q -p no:cacheprovider
+python -B -m src.assessment.mock_pipeline A tests/fixtures/evidence_synthetic.json tests/fixtures/mock_responses.json
+python -B -m src.assessment.mock_pipeline B tests/fixtures/evidence_synthetic.json tests/fixtures/mock_responses.json
+python -B -m src.assessment.mock_pipeline C tests/fixtures/evidence_synthetic.json tests/fixtures/mock_responses.json
+```
+
+Mỗi lần chạy dùng một Mock Provider mới và in trạng thái từ fixture.
+A đưa đề, source và rubric vào prompt. B thêm evidence sandbox và static.
+C đưa sandbox, static và similarity vào ba kết quả tool giả lập, tách khỏi phần đề, source và rubric.
+Instructions được định nghĩa trong builder. Source và evidence được đưa vào dưới dạng dữ liệu JSON.
+
+Fixture là dữ liệu synthetic đã được lọc trước dành cho demo local. Builder kiểm tra
+các nhóm bắt buộc, kiểu dữ liệu JSON và các tên trường cấm trong evidence được chọn.
+Test kiểm tra cả trường hợp thiếu evidence, input sai và việc từ chối xảy ra trước
+khi Mock Provider lấy phản hồi. Đầu ra demo là trạng thái mock. Fixture đã qua
+validation để TV4 đánh giá A/B/C thuộc bước TV3-03 (#19).
+
+### Kết quả kiểm thử local ngày 09/12/2026
+
+- Python 3.12.10 trên Windows. Lệnh pytest ở trên chạy với
+  `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, cho kết quả 43 pass, exit 0.
+  Còn một cảnh báo deprecation Starlette/HTTPX từ bộ test health của TV3-01.
+- Demo A, B và C đều in `MOCK OK`, exit 0.
+- CLI trả exit 1 khi thiếu similarity ở C hoặc khi rubric sai kiểu ở A.
+- `git diff --check` trả exit 0. AI DevKit lint offline chưa chạy được vì cache
+  npm thiếu package (`ENOTCACHED`).

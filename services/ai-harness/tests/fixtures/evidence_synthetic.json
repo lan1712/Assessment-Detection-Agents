@@ -1,0 +1,25 @@
+{
+  "problem": "Return the sum of two integers.",
+  "source": "def add(left, right):\n    return left + right\n",
+  "rubric": {
+    "criteria": [
+      {
+        "key": "correctness",
+        "description": "Adds both operands."
+      }
+    ]
+  },
+  "sandbox": {
+    "verdict": "AC",
+    "passed": 2,
+    "total": 2
+  },
+  "static": {
+    "function_count": 1,
+    "line_count": 2
+  },
+  "similarity": {
+    "status": "MOCK",
+    "score": 12
+  }
+}
