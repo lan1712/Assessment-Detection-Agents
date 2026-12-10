@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.1",
+  "job_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+  "generation": 1,
+  "fencing_token": "1",
+  "submission_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+  "source_sha256": "2eb14ed5bab0e0814f085d7837a868c6e593ecef2540eaa1c82d0c26405c090b",
+  "language": "python",
+  "source_code": "# Synthetic Python fixture only; do not execute.\n",
+  "test_set_hash": "29b425b5b68777ea786081e20df824bedeee2051b01a1f5748ac21e5d633f5e7",
+  "resource_profile": "python-v1",
+  "test_cases": [
+    {
+      "test_case_id": "33333333-3333-4333-8333-444444444444",
+      "input": "2\n",
+      "expected_output": "2\n",
+      "weight": "1.00"
+    }
+  ],
+  "deployment_epoch": "44444444-4444-4444-8444-444444444444"
+}

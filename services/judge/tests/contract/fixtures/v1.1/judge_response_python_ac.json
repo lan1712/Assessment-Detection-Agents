@@ -1,0 +1,34 @@
+{
+  "success": true,
+  "data": {
+    "schema_version": "1.1",
+    "job_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+    "generation": 1,
+    "fencing_token": "1",
+    "submission_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+    "source_sha256": "2eb14ed5bab0e0814f085d7837a868c6e593ecef2540eaa1c82d0c26405c090b",
+    "test_set_hash": "29b425b5b68777ea786081e20df824bedeee2051b01a1f5748ac21e5d633f5e7",
+    "compilation_status": "SUCCESS",
+    "overall_verdict": "AC",
+    "total_tests": 1,
+    "passed_tests": 1,
+    "passed_weight": "1.00",
+    "total_weight": "1.00",
+    "test_results": [
+      {
+        "test_case_id": "33333333-3333-4333-8333-444444444444",
+        "verdict": "AC",
+        "runtime_ms": 2,
+        "wall_time_ms": 3,
+        "memory_kib": 1024,
+        "output_truncated": false
+      }
+    ],
+    "resource_profile": "python-v1",
+    "limits_json": {},
+    "judge_version": "mock-fixture-1.1",
+    "compiler_version": "not-run-mock",
+    "isolate_version": "not-run-mock",
+    "deployment_epoch": "44444444-4444-4444-8444-444444444444"
+  }
+}
