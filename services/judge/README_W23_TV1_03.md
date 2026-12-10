@@ -74,8 +74,38 @@ trusted synthetic development tests only.
 
 ### LOC
 
-Counts physical nonblank lines, including comment-only
-lines. Blank and whitespace-only lines are excluded.
+LOC (Lines of Code) is defined as the number of
+nonblank physical source lines, not the number of
+executable statements.
+
+Counting rules:
+
+- Comment-only lines are included.
+- Lines containing both code and comments are counted once.
+- Blank and whitespace-only lines are excluded.
+- Multiple statements on the same line are counted once.
+- Empty source returns LOC = 0.
+- LF and CRLF line endings are supported.
+
+The implementation splits the source using
+`source.splitlines()` and counts each line for which
+`line.strip()` is nonempty:
+
+    sum(1 for line in source.splitlines() if line.strip())
+
+LOC is calculated directly from the source text and
+does not depend on the syntax tree. It is retained
+when syntax errors result in a PARTIAL analysis status.
+
+Expected LOC for the existing synthetic fixtures:
+
+| Source | Expected LOC |
+| --- | ---: |
+| sample.cpp | 17 |
+| sample.py | 11 |
+
+Use this definition consistently when preparing
+expected metrics for C++ and Python tests.
 
 ### Function Count
 
