@@ -1,0 +1,30 @@
+{
+  "problem": "Return the sum of two integers.",
+  "source": "def add(left, right):\n    return left + right\n",
+  "rubric": {
+    "criteria": [
+      {
+        "key": "correctness",
+        "max_score": "6.00"
+      },
+      {
+        "key": "style",
+        "max_score": "4.00"
+      }
+    ]
+  },
+  "sandbox": {
+    "verdict": "WA",
+    "passed_weight": 3,
+    "total_weight": 4,
+    "worker_correctness": "4.50"
+  },
+  "static": {
+    "function_count": 1,
+    "line_count": 2
+  },
+  "similarity": {
+    "risk_level": "low",
+    "matched_lines": []
+  }
+}

@@ -1,0 +1,193 @@
+"""Offline, single-run mock scoring. Load the candidate schemas from a local folder."""
+import argparse
+import json
+import re
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+from ..evidence import build_evidence
+from ..prompts import build_prompt
+from ..providers.mock_provider import MockProvider
+
+
+class InvalidCandidate(ValueError):
+    """An invalid provider component eligible for targeted repair in C/OFFICIAL."""
+
+
+def points(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[0-9]\.[0-9]{2}|10\.00)", value):
+        raise InvalidCandidate("SCORE_PRECISION")
+    return Decimal(value)
+
+
+def rubric_limits(rubric):
+    limits = {}
+    criteria = rubric.get("criteria")
+    if not isinstance(criteria, list) or not 1 <= len(criteria) <= 10:
+        raise ValueError("INVALID_RUBRIC")
+    for item in criteria:
+        if not isinstance(item, dict):
+            raise ValueError("INVALID_RUBRIC")
+        key = item.get("key")
+        maximum = points(item.get("max_score"))
+        if not isinstance(key, str) or not key.strip() or len(key) > 64 or key in limits or maximum <= 0:
+            raise ValueError("INVALID_RUBRIC")
+        limits[key] = maximum
+    if "correctness" not in limits or sum(limits.values()) != 10:
+        raise ValueError("INVALID_RUBRIC")
+    return limits
+
+
+def fixed_correctness(sandbox, maximum):
+    passed, total = sandbox.get("passed_weight"), sandbox.get("total_weight")
+    if type(passed) is not int or type(total) is not int or not 0 <= passed <= total or total == 0:
+        raise ValueError("INSUFFICIENT_EVIDENCE")
+    verdict = sandbox.get("verdict")
+    if verdict not in ("AC", "WA", "TLE", "MLE", "CE") or (verdict == "CE" and passed):
+        raise ValueError("INVALID_SANDBOX")
+    if (verdict == "AC") != (passed == total):
+        raise ValueError("INVALID_SANDBOX")
+    expected = (maximum * passed / total).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+    if points(sandbox.get("worker_correctness")) != expected:
+        raise ValueError("WORKER_SCORE_MISMATCH")
+    return {"criterion_key": "correctness", "score": sandbox["worker_correctness"],
+            "max_score": str(maximum), "scoring_source": "DETERMINISTIC",
+            "reasoning": "Verified against synthetic Judge weights.", "evidence_refs": ["sandbox"]}
+
+
+def score_run(method, inputs, provider, schema_dir):
+    projection = "C" if method == "OFFICIAL" else method
+    evidence = build_evidence(projection, inputs)
+    prompt = build_prompt(projection, inputs)
+    limits = rubric_limits(evidence["rubric"])
+    repairs = 0
+    validators = {}
+
+    def validate(name, data):
+        if name not in validators:
+            path = schema_dir / f"ai_{name}.schema.json"
+            validators[name] = Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
+        if not validators[name].is_valid(data):
+            raise InvalidCandidate("SCHEMA_VALIDATION_FAILED")
+
+    def component(target, schema, check):
+        nonlocal repairs
+        error = None
+        while True:
+            reply = provider.generate(json.dumps({"prompt": prompt, "target": target, "error": error}))
+            try:
+                if reply["status"] == "INVALID_JSON":
+                    raise InvalidCandidate("INVALID_JSON")
+                if reply["status"] != "OK":
+                    raise ValueError(reply["status"])
+                value = reply.get("candidate")
+                if isinstance(value, str):
+                    try:
+                        value = json.loads(value)
+                    except ValueError as exc:
+                        raise InvalidCandidate("INVALID_JSON") from exc
+                if schema is not None:
+                    validate(schema, value)
+                return check(value)
+            except InvalidCandidate as exc:
+                if projection != "C":
+                    raise
+                if repairs >= 2:
+                    raise ValueError(f"VALIDATION_EXHAUSTED: {exc}") from exc
+                repairs += 1
+                error = str(exc)
+
+    def criterion(row, key):
+        if row["criterion_key"] != key or key not in limits:
+            raise InvalidCandidate("CRITERION_MISMATCH")
+        if row["status"] == "INSUFFICIENT_EVIDENCE":
+            raise ValueError("INSUFFICIENT_EVIDENCE")
+        if points(row["score"]) > limits[key]:
+            raise InvalidCandidate("SCORE_OUT_OF_RANGE")
+        if any(ref not in evidence for ref in row["evidence_refs"]):
+            raise InvalidCandidate("EVIDENCE_REFERENCE_INVALID")
+        return {k: v for k, v in row.items() if k != "status"} | {
+            "scoring_source": "AI", "max_score": str(limits[key])}
+
+    def feedback(value):
+        message = value["feedback_for_student"]
+        if not message.strip() or "```" in message or evidence["source"].strip() in message:
+            raise InvalidCandidate("FEEDBACK_UNSAFE")
+        return message
+
+    def baseline(value):
+        rows = [criterion(row, row["criterion_key"]) for row in value["criterion_scores"]]
+        if len(rows) != len(limits) or {r["criterion_key"] for r in rows} != set(limits):
+            raise InvalidCandidate("CRITERION_MISMATCH")
+        if sum(points(r["score"]) for r in rows) != points(value["total_score"]):
+            raise InvalidCandidate("TOTAL_MISMATCH")
+        return rows, feedback(value)
+
+    def grounded_viva(items):
+        if not isinstance(items, list) or not 2 <= len(items) <= 3:
+            raise InvalidCandidate("VIVA_VALIDATION_FAILED")
+        for item in items:
+            validate("viva_candidate", item)
+            for span in item["evidence_lines"]:
+                if not any(start <= span["from_line"] <= span["to_line"] <= end
+                           for start, end in matched):
+                    raise InvalidCandidate("VIVA_VALIDATION_FAILED")
+        return items
+
+    questions = []
+    flag = None
+    if projection == "C":
+        risk = evidence["similarity"].get("risk_level")
+        if risk not in ("low", "medium", "high"):
+            raise ValueError("INSUFFICIENT_EVIDENCE")
+        flag = risk == "high"
+        matched = []
+        if flag:
+            line_count = len(evidence["source"].splitlines())
+            spans = evidence["similarity"].get("matched_lines")
+            if not isinstance(spans, list) or not spans:
+                raise ValueError("INSUFFICIENT_EVIDENCE")
+            for span in spans:
+                if not isinstance(span, dict):
+                    raise ValueError("INVALID_MATCHED_LINES")
+                start, end = span.get("from_line"), span.get("to_line")
+                if type(start) is not int or type(end) is not int or not 1 <= start <= end <= line_count:
+                    raise ValueError("INVALID_MATCHED_LINES")
+                matched.append((start, end))
+        rows = [fixed_correctness(evidence["sandbox"], limits["correctness"])]
+        for key in limits:
+            if key != "correctness":
+                rows.append(component(key, "criterion_candidate", lambda row: criterion(row, key)))
+        message = component("feedback", "feedback_candidate", feedback)
+        if flag:
+            questions = component("viva", None, grounded_viva)
+    else:
+        rows, message = component("baseline", "ab_candidate", baseline)
+
+    output = {"criterion_scores": rows, "total_score": str(sum(points(r["score"]) for r in rows)),
+              "feedback_for_student": message, "plagiarism_flag": flag, "viva_questions": questions}
+    validate("validated_output", output)
+    return output, repairs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("method", choices=("A", "B", "C", "OFFICIAL"))
+    parser.add_argument("evidence", type=Path)
+    parser.add_argument("scripts", type=Path)
+    parser.add_argument("schema_dir", type=Path)
+    args = parser.parse_args()
+    try:
+        inputs = json.loads(args.evidence.read_text(encoding="utf-8"))
+        scripts = json.loads(args.scripts.read_text(encoding="utf-8"))
+        provider = MockProvider(scripts[args.method])
+        output, repairs = score_run(args.method, inputs, provider, args.schema_dir)
+    except (OSError, ValueError, KeyError) as exc:
+        parser.exit(1, f"Mock validation failed: {exc}\n")
+    print(json.dumps({"method": args.method, "repair_rounds": repairs, "output": output}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
