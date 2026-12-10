@@ -132,3 +132,29 @@ Ghi chú tích hợp giai đoạn sau: Đã đồng bộ cấu trúc dữ liệu
 [x] Ghi nhận đầy đủ lệnh chạy, log chuyển đổi trạng thái và EXIT_CODE: 0.
 
 [ ] Chờ Reviewer xác nhận trực tiếp trước khi đóng ticket W23-TV6-02.
+## 6. Job mẫu của buildJobRecord()
+{
+  "id": "11111111-1111-4111-8111-111111111111",
+  "job_key": "JUDGE:22222222-2222-4222-8222-222222222222:gen1",
+  "stage": "JUDGE",
+  "submission_id": "22222222-2222-4222-8222-222222222222",
+  "scan_batch_id": null,
+  "state": "QUEUED",
+  "generation": 1,
+  "attempts_used": 0,
+  "retry_budget": 3,
+  "fencing_token": "1",
+  "last_error_code": null,
+  "last_error_message": null,
+  "attempt_log": [],
+  "created_at": "2026-12-10T07:15:00.000Z",
+  "updated_at": "2026-12-10T07:15:00.000Z",
+  "input_snapshot_json": null,
+  "input_snapshot_sha256": null,
+  "budget_limit_json": null,
+  "budget_usage_json": null,
+  "budget_reserved_json": null,
+  "repair_rounds_used": null,
+  "execution_epoch": "44444444-4444-4444-8444-444444444444",
+  "recovery_json": {}
+}
