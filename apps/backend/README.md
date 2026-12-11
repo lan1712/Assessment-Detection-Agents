@@ -1,5 +1,94 @@
-# Backend API & Worker — REVIEW
+# Backend — Authentication PoC, issue #18
 
-TV2 owns API, modules, middleware and Prisma; TV6 owns queues, workers, integrations and processing. Shared domain/config/DTO changes require joint review. Two entrypoints, one npm workspace. No duplicate Prisma schema.
+PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Schema, dependency dùng chung và response fixture cần TV6/TV5 review trước adoption/công bố. Chưa có API đăng ký, logout, refresh hoặc assignment.
 
-Start with the assigned W23 issue and private Lite Pack. Exact dependencies are pending. No runnable business logic is included; only implement approved PoC scope. Record real test output and blockers. P0 before P1.
+## Chuẩn bị lần đầu
+
+Cần Node 24, npm, Docker Desktop đang bật và thư mục `TRA_CUU` đã được cấp quyền chứa `schema.prisma` cùng `schema_bootstrap_REVIEW.sql`. Không tải hoặc đưa tài liệu nội bộ lên Git. Tại root repo chạy:
+
+```powershell
+npm ci --ignore-scripts --no-audit --no-fund
+npm run poc:setup --workspace=apps/backend -- --source-dir "<đường-dẫn-TRA_CUU-được-cấp-quyền>"
+npm run seed --workspace=apps/backend
+npm run dev --workspace=apps/backend
+```
+
+Setup tạo container `codentity-auth-mysql`, volume `codentity-auth-mysql-data`, MySQL tại **127.0.0.1:3308**, database `w23_auth_poc`. DB demo cũ cổng 3307 không bị thay đổi. Setup bootstrap nguyên SQL chỉ khi DB rỗng; không dùng `db push`, không reset DB có dữ liệu. Chạy setup lại với cùng input giữ dữ liệu hiện tại. Nếu DB/volume/schema khác profile, lệnh dừng để người dùng kiểm tra.
+
+Một bản schema candidate local được chép vào `prisma/schema.prisma` và bị Git bỏ qua. `validate/generate` chạy rõ ràng trong setup. Không có schema thay thế hoặc migration history được coi là approved. Sau clean install, cần chạy lại setup hoặc `npm run prisma:generate --workspace=apps/backend` với DATABASE_URL local để tạo client.
+
+Setup sinh `apps/backend/.env` local chứa credential ngẫu nhiên. Mở file đó trên máy bạn để xem:
+
+- `POC_SEED_PASSWORD`: mật khẩu thử login, dùng cho cả hai tài khoản synthetic.
+- `DATABASE_URL`: thông tin kết nối DBeaver; user `auth_poc`, mật khẩu là đoạn giữa `auth_poc:` và `@127.0.0.1`.
+- `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`: cấu hình JWT của riêng môi trường local.
+
+Không sao chép file `.env`, password hash hoặc JWT thật vào commit, screenshot công khai, README hay response fixture. Không có mật khẩu mặc định trong source. Seed tạo `w23_student` (STUDENT) và `w23_lecturer` (LECTURER), băm bcrypt cost 12. Chạy seed lại không tạo trùng, giữ hash khi password không đổi; chỉ cập nhật hai identity PoC và dừng nếu trùng với identity khác. Seed có thể bật lại tài khoản synthetic đã bị tắt trong lúc thử nghiệm.
+
+## Chạy hằng ngày
+
+```powershell
+docker start codentity-auth-mysql
+npm run dev --workspace=apps/backend
+```
+
+API mặc định ở **http://127.0.0.1:3000**, chỉ bind loopback. Nhấn Ctrl+C để dừng backend. Đứng trong `apps/backend` thì dùng `npm run dev` trực tiếp. MySQL volume giữ dữ liệu khi stop/start container.
+
+## Thử bằng Postman
+
+1. Gửi **POST** `http://127.0.0.1:3000/api/v1/auth/login`, chọn Body → raw → JSON và Content-Type `application/json`:
+
+```json
+{
+  "username": "w23_student",
+  "password": "<giá-trị-POC_SEED_PASSWORD-trong-.env-local>"
+}
+```
+
+2. Response thành công có `data.access_token`, `token_type=Bearer`, `expires_in=3600` và user không chứa hash. Không lấy nguyên chuỗi placeholder phía trên làm password.
+3. Gửi **GET** `http://127.0.0.1:3000/api/v1/auth/me`, chọn Authorization → Bearer Token → dán token vừa nhận. Kết quả trả user hiện tại. Thử lại với `w23_lecturer` để thấy role LECTURER.
+4. Thử password sai (401), bỏ token (401), token lỗi/hết hạn (401). Với tài khoản synthetic bị tắt sau login, `/me` trả 403. Khi sửa dữ liệu bằng DBeaver, chỉ sửa hai user PoC của chính bạn.
+
+JWT hết hạn sau 60 phút, không refresh hoặc revoke/logout server. Middleware đọc lại active/role từ DB trên mỗi protected request. `/auth/me` cho phép cả hai role; test 403 khi role sai dùng route chỉ được tạo trong test, không có endpoint debug/RBAC demo trong API thật. Phân quyền owner/member của assignment chưa thuộc issue này.
+
+## Xem DB bằng DBeaver
+
+Tạo kết nối MySQL: host **127.0.0.1**, port **3308**, database **w23_auth_poc**, username **auth_poc**, password lấy từ DATABASE_URL trong `.env` local. Test Connection → Finish, mở Tables → users → Data. Bảng users chứa password_hash đã băm, không có mật khẩu đăng nhập dạng rõ.
+
+Nếu driver báo `Public Key Retrieval is not allowed`, với đúng kết nối demo loopback này có thể đặt Driver properties `allowPublicKeyRetrieval=true`; không áp dụng tùy tiện cho DB bên ngoài. Docker và container cần đang chạy để kết nối. Port 3306 là bên trong container, DBeaver dùng 3308.
+
+## Cấu trúc xử lý API
+
+```text
+src/
+├── app.ts                         # Gắn middleware chung và router
+├── entrypoints/api.ts             # Kết nối Prisma, khởi động server
+├── middleware/http.ts             # Request ID, response lỗi, 404/500
+└── modules/auth/
+    ├── auth.routes.ts             # Khai báo login/me, thứ tự middleware
+    ├── auth.controller.ts         # Kiểm tra input HTTP, trả JSON/status
+    ├── auth.service.ts            # Kiểm tra mật khẩu/active, tạo JWT
+    ├── auth.repository.ts         # Query user qua Prisma/MySQL
+    ├── auth.middleware.ts         # Xác thực JWT, RBAC, rate limit/media type
+    ├── auth.ts                    # Kiểu dữ liệu và whitelist user
+    └── seed.ts                    # Logic seed tài khoản synthetic
+```
+
+Login đi qua **routes → controller → service → repository → Prisma → MySQL**. Kết quả đi ngược lại để controller trả response. Service không dùng `req/res`; repository không xử lý HTTP hoặc tạo token. `/auth/me` đi qua middleware JWT/RBAC, đọc lại user qua repository rồi controller trả user whitelist.
+
+`app.ts` không chứa query, bcrypt, tạo JWT hoặc handler nghiệp vụ. Parser JSON sau router trong app giữ response lỗi cũ cho request tới endpoint ngoài module auth; parser trong router giữ thứ tự rate-limit/media-type trước parse cho login. Refactor ngày 11/12/2026 giữ nguyên URL/payload/status để collection Postman vẫn dùng được.
+
+## Kiểm thử và build
+
+```powershell
+npm run test --workspace=apps/backend
+npm run typecheck --workspace=apps/backend
+npm run build --workspace=apps/backend
+npm run start --workspace=apps/backend
+```
+
+Test HTTP tự mở cổng loopback ngẫu nhiên và dùng **repository mock synthetic**; seed test cũng là mock store. Smoke đã chạy riêng qua API build + MySQL thật. Kết quả và giới hạn được ghi trong mô tả PR; log và ghi chú kiểm thử chi tiết giữ local. Không có lời khẳng định coverage 100% hoặc production readiness.
+
+Rate limit PoC: 60 lượt login/IP/phút, tối đa 1000 bucket trong một process, không tin X-Forwarded-For. Payload JSON tối đa 8 KiB; password tối đa 72 byte UTF-8 để tránh bcrypt cắt ngầm. Cấu hình fail-closed chỉ cho phép profile synthetic và DB `w23_auth_poc` local cổng 3308. Response có no-store/request ID, lỗi không trả stack hoặc chi tiết DB.
+
+`npm audit` đã báo finding trong dependency của Prisma 6; chưa tự nâng major hoặc nhận adoption chính thức. Không deploy môi trường này. Việc bàn giao reviewer và xử lý dependency/candidate revision còn chờ owner.

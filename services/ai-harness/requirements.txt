@@ -1,0 +1,9 @@
+# Python 3.12.10 - Windows
+# Dependency candidates pending independent review.
+
+fastapi==0.165.2
+pydantic==2.14.4
+uvicorn==0.56.0
+jsonschema==4.26.0
+pytest==9.2.0
+httpx==0.29.0

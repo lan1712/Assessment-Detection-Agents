@@ -2,5 +2,29 @@
   "name": "@codentity/backend",
   "private": true,
   "version": "0.0.0",
-  "description": "REVIEW scaffold only; no application dependencies or runtime yet"
+  "description": "Authentication PoC synthetic — issue W23-TV2-03, chờ owner review",
+  "scripts": {
+    "poc:setup": "node scripts/poc-setup.mjs",
+    "dev": "node --env-file=.env --watch --import tsx src/entrypoints/api.ts",
+    "start": "node --env-file=.env dist/src/entrypoints/api.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test tests/unit/*.test.ts tests/integration/*.test.ts",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "seed": "node --env-file=.env --import tsx scripts/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "3.0.3",
+    "express": "5.3.0",
+    "jsonwebtoken": "9.0.3"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/jsonwebtoken": "9.0.10",
+    "@types/node": "24.19.4",
+    "prisma": "6.19.3",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
 }
