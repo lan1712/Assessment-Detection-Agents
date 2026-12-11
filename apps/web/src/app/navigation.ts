@@ -1,0 +1,23 @@
+export type UserRole = 'student' | 'lecturer'
+export type NavigationItem = { label: string; to: string; icon: string; end?: boolean }
+export type NavigationGroup = { label: string; items: NavigationItem[] }
+
+export const studentNavigation: NavigationGroup[] = [
+  { label: 'Workspace', items: [
+    { label: 'My assignments', to: '/student/assignments', icon: '▤', end: true },
+    { label: 'Join assignment', to: '/student/join', icon: '+' },
+  ] },
+]
+
+export const lecturerNavigation: NavigationGroup[] = [
+  { label: 'Workspace', items: [
+    { label: 'Overview', to: '/lecturer', icon: '⌂', end: true },
+    { label: 'Create assignment', to: '/lecturer/assignments/new', icon: '+' },
+  ] },
+  { label: 'Assessment', items: [
+    { label: 'Gradebook', to: '/lecturer/gradebook', icon: '▦' },
+    { label: 'Batch upload', to: '/lecturer/batch-upload', icon: '↑' },
+    { label: 'Job monitoring', to: '/lecturer/jobs', icon: '◷' },
+    { label: 'Similarity review', to: '/lecturer/submissions/demo-01', icon: '◎' },
+  ] },
+]

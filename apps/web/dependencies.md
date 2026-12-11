@@ -1,8 +1,8 @@
 # Frontend dependency proposal
 
-Status: proposal for team review; no packages have been installed and the root lockfile has not been changed.
+Status: selected for the initial React scaffold by the frontend owner. Root lockfile update and installation remain pending coordination with Nghĩa and Tài.
 
-Version check date: 2026-12-09. All versions below are exact pins (no ranges or `latest` tags).
+Version check date: 2026-12-10. All versions below are exact pins (no ranges or `latest` tags).
 
 ## Runtime dependencies
 
@@ -31,7 +31,7 @@ Version check date: 2026-12-09. All versions below are exact pins (no ranges or 
 - Tailwind CSS and its Vite plugin are both pinned to `4.3.5`, following Tailwind's documented Vite plugin setup.
 - TypeScript `7.0.2` is stable. The published React type declarations include TypeScript 7.0 compatibility tags.
 - React Router is proposed because the frontend is one SPA with two role layouts. Confirm the team's preference for Declarative routing before adoption; it is not required if the approved PoC has a single view.
-- These checks establish published version/peer-range compatibility. They do not claim the app has been installed, built, or tested; the scaffold currently has no application code or scripts.
+- These checks establish published version/peer-range compatibility. The initial React/Vite files and scripts now exist, but packages have not been installed and the app has not been built or smoke-tested because root lockfile coordination is pending.
 
 ## Coordination and next steps
 
