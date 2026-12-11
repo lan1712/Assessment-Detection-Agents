@@ -24,6 +24,17 @@ def scoring_inputs(method, inputs, schema_dir):
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     if digest != inputs["source_sha256"]:
         raise ValueError("SNAPSHOT_SOURCE_MISMATCH")
+    # In the validated RC2 profile all object keys are fixed ASCII names.
+    # Numeric leaves are safe integers; decimal model settings are strings.
+    profile = inputs["model_profile"].copy()
+    params = profile["parameters"].copy()
+    for key in ("seed", "max_output_tokens"):
+        if params[key] is not None:
+            params[key] = int(params[key])
+    profile["parameters"] = params
+    canonical = json.dumps(profile, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != inputs["profile_sha256"]:
+        raise ValueError("SNAPSHOT_PROFILE_MISMATCH")
     criteria = inputs["rubric"]["criteria"]
     if [row["ordinal"] for row in criteria] != list(range(1, len(criteria) + 1)):
         raise ValueError("INVALID_RUBRIC")
