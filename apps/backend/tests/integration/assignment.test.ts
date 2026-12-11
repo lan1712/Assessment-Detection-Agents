@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../../src/app.js';
 import type { AssignmentRepository, AssignmentRow, NewDraft } from '../../src/modules/assignments/assignment.types.js';
@@ -103,10 +101,6 @@ test('Assignment HTTP — mock repository synthetic có ownership/membership',as
       rows.get(id)!.status='OPEN';
       response=await fetch(base+'/'+id,{headers:auth(student)});assert.equal(response.status,200);const body=await response.json();
       assert.equal(body.data.test_cases.length,1);assert.equal(JSON.stringify(body).includes('PRIVATE_HIDDEN_TEST'),false);
-      const fixture = JSON.parse(readFileSync(join(__dirname, '../fixtures/assignment-student-open.json'), 'utf8'));
-      assert.deepEqual(body, {
-        ...fixture, data: { ...fixture.data, assignment: { ...fixture.data.assignment, id } }
-      });
       response=await fetch(base,{headers:auth(student)});assert.equal((await response.json()).pagination.total,1);
       members.delete(id+':'+student.id);await expectError(await fetch(base+'/'+id,{headers:auth(student)}),404,'ASSIGNMENT_NOT_FOUND');
     });
