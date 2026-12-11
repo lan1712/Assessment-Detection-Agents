@@ -15,6 +15,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <a aria-label="Codentity AI home" className="topbar-brand" href="/student/assignments"><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></a>
         <div className="topbar-tools">
+          <NavLink to="/login" className="text-link">Mock login</NavLink>
           <span className="demo-label"><span className="demo-dot" />Demo preview</span>
           <label className="sr-only" htmlFor="role-preview">Preview role</label>
           <select className="role-select" id="role-preview" onChange={(event) => navigate(event.target.value === 'student' ? '/student/assignments' : '/lecturer')} value={role}>

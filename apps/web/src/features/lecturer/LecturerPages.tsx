@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { questionsFor } from './vivaFixture.ts'
 import { Link, useParams } from 'react-router'
 import { gradebookRows, jobRows, lecturerAssignments, type GradebookRow, type JobRow, type LecturerAssignment } from './lecturerData.ts'
 import { DataTable, type DataColumn } from '../../shared/components/DataTable.tsx'
@@ -70,7 +71,7 @@ export function GradebookPage() {
     { key: 'ai-score', label: 'Assessment score', render: (row) => row.aiScore },
     { key: 'final', label: 'Final score', render: (row) => <strong>{row.finalScore}</strong> },
     { key: 'publication', label: 'Publication', render: (row) => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
-    { key: 'action', label: '', className: 'table-action', render: () => <Link className="text-link" to="/lecturer/submissions/demo-01">View</Link> },
+    { key: 'action', label: '', className: 'table-action', render: (row) => <Link className="text-link" to={`/lecturer/submissions/${row.id}`}>View</Link> },
   ]
   return <>
     <PageHeader eyebrow="Assessment · demo data" title="Gradebook" description="Review submission status and publication state for this assignment." action={<StatusBadge tone="info">Algorithm warm-up</StatusBadge>} />
@@ -81,9 +82,17 @@ export function GradebookPage() {
 
 export function SubmissionReviewPage() {
   const { submissionId } = useParams()
+  const id = submissionId === 'demo-01' ? 'learner-02' : submissionId
+  const row = gradebookRows.find(item => item.id === id)
+  if (!row) return <FeedbackState kind="error" title="Submission unavailable" message="No matching review fixture." />
+  const questions = questionsFor(row.id)
   return <>
     <PageHeader eyebrow="Lecturer workspace · demo submission" title="Submission review" description={`Submission ${submissionId ?? 'demo-01'} · local mock data.`} />
-    <div className="risk-banner"><strong>High similarity · pending lecturer review</strong><span>Similarity is evidence for review, not a confirmed finding.</span></div>
+    <div className="risk-banner"><strong>Similarity risk · {row.risk}</strong><span>Local mock result</span></div>
+    {questions.length > 0 && <Panel title="Viva questions" description="Lecturer review · synthetic questions for the source preview below.">
+      <ol>{questions.map(item => <li key={item.line}><strong>Line {item.line}</strong> · {item.question}
+        <details><summary>Expected answer</summary>{item.answer}</details></li>)}</ol>
+    </Panel>}
     <div className="review-grid"><Panel title="Source preview" description="Read-only mock excerpt · no submitted code is executed." className="code-panel"><div className="code-toolbar"><span>solution.cpp</span><span>Mock source</span></div><pre><code>{`01  // Sample code preview\n02  int calculate(int value) {\n03    if (value <= 1) return value;\n04    return calculate(value - 1);\n05  }`}</code></pre></Panel><Panel title="Review signals" className="review-signals"><div className="similarity-value"><span>Similarity signal</span><strong>Demo only</strong></div><p className="body-copy">A similarity signal needs human review in context. It is not a conclusion on its own.</p><div className="detail-pair"><span>Assessment score</span><strong>Demo value</strong></div><div className="detail-pair"><span>Final score</span><StatusBadge tone="pending">Pending</StatusBadge></div><button className="button button-primary button-full" type="button">Continue review</button><p className="field-hint">Review actions are not connected in this prototype.</p></Panel></div>
   </>
 }

@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from './layouts/AppShell.tsx'
+import { LoginPreview } from './features/auth/LoginPreview.tsx'
 import { AssignmentDetailPage, AssignmentListPage, JoinAssignmentPage, SubmitSolutionPage } from './features/student/StudentPages.tsx'
 import { BatchUploadPage, CreateAssignmentPage, GradebookPage, JobMonitoringPage, LecturerDashboardPage, SubmissionReviewPage } from './features/lecturer/LecturerPages.tsx'
 
@@ -8,6 +9,7 @@ export default function App() {
     <BrowserRouter>
       <AppShell>
         <Routes>
+          <Route path="/login" element={<LoginPreview />} />
           <Route path="/" element={<Navigate to="/student/assignments" replace />} />
           <Route path="/student/assignments" element={<AssignmentListPage />} />
           <Route path="/student/assignments/:assignmentId" element={<AssignmentDetailPage />} />
