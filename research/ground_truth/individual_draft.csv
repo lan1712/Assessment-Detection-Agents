@@ -1,0 +1,11 @@
+sample_id,rater_id,criterion_key,score,blind_to_ai,reviewed_at
+syn_cpp_01,,true,
+syn_cpp_02,,true,
+syn_cpp_03,,true,
+syn_cpp_04,,true,
+syn_cpp_05,,true,
+syn_py_01,,true,
+syn_py_02,,true,
+syn_py_03,,true,
+syn_py_04,,true,
+syn_py_05,,true,
