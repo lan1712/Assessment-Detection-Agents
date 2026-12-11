@@ -14,10 +14,49 @@
     ]
   },
   "sandbox": {
+    "sandbox_result_id": null,
+    "source_sha256": "63098273a7aaa630762d6f145dfcf9c61c8c9b290c6ebeb2a05fea5854ccb476",
+    "test_set_hash": "82be13ab5693e50a9be1fc0eb3bdcb36bf0cac4e1e94a59704c7b2a392f6426e",
+    "judge_version": "mock-v1",
+    "resource_profile": "python-v1",
     "verdict": "WA",
-    "passed_weight": 3,
-    "total_weight": 4,
-    "worker_correctness": "4.50"
+    "passed_count": 3,
+    "total_count": 4,
+    "test_results": [
+      {
+        "test_case_id": "sum-1",
+        "ordinal": 1,
+        "verdict": "AC",
+        "runtime_ms": 1,
+        "memory_kib": 128,
+        "weight": 1
+      },
+      {
+        "test_case_id": "sum-2",
+        "ordinal": 2,
+        "verdict": "AC",
+        "runtime_ms": 1,
+        "memory_kib": 128,
+        "weight": 1
+      },
+      {
+        "test_case_id": "sum-3",
+        "ordinal": 3,
+        "verdict": "WA",
+        "runtime_ms": 1,
+        "memory_kib": 128,
+        "weight": 1
+      },
+      {
+        "test_case_id": "sum-4",
+        "ordinal": 4,
+        "verdict": "AC",
+        "runtime_ms": 1,
+        "memory_kib": 128,
+        "weight": 1
+      }
+    ],
+    "correctness_score": "4.50"
   },
   "static": {
     "function_count": 1,

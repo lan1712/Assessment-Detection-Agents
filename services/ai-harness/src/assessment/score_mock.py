@@ -2,11 +2,13 @@
 import argparse
 import json
 import re
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from .checkpoint import scoring_checkpoint
+from .worker_evidence import fixed_correctness, scoring_inputs
 from ..evidence import build_evidence
 from ..prompts import build_prompt
 from ..providers.mock_provider import MockProvider
@@ -14,6 +16,15 @@ from ..providers.mock_provider import MockProvider
 
 class InvalidCandidate(ValueError):
     """An invalid provider component eligible for targeted repair in C/OFFICIAL."""
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise InvalidCandidate("INVALID_JSON")
+        result[key] = value
+    return result
 
 
 def points(value):
@@ -40,29 +51,27 @@ def rubric_limits(rubric):
     return limits
 
 
-def fixed_correctness(sandbox, maximum):
-    passed, total = sandbox.get("passed_weight"), sandbox.get("total_weight")
-    if type(passed) is not int or type(total) is not int or not 0 <= passed <= total or total == 0:
-        raise ValueError("INSUFFICIENT_EVIDENCE")
-    verdict = sandbox.get("verdict")
-    if verdict not in ("AC", "WA", "TLE", "MLE", "CE") or (verdict == "CE" and passed):
-        raise ValueError("INVALID_SANDBOX")
-    if (verdict == "AC") != (passed == total):
-        raise ValueError("INVALID_SANDBOX")
-    expected = (maximum * passed / total).quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
-    if points(sandbox.get("worker_correctness")) != expected:
-        raise ValueError("WORKER_SCORE_MISMATCH")
-    return {"criterion_key": "correctness", "score": sandbox["worker_correctness"],
-            "max_score": str(maximum), "scoring_source": "DETERMINISTIC",
-            "reasoning": "Verified against synthetic Judge weights.", "evidence_refs": ["sandbox"]}
+def score_run(method, inputs, provider, schema_dir, *, run_state=None, repair_limit=2):
+    projected = scoring_inputs(method, inputs, schema_dir)
+    with scoring_checkpoint(run_state, method, inputs, repair_limit) as checkpoint:
+        try:
+            return _score_run(method, projected, provider, schema_dir, checkpoint)
+        except ValueError as exc:
+            if str(exc) not in {"TIMEOUT", "RATE_LIMIT"}:
+                checkpoint.data["terminal"] = str(exc)
+                checkpoint.save()
+            raise
 
 
-def score_run(method, inputs, provider, schema_dir):
+def _score_run(method, inputs, provider, schema_dir, checkpoint):
     projection = "C" if method == "OFFICIAL" else method
     evidence = build_evidence(projection, inputs)
-    prompt = build_prompt(projection, inputs)
     limits = rubric_limits(evidence["rubric"])
-    repairs = 0
+    fixed = None
+    if projection in ("B", "C"):
+        fixed = fixed_correctness(evidence["sandbox"], limits["correctness"], evidence["source"], schema_dir)
+    prompt = build_prompt(projection, inputs)
+    state = checkpoint.data
     validators = {}
 
     def validate(name, data):
@@ -73,8 +82,14 @@ def score_run(method, inputs, provider, schema_dir):
             raise InvalidCandidate("SCHEMA_VALIDATION_FAILED")
 
     def component(target, schema, check):
-        nonlocal repairs
-        error = None
+        # A rubric key may itself be named "feedback" or "viva".
+        component_id = f"{schema}:{target}"
+        if component_id in state["accepted"]:
+            value = state["accepted"][component_id]
+            if schema is not None:
+                validate(schema, value)
+            return check(value)
+        error = state["pending"]
         while True:
             reply = provider.generate(json.dumps({"prompt": prompt, "target": target, "error": error}))
             try:
@@ -85,19 +100,24 @@ def score_run(method, inputs, provider, schema_dir):
                 value = reply.get("candidate")
                 if isinstance(value, str):
                     try:
-                        value = json.loads(value)
+                        value = json.loads(value, object_pairs_hook=unique_fields)
                     except ValueError as exc:
                         raise InvalidCandidate("INVALID_JSON") from exc
                 if schema is not None:
                     validate(schema, value)
-                return check(value)
+                checked = check(value)
+                state["accepted"][component_id] = value
+                state["pending"] = None
+                checkpoint.save()
+                return checked
             except InvalidCandidate as exc:
                 if projection != "C":
                     raise
-                if repairs >= 2:
+                if state["repairs"] >= checkpoint.repair_limit:
                     raise ValueError(f"VALIDATION_EXHAUSTED: {exc}") from exc
-                repairs += 1
-                error = str(exc)
+                state["repairs"] += 1
+                error = state["pending"] = str(exc)
+                checkpoint.save()
 
     def criterion(row, key):
         if row["criterion_key"] != key or key not in limits:
@@ -156,7 +176,7 @@ def score_run(method, inputs, provider, schema_dir):
                 if type(start) is not int or type(end) is not int or not 1 <= start <= end <= line_count:
                     raise ValueError("INVALID_MATCHED_LINES")
                 matched.append((start, end))
-        rows = [fixed_correctness(evidence["sandbox"], limits["correctness"])]
+        rows = [fixed]
         for key in limits:
             if key != "correctness":
                 rows.append(component(key, "criterion_candidate", lambda row: criterion(row, key)))
@@ -169,7 +189,7 @@ def score_run(method, inputs, provider, schema_dir):
     output = {"criterion_scores": rows, "total_score": str(sum(points(r["score"]) for r in rows)),
               "feedback_for_student": message, "plagiarism_flag": flag, "viva_questions": questions}
     validate("validated_output", output)
-    return output, repairs
+    return output, state["repairs"]
 
 
 def main():
@@ -178,12 +198,16 @@ def main():
     parser.add_argument("evidence", type=Path)
     parser.add_argument("scripts", type=Path)
     parser.add_argument("schema_dir", type=Path)
+    parser.add_argument("--run-state", type=Path, help="Local checkpoint path, reused on transport retry")
+    parser.add_argument("--repair-limit", type=int, choices=(0, 1, 2), default=2,
+                        help="Mock repair allowance for this logical run")
     args = parser.parse_args()
     try:
         inputs = json.loads(args.evidence.read_text(encoding="utf-8"))
         scripts = json.loads(args.scripts.read_text(encoding="utf-8"))
         provider = MockProvider(scripts[args.method])
-        output, repairs = score_run(args.method, inputs, provider, args.schema_dir)
+        output, repairs = score_run(args.method, inputs, provider, args.schema_dir,
+                                    run_state=args.run_state, repair_limit=args.repair_limit)
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"Mock validation failed: {exc}\n")
     print(json.dumps({"method": args.method, "repair_rounds": repairs, "output": output}, indent=2))
