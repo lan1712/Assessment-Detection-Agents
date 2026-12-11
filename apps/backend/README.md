@@ -1,6 +1,6 @@
-# Backend — Authentication PoC, issue #18
+# Backend — Authentication và Assignment PoC, issue #18/#24
 
-PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Schema, dependency dùng chung và response fixture cần TV6/TV5 review trước adoption/công bố. Chưa có API đăng ký, logout, refresh hoặc assignment.
+PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Schema, dependency dùng chung và response fixture cần TV6/TV5 review trước adoption/công bố. Chưa có API đăng ký, logout, refresh hoặc lifecycle assignment ngoài Create DRAFT/List/Get.
 
 ## Chuẩn bị lần đầu
 
@@ -77,6 +77,18 @@ src/
 Login đi qua **routes → controller → service → repository → Prisma → MySQL**. Kết quả đi ngược lại để controller trả response. Service không dùng `req/res`; repository không xử lý HTTP hoặc tạo token. `/auth/me` đi qua middleware JWT/RBAC, đọc lại user qua repository rồi controller trả user whitelist.
 
 `app.ts` không chứa query, bcrypt, tạo JWT hoặc handler nghiệp vụ. Parser JSON sau router trong app giữ response lỗi cũ cho request tới endpoint ngoài module auth; parser trong router giữ thứ tự rate-limit/media-type trước parse cho login. Refactor ngày 11/12/2026 giữ nguyên URL/payload/status để collection Postman vẫn dùng được.
+
+## Assignment API PoC — task #24
+
+Sau khi login Lecturer, dùng Bearer JWT với:
+
+- `POST /api/v1/assignments`: tạo DRAFT; cần header `Idempotency-Key` UUID. Body có `title`, `statement`, `language` (`cpp`/`python`); optional `template_code` (mặc định rỗng), `deadline_at` (mặc định null). Không nhận owner hoặc status từ client.
+- `GET /api/v1/assignments?page=1&limit=20`: Lecturer chỉ thấy bài mình, Student chỉ thấy membership và không phải DRAFT. Limit tối đa 100.
+- `GET /api/v1/assignments/:assignment_id`: chi tiết trong phạm vi quyền, ngoài quyền và không tồn tại đều 404. Student chỉ thấy public tests; owner Lecturer thấy tests của bài mình. Rubric max_score là decimal string.
+
+Key mới tạo bài trả 201; cùng owner/key và payload chuẩn hóa trả lại 200 cùng bài; đổi payload mà giữ key trả 409. Không tự mở bài, tạo membership hoặc chạy code. Sau Create lưu ID response để dùng Get. Body Create tối đa 1 MiB; title tối đa 255 ký tự, statement tối đa 20.000 ký tự và 65.535 byte theo cột TEXT hiện có, template tối đa 262.144 byte cho PoC. Deadline nhận ISO 8601 có múi giờ với độ chính xác tối đa millisecond hoặc null; DRAFT chưa yêu cầu deadline ở tương lai. Các giới hạn PoC/DTO vẫn cần owner review.
+
+Module `src/modules/assignments` tách routes/controller/service/repository và types. Runtime dùng repository Prisma thật trên cùng DB local 3308, không fallback sang mock. Auth test riêng có thể không inject assignment repository; entrypoint API luôn inject cả hai repository. Schema, seed và dependency giữ nguyên.
 
 ## Kiểm thử và build
 
