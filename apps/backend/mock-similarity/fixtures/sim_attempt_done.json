@@ -1,0 +1,21 @@
+{
+  "id": "attempt_001",
+  "scan_batch_id": "batch_001",
+  "attempt_no": 1,
+  "source_mode": "MOCK",
+  "remote_scan_id": "scan_2026_001",
+  "status": "DONE",
+  "requested_at": "2026-12-10T00:00:00.000Z",
+  "poll_deadline_at": "2026-12-10T00:15:00.000Z",
+  "poll_error_count": 0,
+  "completed_at": "2026-12-10T00:00:06.000Z",
+  "error_code": null,
+  "error_message": null,
+  "provider_endpoint_id": "similarity-mock-endpoint",
+  "recovery_json": {
+    "internal_state": "DONE",
+    "recovery": null,
+    "evidence": null,
+    "history": []
+  }
+}
