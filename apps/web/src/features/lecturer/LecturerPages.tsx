@@ -85,6 +85,10 @@ export function SubmissionReviewPage() {
   const id = submissionId === 'demo-01' ? 'learner-02' : submissionId
   const row = gradebookRows.find(item => item.id === id)
   if (!row) return <FeedbackState kind="error" title="Submission unavailable" message="No matching review fixture." />
+  if (row.id !== 'learner-02') return <Panel title={row.learner} description={row.publication}>
+    <p>Similarity risk · {row.risk}</p>
+    <FeedbackState kind="empty" title="No review excerpt" message="This fixture has gradebook data only." />
+  </Panel>
   const questions = questionsFor(row.id)
   return <>
     <PageHeader eyebrow="Lecturer workspace · demo submission" title="Submission review" description={`Submission ${submissionId ?? 'demo-01'} · local mock data.`} />
