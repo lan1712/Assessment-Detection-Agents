@@ -27,3 +27,5 @@ local-evidence/
 .DS_Store
 *.tsbuildinfo
 research/results/local/
+# Schema candidate nội bộ: chỉ một bản local cho Prisma, chưa được phép công bố.
+apps/backend/prisma/schema.prisma
