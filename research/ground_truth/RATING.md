@@ -1,5 +1,7 @@
 # Chấm độc lập cho bộ synthetic W23
 
+Các đường dẫn `templates/` dưới đây tính từ thư mục Offline Toolkit mà TV4 được cấp riêng. Mỗi người chấm lưu bản điền trong thư mục riêng của nhóm.
+
 TV4 chọn đúng phiên bản manifest, source, kết quả test và rubric đã được phép cho từng sample_id. Ghi digest của rubric, test set và evidence cùng bản bàn giao riêng. Khi digest còn là placeholder hoặc chưa xác nhận quyền sử dụng, đánh dấu chờ và dừng chấm mẫu đó.
 
 1. Với mỗi tiêu chí của rubric, ghi criterion_key, mô tả, điểm tối đa và loại evidence mà hai người chấm được xem. Hai người dùng cùng một bản. Với correctness, đối chiếu kết quả test và quy tắc tính điểm đã duyệt.
