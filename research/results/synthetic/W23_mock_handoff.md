@@ -15,4 +15,4 @@ python -B -m research.src.reporting.handoff_table $env:HANDOFF "$env:TV3_SCHEMA_
 python -B -m unittest discover -s research/tests -v
 ```
 
-Ngày 11/12/2026 hai lệnh đều exit 0, bộ test TV4 có 6 test đạt. Trong thư mục Offline_Toolkit riêng, `python -B -m unittest discover -s tests -q` có 28 test đạt, exit 0, gồm MAE, Max–Min, thiếu run và run invalid. MAE của mẫu trên còn thiếu consensus của hai người chấm. Mỗi phương pháp chỉ có một lượt, nên chưa tính được consistency 5 lượt. Thực nghiệm #26 vẫn chờ đầu vào được phê duyệt.
+Ngày 11/12/2026 hai lệnh đều exit 0. Nhánh công khai chứa 3 test cho bảng bàn giao. Trong thư mục Offline_Toolkit riêng, `python -B -m unittest discover -s tests -q` có 28 test đạt, exit 0, gồm MAE, Max–Min, thiếu run và run invalid. MAE của mẫu trên còn thiếu consensus của hai người chấm. Mỗi phương pháp chỉ có một lượt, nên chưa tính được consistency 5 lượt. Thực nghiệm #26 vẫn chờ đầu vào được phê duyệt.
