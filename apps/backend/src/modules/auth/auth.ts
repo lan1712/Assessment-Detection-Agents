@@ -12,6 +12,12 @@ export interface AuthUser {
 export interface UserRepository {
   findByUsername(username: string): Promise<AuthUser | null>;
   findById(id: string): Promise<AuthUser | null>;
+  createStudent?(user: AuthUser): Promise<AuthUser | null>;
+}
+
+export interface TokenRevocations {
+  isRevoked(token: string): Promise<boolean>;
+  revoke(token: string, expiresAt: number): Promise<void>;
 }
 
 export interface AuthConfig {
@@ -19,6 +25,7 @@ export interface AuthConfig {
   jwtIssuer: string;
   jwtAudience: string;
   loginLimit?: number;
+  revocations?: TokenRevocations;
 }
 
 export function publicUser(user: AuthUser) {

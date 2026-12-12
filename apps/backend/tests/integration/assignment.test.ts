@@ -11,7 +11,7 @@ test('Assignment HTTP — mock repository synthetic có ownership/membership',as
   const user={id:'00000000-0000-4000-8000-000000000024',username:'synthetic_lecturer',display_name:'Synthetic Lecturer',role:'LECTURER' as const,student_code:null,password_hash:'UNUSED_SYNTHETIC',is_active:true};
   const student={...user,id:'00000000-0000-4000-8000-000000000025',username:'synthetic_student',role:'STUDENT' as const,student_code:'SYNTHETIC-025'};
   const other={...user,id:'00000000-0000-4000-8000-000000000026',username:'other_lecturer'};
-  const config={jwtSecret:'synthetic-tests-only-secret-0123456789012345',jwtIssuer:'tests',jwtAudience:'tests'};
+  const config={jwtSecret:'synthetic-tests-only-secret-0123456789012345',jwtIssuer:'tests',jwtAudience:'tests',revocations:{async isRevoked(){return false;},async revoke(){}}}; // Mock test, không phải fallback runtime.
   const users={findById:async(id:string)=>[user,student,other].find(row=>row.id===id)??null,findByUsername:async()=>null};
   const rows=new Map<string,AssignmentRow>();
   const members=new Set<string>();

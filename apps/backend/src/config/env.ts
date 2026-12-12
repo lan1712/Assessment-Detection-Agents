@@ -1,6 +1,6 @@
 import type { AuthConfig } from '../modules/auth/auth.js';
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig & { databaseUrl: string; port: number } {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig & { databaseUrl: string; redisUrl: string; port: number } {
   if (env.APP_PROFILE !== 'synthetic') throw new Error('PoC chỉ cho phép APP_PROFILE=synthetic.');
   const databaseUrl = env.DATABASE_URL ?? '';
   let url: URL;
@@ -17,5 +17,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig & {
   }
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT không hợp lệ.');
-  return { databaseUrl, jwtSecret, jwtIssuer, jwtAudience, port };
+  let redis: URL;
+  try { redis = new URL(env.REDIS_URL ?? ''); } catch { throw new Error('Cần REDIS_URL local để kiểm tra token đã logout.'); }
+  if (redis.protocol !== 'redis:' || redis.hostname !== '127.0.0.1' || redis.port !== '6380' || redis.pathname !== '/0' || redis.password.length < 32) throw new Error('Redis PoC cần loopback cổng 6380, DB 0 và password mạnh.');
+  return { databaseUrl, jwtSecret, jwtIssuer, jwtAudience, port, redisUrl: redis.toString() };
 }

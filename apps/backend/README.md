@@ -1,6 +1,6 @@
 # Backend — Authentication và Assignment PoC, issue #18/#24
 
-PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Schema, dependency dùng chung và response fixture cần TV6/TV5 review trước adoption/công bố. Chưa có API đăng ký, logout, refresh hoặc lifecycle assignment ngoài Create DRAFT/List/Get.
+PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Extension TV2-05 thêm đăng ký Student và logout thu hồi token theo phạm vi người dùng duyệt, chưa thay thế baseline tài liệu seed-only. Schema, dependency/config dùng chung và DTO cần TV6/TV5 review trước adoption. Chưa có refresh hoặc lifecycle assignment ngoài Create DRAFT/List/Get.
 
 ## Chuẩn bị lần đầu
 
@@ -9,6 +9,7 @@ Cần Node 24, npm, Docker Desktop đang bật và thư mục `TRA_CUU` đã đ�
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
 npm run poc:setup --workspace=apps/backend -- --source-dir "<đường-dẫn-TRA_CUU-được-cấp-quyền>"
+npm run poc:redis --workspace=apps/backend
 npm run seed --workspace=apps/backend
 npm run dev --workspace=apps/backend
 ```
@@ -29,6 +30,7 @@ Không sao chép file `.env`, password hash hoặc JWT thật vào commit, scree
 
 ```powershell
 docker start codentity-auth-mysql
+docker start codentity-auth-redis
 npm run dev --workspace=apps/backend
 ```
 
@@ -49,7 +51,19 @@ API mặc định ở **http://127.0.0.1:3000**, chỉ bind loopback. Nhấn Ctr
 3. Gửi **GET** `http://127.0.0.1:3000/api/v1/auth/me`, chọn Authorization → Bearer Token → dán token vừa nhận. Kết quả trả user hiện tại. Thử lại với `w23_lecturer` để thấy role LECTURER.
 4. Thử password sai (401), bỏ token (401), token lỗi/hết hạn (401). Với tài khoản synthetic bị tắt sau login, `/me` trả 403. Khi sửa dữ liệu bằng DBeaver, chỉ sửa hai user PoC của chính bạn.
 
-JWT hết hạn sau 60 phút, không refresh hoặc revoke/logout server. Middleware đọc lại active/role từ DB trên mỗi protected request. `/auth/me` cho phép cả hai role; test 403 khi role sai dùng route chỉ được tạo trong test, không có endpoint debug/RBAC demo trong API thật. Phân quyền owner/member của assignment chưa thuộc issue này.
+JWT hết hạn sau 60 phút, không refresh. Mỗi lần login có jti riêng để tách phiên ngay cả khi đăng nhập trong cùng giây. Middleware kiểm token đã thu hồi qua Redis rồi đọc lại active/role từ DB trên mỗi protected request, áp dụng cả Auth Me và Assignment. `/auth/me` cho phép cả hai role; không có endpoint debug/RBAC demo trong API thật.
+
+## Extension TV2-05 — Register và Logout
+
+Chạy `npm run poc:redis --workspace=apps/backend` một lần để tạo Redis riêng `codentity-auth-redis` tại **127.0.0.1:6380**, volume `codentity-auth-redis-data`. Script sinh password ngẫu nhiên và REDIS_URL trong `.env`, dùng AOF appendfsync=always và noeviction, TTL đến exp của token. Không dùng Redis queue TV6 cổng 6379 hoặc sửa DB/schema. Bật cả MySQL và Redis trước khi chạy backend. Thiếu/sai REDIS_URL hoặc Redis không sẵn sàng thì server dừng startup; lỗi Redis lúc chạy thì protected API/logout trả503, không fallback sang RAM hoặc bỏ qua revocation.
+
+`POST /api/v1/auth/register` nhận JSON gồm đúng `username`, `password`, `display_name`, `student_code`. Chỉ tự tạo **STUDENT**, không nhận `role`/`is_active`. Username 3–80 ký tự ASCII chữ/số/_.-, student_code 1–64 chữ/số/_-, display_name không trắng và tối đa160 Unicode code point; password ít nhất12 ký tự và tối đa72 byte UTF-8. Bcrypt cost12, unique DB chống trùng username/student_code và trả409 chung. Thành công201 trả user whitelist, không trả JWT; gọi Login sau đăng ký. Lecturer vẫn được cấp riêng bằng seed. Rate limit Register20/IP/phút là giới hạn PoC một process.
+
+`POST /api/v1/auth/logout` cần Bearer token, không cần body. Thành công200 trả `{"success":true,"data":{"logged_out":true}}`. Chỉ thu hồi token hiện tại; phiên khác của cùng user vẫn hoạt động. Token cũ sau logout gọi Me/Assignment hoặc logout lại nhận401. Không khóa tài khoản bằng is_active=false. Nếu không thể lưu revocation, trả503 và chưa được coi là logout thành công.
+
+Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, refresh, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
+
+Postman dùng collection mới **Codentity | Auth & Assignment PoC**, hai folder Auth và Assignment. Register dùng LOCAL w23_register_password; thành công chuẩn bị credential LOCAL cho Login. Logout chỉ xóa JWT local sau khi server xác nhận. Collection cũ giữ nguyên; không sao chép credential đang lưu trong request cũ.
 
 ## Xem DB bằng DBeaver
 
@@ -70,6 +84,7 @@ src/
     ├── auth.service.ts            # Kiểm tra mật khẩu/active, tạo JWT
     ├── auth.repository.ts         # Query user qua Prisma/MySQL
     ├── auth.middleware.ts         # Xác thực JWT, RBAC, rate limit/media type
+    ├── auth.revocations.ts        # Redis: hash token + TTL thu hồi phiên
     ├── auth.ts                    # Kiểu dữ liệu và whitelist user
     └── seed.ts                    # Logic seed tài khoản synthetic
 ```
