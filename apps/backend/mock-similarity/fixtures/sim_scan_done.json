@@ -1,0 +1,36 @@
+{
+  "scan_id": "scan_2026_001",
+  "status": "done",
+  "results": [
+    {
+      "submission_id": "sub_001",
+      "student_id": "SV01",
+      "max_similarity": 86.5,
+      "matched_with_submission_id": "sub_014",
+      "matched_lines": [
+        {
+          "from_line": 12,
+          "to_line": 34
+        }
+      ],
+      "ai_explanation": "Hai bài giống cấu trúc hàm đệ quy ở dòng 12–34...",
+      "risk_level": "high",
+      "report_url": "http://localhost:8099/reports/scan_2026_001/sub_001"
+    },
+    {
+      "submission_id": "sub_014",
+      "student_id": "SV14",
+      "max_similarity": 86.5,
+      "matched_with_submission_id": "sub_001",
+      "matched_lines": [
+        {
+          "from_line": 12,
+          "to_line": 34
+        }
+      ],
+      "ai_explanation": "Hai bài giống cấu trúc hàm đệ quy ở dòng 12–34...",
+      "risk_level": "high",
+      "report_url": "http://localhost:8099/reports/scan_2026_001/sub_014"
+    }
+  ]
+}

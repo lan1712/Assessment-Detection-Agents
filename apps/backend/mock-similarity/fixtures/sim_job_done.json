@@ -1,0 +1,16 @@
+{
+  "local_id": "job_001",
+  "assignment_id": "asg_01",
+  "submission_ids": [
+    "sub_001",
+    "sub_014"
+  ],
+  "state": "DONE",
+  "scan_id": "scan_2026_001",
+  "error": null,
+  "history": [
+    "NEW",
+    "PROCESSING",
+    "DONE"
+  ]
+}
