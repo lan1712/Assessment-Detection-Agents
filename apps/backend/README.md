@@ -1,6 +1,6 @@
-# Backend — Authentication và Assignment PoC, issue #18/#24
+# Backend — Authentication và Assignment, issue #18/#24/#49
 
-PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Extension TV2-05 thêm đăng ký Student và logout thu hồi token theo phạm vi người dùng duyệt, chưa thay thế baseline tài liệu seed-only. Schema, dependency/config dùng chung và DTO cần TV6/TV5 review trước adoption. Chưa có refresh hoặc lifecycle assignment ngoài Create DRAFT/List/Get.
+PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Extension TV2-05 thêm đăng ký Student và logout thu hồi token theo phạm vi người dùng duyệt, chưa thay thế baseline tài liệu seed-only. Issue #49 mở rộng Assignment DRAFT → OPEN và tham gia bằng mã. Schema, config dùng chung và DTO cần TV6/TV5 review trước adoption. Chưa có refresh, API đóng bài hoặc xử lý nộp/chấm bài trong thay đổi #49 này.
 
 ## Chuẩn bị lần đầu
 
@@ -10,6 +10,7 @@ Cần Node 24, npm, Docker Desktop đang bật và thư mục `TRA_CUU` đã đ�
 npm ci --ignore-scripts --no-audit --no-fund
 npm run poc:setup --workspace=apps/backend -- --source-dir "<đường-dẫn-TRA_CUU-được-cấp-quyền>"
 npm run poc:redis --workspace=apps/backend
+npm run poc:join-secret --workspace=apps/backend
 npm run seed --workspace=apps/backend
 npm run dev --workspace=apps/backend
 ```
@@ -63,7 +64,7 @@ Chạy `npm run poc:redis --workspace=apps/backend` một lần để tạo Redi
 
 Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, refresh, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
 
-Postman dùng collection mới **Codentity | Auth & Assignment PoC**, hai folder Auth và Assignment. Register dùng LOCAL w23_register_password; thành công chuẩn bị credential LOCAL cho Login. Logout chỉ xóa JWT local sau khi server xác nhận. Collection cũ giữ nguyên; không sao chép credential đang lưu trong request cũ.
+Postman dùng collection **Codentity | Auth & Assignment PoC**, hai folder Auth (4 request) và Assignment (8 request). Theo yêu cầu người dùng, collection đã bỏ variables/scripts: nhập trực tiếp URL và body, copy access_token sang Authorization → Bearer Token. Issue #49 đã thêm request 04–08: Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join. Thay `DIEN_ID_BAI_TAP` trong URL bằng UUID từ Create, tự dán Bearer Token và nhập mã Join nhận từ Open. Các request có hướng dẫn tiếng Việt và body synthetic, không lưu credential. Khi logout thành công, tự xóa JWT ở client.
 
 ## Xem DB bằng DBeaver
 
@@ -104,6 +105,119 @@ Sau khi login Lecturer, dùng Bearer JWT với:
 Key mới tạo bài trả 201; cùng owner/key và payload chuẩn hóa trả lại 200 cùng bài; đổi payload mà giữ key trả 409. Không tự mở bài, tạo membership hoặc chạy code. Sau Create lưu ID response để dùng Get. Body Create tối đa 1 MiB; title tối đa 255 ký tự, statement tối đa 20.000 ký tự và 65.535 byte theo cột TEXT hiện có, template tối đa 262.144 byte cho PoC. Deadline nhận ISO 8601 có múi giờ với độ chính xác tối đa millisecond hoặc null; DRAFT chưa yêu cầu deadline ở tương lai. Các giới hạn PoC/DTO vẫn cần owner review.
 
 Module `src/modules/assignments` tách routes/controller/service/repository và types. Runtime dùng repository Prisma thật trên cùng DB local 3308, không fallback sang mock. Auth test riêng có thể không inject assignment repository; entrypoint API luôn inject cả hai repository. Schema, seed và dependency giữ nguyên.
+
+## Issue #49 — Hoàn thiện Assignment cho MVP
+
+Nhánh làm việc: `feature-mvp-tv2-02`. Mở rộng #24, giữ nguyên ba API Create/List/Get và response của chúng. Không tạo bảng, migration, container hoặc dependency mới. Phạm vi người dùng đã yêu cầu: sửa DRAFT, cấu hình test/rubric, mở bài và cho Student tham gia.
+
+### Những phần đã bổ sung
+
+| Method | URL sau `/api/v1/assignments` | Quyền và tác dụng |
+|---|---|---|
+| PATCH | `/:assignment_id` | Lecturer owner sửa một số field của DRAFT |
+| PUT | `/:assignment_id/test-cases` | Lecturer owner thay toàn bộ test công khai/ẩn của DRAFT |
+| PUT | `/:assignment_id/rubric` | Lecturer owner thay toàn bộ rubric thang 10 của DRAFT |
+| POST | `/:assignment_id/open` | Lecturer owner mở bài đủ điều kiện, nhận mã tham gia một lần |
+| POST | `/join` | Student đăng nhập và tham gia bài bằng mã |
+
+URL local đầy đủ, ví dụ: `http://127.0.0.1:3000/api/v1/assignments/ID_BAI_TAP/rubric`. Thay `ID_BAI_TAP` bằng UUID nhận từ Create. Mọi request đều cần JWT trong Authorization → Bearer Token. Các request có JSON body cần Content-Type `application/json`.
+
+### Chuẩn bị và chạy
+
+Với môi trường đã có MySQL/Redis/.env, tại root chạy một lần:
+
+```bash
+npm run poc:join-secret --workspace=apps/backend
+```
+
+Lệnh thêm `JOIN_CODE_SECRET` ngẫu nhiên vào `.env` local nếu chưa có, giữ khóa cũ khi chạy lại và không in giá trị ra terminal. Khóa này khác JWT_SECRET, dùng HMAC-SHA256 để DB chỉ lưu hash mã tham gia. Đổi JWT_SECRET không làm thay đổi hash Join Code. Không xóa/đổi JOIN_CODE_SECRET khi còn bài OPEN cần tham gia; mất khóa thì mã đã phát không còn tra được. Không gửi khóa trong request/response hoặc commit `.env`.
+
+Sau đó bật hai container và chạy backend như phần “Chạy hằng ngày”. Nếu backend đang chạy, dừng và chạy lại để đọc biến môi trường mới. Thiếu/sai JOIN_CODE_SECRET thì startup dừng; không tự dùng JWT_SECRET thay thế.
+
+### Thử theo luồng Lecturer → Student trong Postman
+
+**1. Login Lecturer, tạo DRAFT bằng API cũ.** Lưu `data.id` và JWT. Khi Create vẫn cần Idempotency-Key UUID. Nếu chưa có deadline, sửa DRAFT ở bước 2.
+
+**2. PATCH metadata của DRAFT.** Chỉ gửi field muốn đổi: `title`, `statement`, `language`, `template_code`, `deadline_at`. Field không gửi giữ nguyên; `deadline_at: null` xóa deadline khi còn DRAFT. Ví dụ dữ liệu tự tạo để thử:
+
+```json
+{
+  "title": "Bài tập nhân đôi số",
+  "statement": "Đọc một số nguyên và in ra gấp đôi.",
+  "language": "python",
+  "template_code": "# Viết lời giải tại đây\n"
+}
+```
+
+Thêm `deadline_at` là chuỗi ISO 8601 có múi giờ, đặt sau giờ DB khi định mở bài. Có thể kiểm tra giờ MySQL bằng DBeaver với `SELECT UTC_TIMESTAMP(3);`. API dùng DB clock cho Open/Join; nếu clock Docker lệch máy, deadline theo giờ máy có thể không còn ở tương lai đối với DB.
+
+**3. PUT test-cases.** Body thay toàn bộ bộ test, không phải nối thêm. Thứ tự mảng là thứ tự lưu/chạy; giữ nguyên nội dung, UTF-8 và xuống dòng. Ví dụ synthetic:
+
+```json
+{
+  "test_cases": [
+    { "input_text": "2\n", "expected_output": "4\n", "is_public": true },
+    { "input_text": "9\n", "expected_output": "18\n", "is_public": false }
+  ]
+}
+```
+
+Thành công 200, `data.test_cases` chứa bộ test đã lưu. Cho phép mảng rỗng khi còn DRAFT để làm lại cấu hình; Open yêu cầu ít nhất một test. Chỉ lưu text, không thực thi code ở API này. Contract chưa chốt giới hạn riêng số lượng/byte cho từng test; hiện dùng trần JSON 1 MiB của module, cần owner chốt policy trước adoption.
+
+**4. PUT rubric.** Body gồm `criteria`. Từ 1 đến 10 tiêu chí, mỗi điểm >0, tổng đúng 10; `max_score` phải là chuỗi decimal tối đa hai chữ số thập phân, không phải JSON number. API trả điểm chuẩn hai số, ví dụ `"7.00"`.
+
+```json
+{
+  "criteria": [
+    { "criterion_key": "correctness", "label": "Đúng kết quả", "description": "Đối chiếu bộ test", "max_score": "7.00" },
+    { "criterion_key": "style", "label": "Trình bày", "description": "Tên biến dễ hiểu", "max_score": "3.00" }
+  ]
+}
+```
+
+`criterion_key` không rỗng, không có khoảng trắng đầu/cuối, tối đa 64 ký tự và không trùng. Cột DB hiện tại dùng `utf8mb4_bin`, nên phân biệt chữ hoa/thường và dấu. Label không trắng, tối đa 160 ký tự; description tối đa 65.535 byte theo TEXT. Sai rubric trả 422 INVALID_RUBRIC và giữ dữ liệu cũ; tổng 10 được kiểm tra bằng điểm quy đổi thành số nguyên phần trăm, không cộng floating point. Việc thay bộ test/rubric diễn ra trong transaction: không để bộ dữ liệu bị xóa dở khi lỗi.
+
+**5. POST open.** Không cần body. Yêu cầu owner, bài đang DRAFT, deadline tương lai theo DB, có ít nhất một test và rubric hợp lệ tổng 10. Thành công 200 trả `data.assignment` ở trạng thái OPEN và `data.join_code` gồm 8 ký tự. Copy mã để Student nhập. Không lấy mã qua GET/List; DB không lưu mã rõ. Open lại trả 409 và không cấp lại mã. Nếu mất response chứa mã, cần báo owner; API rotate mã không thuộc thay đổi này.
+
+Từ OPEN, metadata/test/rubric bị khóa. Open và mọi thao tác sửa DRAFT cùng khóa một assignment row trong transaction, nên request sửa/mở đồng thời không thể sửa nội dung sau khi đã mở.
+
+**6. Login Student rồi POST join.** Dán JWT Student vào Bearer Token, nhập mã vừa nhận vào body:
+
+```json
+{ "join_code": "DIEN_MA_8_KY_TU" }
+```
+
+Đây là chỗ để tự nhập mã thật, không gửi nguyên placeholder. Mã phải đúng 8 ký tự chữ hoa/số. Thành công 200 trả `data.assignment` và `data.membership_created`. Lần đầu là true, gửi lại trước deadline là false, không tạo member trùng. Tham gia không tạo submission và không mở lại bài. Mã sai, bài không còn OPEN hoặc đã qua deadline đều trả 400 INVALID_JOIN_CODE chung, không trả thông tin dò tìm bài.
+
+Join có giới hạn PoC 20 request/phút theo IP và theo user, tối đa 1.000 bucket mỗi loại trong một process; quá giới hạn trả 429 cùng Retry-After. Không phải limiter phân tán nhiều backend process.
+
+**7. Student gọi List/Get bằng API cũ.** Trước khi tham gia không thấy bài. Sau khi tham gia, List có bài và Get chỉ trả test public; input/output của hidden test được lọc ngay tại query repository. Lecturer owner vẫn thấy đủ test. Student đã tham gia vẫn đọc được bài sau deadline hoặc khi bài đã CLOSED; việc chuyển CLOSED do luồng khác quản lý, chưa thêm scheduler/API đóng bài trong #49.
+
+### Các file chính và luồng xử lý
+
+```text
+Request + JWT
+  → auth middleware: xác thực, Redis revocation, user active
+  → assignment.routes.ts: URL, role, JSON parser, join rate limit
+  → assignment.controller.ts: input/status/response
+  → assignment.validation.ts: metadata, test, rubric
+  → assignment.service.ts: điều phối, tạo mã/HMAC, chuẩn hóa response
+  → assignment.repository.ts: Prisma, transaction, row lock, DB clock
+  → MySQL
+```
+
+`assignment.types.ts` mô tả dữ liệu và lỗi nghiệp vụ nội bộ. `poc-join-secret.mjs` chuẩn bị khóa local; `config/env.ts` kiểm tra cấu hình. `app.ts` vẫn chỉ gắn middleware/router, không chứa nghiệp vụ mới. Code mới tái dùng bảng assignments, test_cases, rubrics, rubric_criteria và assignment_members hiện hữu.
+
+### Kết quả kiểm thử và phần còn chờ
+
+- TDD bước đầu: test HTTP mới thất bại vì endpoint chưa có (404); sau triển khai đã kiểm thử lại toàn bộ backend.
+- `npm run test --workspace=apps/backend`: 105 PASS / 0 FAIL, exit 0. HTTP test dùng repository mock synthetic, ghi rõ trong tên test; không coi đây là DB integration.
+- `npm run typecheck --workspace=apps/backend` và `npm run build --workspace=apps/backend`: exit 0.
+- Smoke qua API build riêng cổng 3116 với MySQL/Redis local thật: 15/15 nhóm kiểm tra đạt, exit 0. Bao gồm quyền owner/role, Open đồng thời, Join đồng thời, race sửa/mở, deadline, public/hidden tests, rubric decimal và hồi quy logout. Chỉ dữ liệu synthetic riêng đã được tạo và dọn; không reset DB. Giữ nguyên 20 bảng/39 CHECK.
+- Script smoke ban đầu sai đường dẫn build (`dist/entrypoints` thay vì `dist/src/entrypoints`), sau đó đã sửa harness. Có một kiểm tra giả định collation sai; đã đối chiếu `utf8mb4_bin`, sửa kiểm tra và chạy lại. Deadline trong smoke được tạo theo DB clock sau khi phát hiện clock Docker lệch host. Những lỗi harness này không được tính PASS trước khi chạy lại.
+- Typecheck từng báo TS1470 ở test CLI mới vì `import.meta` trong package build CommonJS (exit 2); đã sửa cách tìm file script và typecheck/build lại exit 0.
+- `npx --offline ai-devkit lint`: exit 1, ENOTCACHED; không tải/re-init AI DevKit. Log/ghi chú chi tiết giữ local, không đưa credential hoặc tài liệu role pack vào Git.
+- Chưa chạy FE E2E hoặc xác nhận kết quả independent review. FE hiện có dev proxy cho Auth; phía FE cần thêm mapping/proxy Assignment khi nối API qua Vite, không tự sửa module web trong task backend này. Các JSON synthetic trong hướng dẫn là ví dụ tự tạo, không phải bản sao fixture nội bộ đã duyệt. Cần TV6/TV5 review policy, DTO, việc yêu cầu tổng 10 ngay khi PUT rubric và JOIN_CODE_SECRET trước adoption; giới hạn test-case còn TBD trong tài liệu candidate. Không đánh dấu G0/G1 qua, đóng issue, merge hoặc deploy từ kết quả local này.
 
 ## Kiểm thử và build
 
