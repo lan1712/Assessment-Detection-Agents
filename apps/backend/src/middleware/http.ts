@@ -21,7 +21,7 @@ export const notFound: RequestHandler = (_req, res) => {
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
-  if (error?.type === 'entity.too.large') fail(res, 413, 'REQUEST_TOO_LARGE', 'Request vượt giới hạn 8 KiB.');
+  if (error?.type === 'entity.too.large') fail(res, 413, 'REQUEST_TOO_LARGE', error.limit === 1048576 ? 'Request vượt giới hạn 1 MiB.' : 'Request vượt giới hạn 8 KiB.');
   else if (error?.type === 'entity.parse.failed') fail(res, 400, 'INVALID_REQUEST', 'JSON không hợp lệ.');
   else fail(res, 500, 'INTERNAL_ERROR', 'Có lỗi nội bộ.');
 };
