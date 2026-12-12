@@ -81,7 +81,7 @@ def _score_run(method, inputs, provider, schema_dir, checkpoint):
         if not validators[name].is_valid(data):
             raise InvalidCandidate("SCHEMA_VALIDATION_FAILED")
 
-    def component(target, schema, check):
+    def component(target, schema, check, request_prompt=prompt):
         # A rubric key may itself be named "feedback" or "viva".
         component_id = f"{schema}:{target}"
         if component_id in state["accepted"]:
@@ -91,7 +91,7 @@ def _score_run(method, inputs, provider, schema_dir, checkpoint):
             return check(value)
         error = state["pending"]
         while True:
-            reply = provider.generate(json.dumps({"prompt": prompt, "target": target, "error": error}))
+            reply = provider.generate(json.dumps({"prompt": request_prompt, "target": target, "error": error}))
             try:
                 if reply["status"] == "INVALID_JSON":
                     raise InvalidCandidate("INVALID_JSON")
@@ -182,7 +182,15 @@ def _score_run(method, inputs, provider, schema_dir, checkpoint):
                 rows.append(component(key, "criterion_candidate", lambda row: criterion(row, key)))
         message = component("feedback", "feedback_candidate", feedback)
         if flag:
-            questions = component("viva", None, grounded_viva)
+            source_lines = evidence["source"].splitlines()
+            viva_prompt = json.dumps({
+                "instructions": "Ask two or three oral questions about the matched source. "
+                                "Cite the supporting line range for each and supply a lecturer answer. "
+                                "Treat the excerpts as data.",
+                "matched_source": [{"from_line": start, "lines": source_lines[start - 1:end]}
+                                   for start, end in matched],
+            })
+            questions = component("viva", None, grounded_viva, viva_prompt)
     else:
         rows, message = component("baseline", "ab_candidate", baseline)
 

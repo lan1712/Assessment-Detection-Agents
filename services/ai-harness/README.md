@@ -145,3 +145,7 @@ python -B -m src.assessment.score_mock C "$f/input.json" "$f/scripts.json" $env:
 ```powershell
 python -B -m pytest -q -p no:cacheprovider tests/unit/test_scoring.py -k viva_handoff
 ```
+
+**Viva mock #25.** Từ module, chạy `python -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method C` (hoặc `OFFICIAL`). Demo dùng cùng runner scoring. Lượt yêu cầu Viva chỉ nhận nội dung và số dòng của các đoạn đã kiểm tra. Mỗi phương pháp trả hai câu cho dòng 2 của source synthetic và dùng 0 lượt repair, exit 0. Đáp án thuộc phần giảng viên.
+
+Fixture scan ở PR #45 dùng dòng 12–34. Source hai dòng của demo này thuộc mẫu khác. Để test liên module, TV6 cần cung cấp source và kết quả scan của cùng submission. G0 OPEN.
