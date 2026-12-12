@@ -1,6 +1,6 @@
 import { ApiError } from './errors.ts'
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
 
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | Record<string, unknown> | null
@@ -23,7 +23,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     requestBody = body as BodyInit | null | undefined
   }
 
-  const response = await fetch(`${apiBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
+  const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}${path}`, { ...requestOptions, body: requestBody, headers })
   const responseText = await response.text()
   let payload: unknown
   try {
@@ -33,7 +33,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   if (!response.ok) {
-    const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : undefined
+    const error = payload && typeof payload === 'object' && 'error' in payload ? payload.error : payload
+    const record = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
     const message = typeof record?.message === 'string' ? record.message : typeof record?.detail === 'string' ? record.detail : `Request failed (${response.status}).`
     const code = typeof record?.code === 'string' ? record.code : undefined
     throw new ApiError(message, response.status, code)

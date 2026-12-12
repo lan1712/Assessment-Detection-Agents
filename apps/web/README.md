@@ -24,6 +24,6 @@ Do not use the local demo values as API fixtures or contract examples. Use appro
 
 Set `VITE_AUTH_MODE=mock` for local synthetic login and registration; no credentials are sent or persisted. To use the Auth PoC adapter, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL` in an ignored local env file. The adapter calls `POST /api/v1/auth/login` and `GET /api/v1/auth/me`; registration remains mock-only because the PoC has no registration route. The UI keeps the bearer token in memory and logout clears that local session; it does not revoke a server token.
 
-The request/response mapping in `src/features/auth/auth.api.ts` is an adapter assumption until the backend's approved Auth DTO is available. Confirm its field names and role values against the Auth PoC before relying on API mode. When contracts for other features are unavailable, their screens remain explicit synthetic previews rather than fabricated API calls.
+For local API mode, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL=/` in `apps/web/.env.local` and restart Vite. The development proxy forwards auth requests to the local backend at `http://127.0.0.1:3000`. Use synthetic accounts only. The adapter reads `data.access_token` from login, `data` from the profile and `error.message` on failure. Run `node --test apps/web/tests/auth-api.test.mjs` from the repository root to check the mapping offline.
 
 The assigned W23 issue and private Lite Pack remain the source for approved behavior. Keep P0 before P1, record actual verification output, and request independent review. G0 remains OPEN.

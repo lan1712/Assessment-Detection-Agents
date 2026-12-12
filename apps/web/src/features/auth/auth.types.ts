@@ -4,16 +4,16 @@ export type AuthUser = { id: string; username: string; displayName: string; role
 export type AuthSession = { accessToken: string; user: AuthUser }
 export type AuthMode = 'api' | 'mock'
 
+export type AuthResponse<T> = { success: true; data: T }
+
 export type AuthMeResponse = {
   id: string
   username: string
-  name?: string
-  display_name?: string
+  display_name: string
   role: string
 }
 
 export type AuthTokenResponse = {
-  access_token?: string
-  token?: string
-  token_type?: string
+  access_token: string
+  token_type: 'Bearer'
 }
