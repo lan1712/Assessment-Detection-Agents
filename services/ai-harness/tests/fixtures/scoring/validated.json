@@ -1,0 +1,138 @@
+[
+  {
+    "sample_id": "tv3_sum_01",
+    "source_mode": "MOCK",
+    "method": "A",
+    "repair_rounds": 0,
+    "output": {
+      "criterion_scores": [
+        {
+          "criterion_key": "correctness",
+          "score": "5.00",
+          "reasoning": "Synthetic observation for correctness.",
+          "evidence_refs": [
+            "source"
+          ],
+          "scoring_source": "AI",
+          "max_score": "6.00"
+        },
+        {
+          "criterion_key": "style",
+          "score": "3.00",
+          "reasoning": "Synthetic observation for style.",
+          "evidence_refs": [
+            "source"
+          ],
+          "scoring_source": "AI",
+          "max_score": "4.00"
+        }
+      ],
+      "total_score": "8.00",
+      "feedback_for_student": "Use a short comment to describe the operands.",
+      "plagiarism_flag": null,
+      "viva_questions": []
+    }
+  },
+  {
+    "sample_id": "tv3_sum_01",
+    "source_mode": "MOCK",
+    "method": "B",
+    "repair_rounds": 0,
+    "output": {
+      "criterion_scores": [
+        {
+          "criterion_key": "correctness",
+          "score": "4.00",
+          "reasoning": "Synthetic observation for correctness.",
+          "evidence_refs": [
+            "sandbox"
+          ],
+          "scoring_source": "AI",
+          "max_score": "6.00"
+        },
+        {
+          "criterion_key": "style",
+          "score": "3.00",
+          "reasoning": "Synthetic observation for style.",
+          "evidence_refs": [
+            "source"
+          ],
+          "scoring_source": "AI",
+          "max_score": "4.00"
+        }
+      ],
+      "total_score": "7.00",
+      "feedback_for_student": "Use a short comment to describe the operands.",
+      "plagiarism_flag": null,
+      "viva_questions": []
+    }
+  },
+  {
+    "sample_id": "tv3_sum_01",
+    "source_mode": "MOCK",
+    "method": "C",
+    "repair_rounds": 0,
+    "output": {
+      "criterion_scores": [
+        {
+          "criterion_key": "correctness",
+          "score": "4.50",
+          "max_score": "6.00",
+          "scoring_source": "DETERMINISTIC",
+          "reasoning": "Verified against synthetic Judge weights.",
+          "evidence_refs": [
+            "sandbox"
+          ]
+        },
+        {
+          "criterion_key": "style",
+          "score": "3.00",
+          "reasoning": "Synthetic observation for style.",
+          "evidence_refs": [
+            "static"
+          ],
+          "scoring_source": "AI",
+          "max_score": "4.00"
+        }
+      ],
+      "total_score": "7.50",
+      "feedback_for_student": "Use a short comment to describe the operands.",
+      "plagiarism_flag": false,
+      "viva_questions": []
+    }
+  },
+  {
+    "sample_id": "tv3_sum_01",
+    "source_mode": "MOCK",
+    "method": "OFFICIAL",
+    "repair_rounds": 0,
+    "output": {
+      "criterion_scores": [
+        {
+          "criterion_key": "correctness",
+          "score": "4.50",
+          "max_score": "6.00",
+          "scoring_source": "DETERMINISTIC",
+          "reasoning": "Verified against synthetic Judge weights.",
+          "evidence_refs": [
+            "sandbox"
+          ]
+        },
+        {
+          "criterion_key": "style",
+          "score": "3.00",
+          "reasoning": "Synthetic observation for style.",
+          "evidence_refs": [
+            "static"
+          ],
+          "scoring_source": "AI",
+          "max_score": "4.00"
+        }
+      ],
+      "total_score": "7.50",
+      "feedback_for_student": "Use a short comment to describe the operands.",
+      "plagiarism_flag": false,
+      "viva_questions": []
+    }
+  }
+]

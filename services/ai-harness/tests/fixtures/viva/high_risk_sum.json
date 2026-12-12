@@ -1,0 +1,35 @@
+{
+  "similarity": {
+    "risk_level": "high",
+    "matched_lines": [
+      {
+        "from_line": 2,
+        "to_line": 2
+      }
+    ]
+  },
+  "questions": [
+    {
+      "question_type": "CODE_UNDERSTANDING",
+      "question": "Which operation on line 2 determines the returned value?",
+      "expected_answer": "The function adds left and right and returns their sum.",
+      "evidence_lines": [
+        {
+          "from_line": 2,
+          "to_line": 2
+        }
+      ]
+    },
+    {
+      "question_type": "BEHAVIOR_CHANGE",
+      "question": "On line 2, what would subtracting right instead of adding it return for inputs 5 and 2?",
+      "expected_answer": "It would return 3 instead of 7.",
+      "evidence_lines": [
+        {
+          "from_line": 2,
+          "to_line": 2
+        }
+      ]
+    }
+  ]
+}

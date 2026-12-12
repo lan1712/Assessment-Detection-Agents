@@ -72,7 +72,7 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 
 `src/providers/`: interface nhỏ và scripted Mock Provider, thích nghi từ hành vi MockLLM của toolkit gốc. `src/api/`: hai health routes; `src/config.py`: fail-closed local config; `tests/`: synthetic fixture mới và unit/HTTP tests. Không nhập tài liệu, schema hoặc code toolkit nội bộ nguyên khối. Không kết nối network từ Provider.
 
-Task #19 Scoring/validation và #25 Viva chưa triển khai. Không tuyên bố readiness, full contract parity, G0 PASS hoặc production safety. Reviewer: TV4 + TV6. Chỉ push nội dung được phép công khai sau review phạm vi; không tự merge hoặc đóng Issue.
+PoC scoring #19 và hướng dẫn bàn giao nằm ở mục 6. Task #25 phụ trách sinh câu hỏi Viva. Reviewer của PoC local là TV4 và TV6.
 
 ## 5. Evidence và Prompt Pipeline local (W23-TV3-02, Issue #13)
 
@@ -105,3 +105,43 @@ validation để TV4 đánh giá A/B/C thuộc bước TV3-03 (#19).
 - CLI trả exit 1 khi thiếu similarity ở C hoặc khi rubric sai kiểu ở A.
 - `git diff --check` trả exit 0. AI DevKit lint offline chưa chạy được vì cache
   npm thiếu package (`ENOTCACHED`).
+
+## 6. TV3-03 — Kiểm tra điểm và bàn giao mẫu offline (#19)
+
+Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới thư mục AI_RC2 được cấp riêng. Các lệnh dưới dùng PowerShell.
+
+```powershell
+$f = 'tests/fixtures/scoring'
+python -B -m pytest -q -p no:cacheprovider
+foreach ($m in 'A','B','C','OFFICIAL') {
+    python -B -m src.assessment.score_mock $m "$f/input.json" "$f/scripts.json" $env:TV3_SCHEMA_DIR
+}
+python -B -m src.assessment.score_mock A "$f/input.json" "$f/invalid_ref.json" $env:TV3_SCHEMA_DIR
+```
+
+**Vũ (TV4).** `validated.json` chứa bốn kết quả cho cùng mẫu synthetic `tv3_sum_01`. Dùng ba record A/B/C để thử ánh xạ #26. Lấy `method`, `repair_rounds`, `source_mode` từ record và tạo `scores` bằng các cặp `criterion_key: score` trong `output.criterion_scores`. `viva_count` là độ dài `output.viva_questions`. Với fixture hợp lệ dùng `status=VALID`, với ca `invalid_ref.json` dùng `status=INVALID`, `scores=null` và mã lỗi từ CLI. Mẫu smoke này có ID riêng. Để tạo run JSONL thật, ghép đúng bài và rubric của manifest, run plan, trace và Ground Truth độc lập. Số liệu ví dụ không dùng để kết luận chất lượng AI.
+
+**Tài (TV6).** Dùng trường `output` của record C/OFFICIAL để thử luồng nhận kết quả local. Rubric mẫu có correctness tối đa 6.00. Worker fixture cung cấp 4.50, khớp 3/4 trọng số test. Harness kiểm lại, giữ 4.50 và cộng style 3.00 thành 7.50. A/B giữ điểm của mock, không repair. C/OFFICIAL chỉ yêu cầu lại phần sai, dùng chung tối đa hai lượt sửa trong một lần chạy. CLI chỉ in kết quả khi kiểm tra thành công.
+
+**Giới hạn PoC.** Source và kết quả Judge là dữ liệu mô phỏng. Evidence ref trong mẫu trỏ tới nhóm dữ liệu theo phương pháp. Kiểm tra feedback chặn khối code có hàng rào Markdown và nguyên văn source của fixture. Reviewer vẫn cần đọc nội dung để phát hiện lộ lời giải diễn đạt lại. Câu vấn đáp rủi ro cao do script test cung cấp để kiểm tra phạm vi dòng. Có thể tiếp tục cùng lượt chấm offline từ checkpoint local khi gặp lỗi transport.
+
+**Kiểm chứng ngày 10/12/2026.** Python 3.12.10, đủ schema local, pytest 66 pass, exit 0; một cảnh báo Starlette/HTTPX từ test health cũ. CLI A/B/C/OFFICIAL lần lượt trả 8.00, 7.00, 7.50, 7.50 và exit 0. Ca A tham chiếu similarity trả `EVIDENCE_REFERENCE_INVALID`, exit 1 như dự kiến.
+
+### Kiểm chứng local ngày 11/12/2026
+
+Runner nhận snapshot T6 hoặc input synthetic rút gọn của CLI. Với B/C/OFFICIAL, phần sandbox phải có hình dạng evidence RC2 và khớp source. Runner kiểm thứ tự, ID, số dòng test, số AC, verdict đầu tiên bị lỗi và điểm theo rubric. CE yêu cầu toàn bộ test NOT_RUN và metrics null. IE dừng trước Mock Provider. Với B, điểm trả về vẫn là điểm candidate đã validate.
+
+Khi thử transport retry của C/OFFICIAL, truyền cùng đường dẫn `--run-state` từ lần gọi đầu tiên. Mỗi lần chấm độc lập dùng một đường dẫn mới. Nếu bỏ tùy chọn này, CLI chạy một lần trong bộ nhớ. Checkpoint chỉ dùng local cho mock, lưu các thành phần đã validate, số lượt sửa và lỗi đang chờ. Script cho lần retry bắt đầu từ thành phần đang chờ. Khi cần mô phỏng mức cấp thấp hơn hai lượt, đặt `--repair-limit 0` hoặc `1` ngay từ đầu và giữ nguyên khi retry.
+
+```powershell
+$state = Join-Path $env:TEMP ("tv3-" + [guid]::NewGuid() + ".json")
+python -B -m src.assessment.score_mock C "$f/input.json" "$f/scripts.json" $env:TV3_SCHEMA_DIR --run-state $state
+```
+
+Đầu ra A/B/C/OFFICIAL vẫn khớp `validated.json`. Với ca 3/5 và correctness tối đa 6.00, Harness xác nhận điểm Worker 3.60 rồi cộng style 3.00 thành 6.60. Review độc lập TV4/TV6 còn mở.
+
+**Chuẩn bị #25.** `tests/fixtures/viva/high_risk_sum.json` ghép với source của `tests/fixtures/scoring/input.json`. Hai câu mock bám dòng 2 và có đáp án kỳ vọng cho giảng viên. Chạy riêng ca high hợp lệ, thiếu đoạn dòng, đoạn vượt source, câu hỏi ngoài đoạn nghi chép và medium bằng lệnh dưới.
+
+```powershell
+python -B -m pytest -q -p no:cacheprovider tests/unit/test_scoring.py -k viva_handoff
+```

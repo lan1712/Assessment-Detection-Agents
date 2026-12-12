@@ -1,0 +1,100 @@
+{
+  "A": [
+    {
+      "status": "OK",
+      "candidate": {
+        "criterion_scores": [
+          {
+            "status": "SCORED",
+            "criterion_key": "correctness",
+            "score": "5.00",
+            "reasoning": "Synthetic observation for correctness.",
+            "evidence_refs": [
+              "source"
+            ]
+          },
+          {
+            "status": "SCORED",
+            "criterion_key": "style",
+            "score": "3.00",
+            "reasoning": "Synthetic observation for style.",
+            "evidence_refs": [
+              "source"
+            ]
+          }
+        ],
+        "total_score": "8.00",
+        "feedback_for_student": "Use a short comment to describe the operands."
+      }
+    }
+  ],
+  "B": [
+    {
+      "status": "OK",
+      "candidate": {
+        "criterion_scores": [
+          {
+            "status": "SCORED",
+            "criterion_key": "correctness",
+            "score": "4.00",
+            "reasoning": "Synthetic observation for correctness.",
+            "evidence_refs": [
+              "sandbox"
+            ]
+          },
+          {
+            "status": "SCORED",
+            "criterion_key": "style",
+            "score": "3.00",
+            "reasoning": "Synthetic observation for style.",
+            "evidence_refs": [
+              "source"
+            ]
+          }
+        ],
+        "total_score": "7.00",
+        "feedback_for_student": "Use a short comment to describe the operands."
+      }
+    }
+  ],
+  "C": [
+    {
+      "status": "OK",
+      "candidate": {
+        "status": "SCORED",
+        "criterion_key": "style",
+        "score": "3.00",
+        "reasoning": "Synthetic observation for style.",
+        "evidence_refs": [
+          "static"
+        ]
+      }
+    },
+    {
+      "status": "OK",
+      "candidate": {
+        "feedback_for_student": "Use a short comment to describe the operands."
+      }
+    }
+  ],
+  "OFFICIAL": [
+    {
+      "status": "OK",
+      "candidate": {
+        "status": "SCORED",
+        "criterion_key": "style",
+        "score": "3.00",
+        "reasoning": "Synthetic observation for style.",
+        "evidence_refs": [
+          "static"
+        ]
+      }
+    },
+    {
+      "status": "OK",
+      "candidate": {
+        "feedback_for_student": "Use a short comment to describe the operands."
+      }
+    }
+  ]
+}
