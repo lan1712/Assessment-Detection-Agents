@@ -18,6 +18,11 @@ test('Assignment HTTP — mock repository synthetic có ownership/membership',as
   let unavailable=false;
   const visible=(row:AssignmentRow,actor:{id:string;role:string})=>actor.role==='LECTURER'?row.lecturer_id===actor.id:row.status!=='DRAFT'&&members.has(row.id+':'+actor.id);
   const repository:AssignmentRepository={
+    async updateDraft(){throw Error('Not used in read/create tests');},
+    async replaceTests(){throw Error('Not used in read/create tests');},
+    async replaceRubric(){throw Error('Not used in read/create tests');},
+    async open(){throw Error('Not used in read/create tests');},
+    async join(){throw Error('Not used in read/create tests');},
     async createDraft(data:NewDraft){
       if(unavailable)throw new Error('PRIVATE-DB-DETAIL');
       const existing=[...rows.values()].find(row=>row.lecturer_id===data.lecturer_id&&row.creation_key===data.creation_key);

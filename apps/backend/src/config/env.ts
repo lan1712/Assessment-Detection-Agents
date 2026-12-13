@@ -15,10 +15,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig & {
   if (Buffer.byteLength(jwtSecret) < 32 || !jwtIssuer.trim() || !jwtAudience.trim()) {
     throw new Error('Cần JWT_SECRET ít nhất 32 byte và JWT_ISSUER/JWT_AUDIENCE.');
   }
+  const joinCodeSecret = env.JOIN_CODE_SECRET ?? '';
+  if (Buffer.byteLength(joinCodeSecret) < 32 || joinCodeSecret === jwtSecret) throw new Error('Cần JOIN_CODE_SECRET riêng ít nhất 32 byte. Chạy npm run poc:join-secret.');
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT không hợp lệ.');
   let redis: URL;
   try { redis = new URL(env.REDIS_URL ?? ''); } catch { throw new Error('Cần REDIS_URL local để kiểm tra token đã logout.'); }
   if (redis.protocol !== 'redis:' || redis.hostname !== '127.0.0.1' || redis.port !== '6380' || redis.pathname !== '/0' || redis.password.length < 32) throw new Error('Redis PoC cần loopback cổng 6380, DB 0 và password mạnh.');
-  return { databaseUrl, jwtSecret, jwtIssuer, jwtAudience, port, redisUrl: redis.toString() };
+  return { databaseUrl, jwtSecret, jwtIssuer, jwtAudience, joinCodeSecret, port, redisUrl: redis.toString() };
 }

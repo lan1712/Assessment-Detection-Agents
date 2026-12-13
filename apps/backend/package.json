@@ -6,6 +6,7 @@
   "scripts": {
     "poc:setup": "node scripts/poc-setup.mjs",
     "poc:redis": "node scripts/poc-redis.mjs",
+    "poc:join-secret": "node scripts/poc-join-secret.mjs",
     "dev": "node --env-file=.env --watch --import tsx src/entrypoints/api.ts",
     "start": "node --env-file=.env dist/src/entrypoints/api.js",
     "build": "tsc -p tsconfig.json",
