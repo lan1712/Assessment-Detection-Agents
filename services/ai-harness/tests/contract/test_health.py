@@ -40,9 +40,9 @@ def test_health_requires_correct_internal_key(context, path):
     assert client.get(path, headers={"X-Internal-API-Key": "wrong"}).status_code == 401
 
 
-def test_assessment_and_docs_not_exposed(context):
+def test_unconfigured_assessment_and_private_docs(context):
     client, headers, _ = context
-    assert client.post("/internal/v1/assess", headers=headers).status_code == 404
+    assert client.post("/internal/v1/assess", headers={**headers, "X-Request-ID": "test"}).status_code == 503
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
 

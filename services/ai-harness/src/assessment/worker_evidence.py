@@ -5,12 +5,19 @@ from decimal import Decimal, ROUND_HALF_UP
 from jsonschema import Draft202012Validator, FormatChecker
 
 
+def source_lines(source: str) -> list[str]:
+    """Use the same one-based LF/CRLF line boundaries for validation and Viva excerpts."""
+    if not source:
+        return []
+    return source.replace("\r\n", "\n").removesuffix("\n").split("\n")
+
+
 def snapshot_schema(schema_dir):
     path = schema_dir / "t6_evidence_snapshot.schema.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def scoring_inputs(method, inputs, schema_dir):
+def scoring_inputs(method, inputs, schema_dir, *, evidence_reader=None):
     """Project an RC2 T6 snapshot or use the small, synthetic CLI input."""
     if not isinstance(inputs, dict) or "schema_version" not in inputs:
         return inputs
@@ -45,15 +52,16 @@ def scoring_inputs(method, inputs, schema_dir):
              "label": row["label"], "description": row["description"]} for row in criteria
         ]},
     }
+    read = evidence_reader or inputs.__getitem__
     if method != "A":
-        static = inputs["static_evidence"]
+        projected["sandbox"] = read("sandbox_evidence")
+        static = read("static_evidence")
         if not static or static["source_sha256"] != digest:
             raise ValueError("INVALID_STATIC")
-        projected["sandbox"] = inputs["sandbox_evidence"]
         projected["static"] = {key: static[key] for key in
                                ("parse_status", "metrics", "style_issues", "diagnostics")}
     if method in ("C", "OFFICIAL"):
-        similarity = inputs["similarity_evidence"]
+        similarity = read("similarity_evidence")
         if not similarity:
             raise ValueError("INSUFFICIENT_EVIDENCE")
         projected["similarity"] = {key: similarity[key] for key in
