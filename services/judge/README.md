@@ -199,3 +199,27 @@ The current PoC results are available for review. This update does not independe
 Mock/Contract PoC implementation and the listed local checks have passed.
 
 Actual Judge/Isolate execution remains outside the verified scope and requires the authorized environment and applicable security-gate approval.
+
+
+## Native Judge MVP - Current Status
+
+Native C++17 and Python execution through Isolate has been
+validated on a dedicated Linux VM using synthetic fixtures.
+
+- Full regression: 859 passed.
+- Native HTTP integration: 20/20 passed.
+- Static HTTP and failure-handling checks passed.
+- CPU, memory, output and disk quota enforcement tested.
+- No host execution fallback.
+
+Deployment reference:
+[Native deployment guide](deploy/native/README.md).
+
+Verification results:
+[Native verification evidence](deploy/native/EVIDENCE.md).
+
+Earlier mock-only descriptions above represent historical
+development stages, not the current Native MVP capability.
+
+Worker integration, independent review and formal security
+gate approval remain pending. Not approved for real submissions.
