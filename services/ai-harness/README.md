@@ -1,4 +1,4 @@
-# AI Harness — W23-TV3-01 (Issue #7, REVIEW)
+# AI Harness — Assessment API Mock (#52, REVIEW)
 
 PoC local của AI Harness. Python mục tiêu 3.12. Chỉ Mock, không kết nối LLM thật, Database, Redis hoặc dịch vụ Live. Không thay thế contract RC2, không cho phép chấm/công bố điểm. G0 OPEN.
 
@@ -64,13 +64,13 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 ```
 
 - `/health/live`: 200 nếu key local hợp lệ.
-- `/health/ready`: 503 `not_ready`, UUID epoch test và instance ID riêng cho app. Cố ý không trả `ready` vì chưa có assessment/reservation/safety gate.
+- `/health/ready` trả 503 `not_ready` khi chỉ cấu hình health. Xem mục 7 để bật assessment với dữ liệu giả.
 - Thiếu/sai key: 401; config thiếu hoặc mode LIVE: không khởi động.
-- `/internal/v1/assess`: chưa triển khai (404); không mở Swagger/OpenAPI public. Chưa có production auth/error parity. Không dùng local key làm credential thật.
+- `/internal/v1/assess` trả 503 khi chưa bật kịch bản Mock và request đã xác thực có X-Request-ID hợp lệ. Swagger và OpenAPI public đều tắt.
 
 ## 4. Phạm vi và bàn giao
 
-`src/providers/`: interface nhỏ và scripted Mock Provider, thích nghi từ hành vi MockLLM của toolkit gốc. `src/api/`: hai health routes; `src/config.py`: fail-closed local config; `tests/`: synthetic fixture mới và unit/HTTP tests. Không nhập tài liệu, schema hoặc code toolkit nội bộ nguyên khối. Không kết nối network từ Provider.
+`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
 
 PoC scoring #19 và hướng dẫn bàn giao nằm ở mục 6. Task #25 phụ trách sinh câu hỏi Viva. Reviewer của PoC local là TV4 và TV6.
 
@@ -149,3 +149,44 @@ python -B -m pytest -q -p no:cacheprovider tests/unit/test_scoring.py -k viva_ha
 **Viva mock #25.** Từ module, chạy `python -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method C` (hoặc `OFFICIAL`). Demo dùng cùng runner scoring. Lượt yêu cầu Viva chỉ nhận nội dung và số dòng của các đoạn đã kiểm tra. Mỗi phương pháp trả hai câu cho dòng 2 của source synthetic và dùng 0 lượt repair, exit 0. Đáp án thuộc phần giảng viên.
 
 Fixture scan ở PR #45 dùng dòng 12–34. Source hai dòng của demo này thuộc mẫu khác. Để test liên module, TV6 cần cung cấp source và kết quả scan của cùng submission. G0 OPEN.
+
+## 7. Assessment HTTP API cho Worker (#52)
+
+### Kiểm tra bằng Node và Uvicorn
+
+Từ `services/ai-harness`, dùng Python 3.12 trong venv và Node 24. Nhập đường dẫn tới thư mục Offline_Toolkit đã được cấp riêng khi PowerShell hỏi.
+
+```powershell
+$toolkit = Read-Host 'Đường dẫn Offline_Toolkit'
+$env:TV3_SCHEMA_DIR = Join-Path $toolkit 'schemas'
+$env:TV3_SNAPSHOT_VECTORS = Join-Path $toolkit 'fixtures/RC2_original.json'
+& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q -s tests/contract/test_worker_http.py
+```
+
+`$toolkit` là đường dẫn tuyệt đối tới thư mục Offline_Toolkit. Test tự khởi động Uvicorn trên loopback với key tạm, chạy Node gọi HTTP, sau đó tắt server. Dòng kết quả mong đợi chứa `ready 200 | assess 200 | 3 evidence hashes OK | score 5.50 | 2 Viva | replay 409`. Nếu pytest báo skipped, kiểm tra Node và hai biến đường dẫn. Chạy toàn bộ bằng `& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q`.
+
+### Ghép Worker local
+
+Dùng đúng một process. Sau khi đặt TV3_SCHEMA_DIR, chạy trong PowerShell trên máy test. Script có sẵn bên dưới dành cho đề có correctness và style, rủi ro thấp. Với rủi ro cao, cần thêm phản hồi Viva khớp source và dòng nghi chép như trong test HTTP.
+
+```powershell
+$env:AI_HARNESS_MODE = 'MOCK'
+$env:AI_HARNESS_LOCAL_KEY = [guid]::NewGuid().ToString('N')
+$env:AI_HARNESS_LOCAL_EPOCH = [guid]::NewGuid().ToString()
+$env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json').Path
+& .\.venv\Scripts\python.exe -B -m uvicorn src.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
+```
+
+- Trong phiên tích hợp, Worker và Harness dùng chung key nội bộ và epoch đã thống nhất. Không in key, gửi qua chat hay dùng key của nhóm 1.1. Chỉ tạo epoch mới cho phiên thử độc lập.
+- Gọi `GET /health/ready` với `X-Internal-API-Key`. Chỉ gửi khi nhận 200, kiểm tra epoch và lấy instance hiện hành. Sau restart phải lấy lại instance.
+- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
+- Worker kiểm lại binding, reservation, kết quả, version và quyền ghi trước T7. Mỗi reservation chỉ dùng một lần. Không tự gửi lại khi mất phản hồi. 401 kiểm tra key, 409 kiểm tra binding hoặc replay, 413 kiểm tra kích thước, 422 kiểm tra input và hạn mức, 503 kiểm tra readiness hoặc lượt đang chạy, 504 kiểm tra deadline.
+- Mock dùng phản hồi có sẵn và giới hạn byte bảo thủ để thử ngân sách. Không có hóa đơn hay bằng chứng sử dụng token thật. `usage_complete=false` và `settlement=null` nên Worker không được tự hoàn ngân sách. Chống phát lại chỉ trong bộ nhớ của một instance. Bộ test không xác nhận Worker thật, lưu điểm, LLM thật hoặc G0.
+
+**Đề nghị review độc lập.** TV6 kiểm tra tương thích request, hash, reservation, replay và xử lý kết quả. TV4 kiểm tra rubric, các dòng chứng cứ, repair và Viva. TV1 đối chiếu verdict và tính đúng của dữ liệu Judge. Không đưa bộ tài liệu hay fixture riêng vào PR.
+
+### Bằng chứng local ngày 13/12/2026
+
+Python 3.12.10, Node 24.14.1 và schema RC2 được cấp riêng. Lệnh `python -B -m pytest -p no:cacheprovider -q` trả exit 0, 150 test qua, không bỏ qua test. Có một cảnh báo deprecation của Starlette TestClient với httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` đều trả exit 0.
+
+Smoke HTTP nằm trong 150 test trên. Khi chạy riêng, Node nhận 200 từ readiness và assessment, đối chiếu đủ ba hash, nhận 5.50 điểm theo kịch bản và hai câu Viva. Gửi lại cùng reservation trả 409. Test bổ sung đã phát hiện ký tự chuyển trang có thể làm lệch số dòng. Sau khi sửa, cả khâu kiểm tra và trích đoạn Viva chỉ tính xuống dòng LF hoặc CRLF. Cần đối chiếu với Worker của TV6 trước nghiệm thu tích hợp.
