@@ -1,4 +1,4 @@
-# Backend — Authentication và Assignment PoC, issue #18/#24
+# Backend — Authentication, Assignment và Submission PoC, issue #18/#24/#50
 
 PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Extension TV2-05 thêm đăng ký Student và logout thu hồi token theo phạm vi người dùng duyệt, chưa thay thế baseline tài liệu seed-only. Schema, dependency/config dùng chung và DTO cần TV6/TV5 review trước adoption. Chưa có refresh hoặc lifecycle assignment ngoài Create DRAFT/List/Get.
 
@@ -104,6 +104,31 @@ Sau khi login Lecturer, dùng Bearer JWT với:
 Key mới tạo bài trả 201; cùng owner/key và payload chuẩn hóa trả lại 200 cùng bài; đổi payload mà giữ key trả 409. Không tự mở bài, tạo membership hoặc chạy code. Sau Create lưu ID response để dùng Get. Body Create tối đa 1 MiB; title tối đa 255 ký tự, statement tối đa 20.000 ký tự và 65.535 byte theo cột TEXT hiện có, template tối đa 262.144 byte cho PoC. Deadline nhận ISO 8601 có múi giờ với độ chính xác tối đa millisecond hoặc null; DRAFT chưa yêu cầu deadline ở tương lai. Các giới hạn PoC/DTO vẫn cần owner review.
 
 Module `src/modules/assignments` tách routes/controller/service/repository và types. Runtime dùng repository Prisma thật trên cùng DB local 3308, không fallback sang mock. Auth test riêng có thể không inject assignment repository; entrypoint API luôn inject cả hai repository. Schema, seed và dependency giữ nguyên.
+
+## Nộp bài cá nhân (#50, bản thử nghiệm chờ review)
+
+Chạy nhanh tại root bằng Node 24 sau khi cài dependency. Bộ test này dùng mock repository và mock thu hồi token.
+
+```powershell
+node --import tsx --test apps/backend/tests/unit/submission*.test.ts apps/backend/tests/integration/submission.test.ts
+```
+
+Để bật route sau bước chuẩn bị MySQL, Redis và Prisma, đặt cả hai biến trước khi chạy API. Ví dụ dưới đây chỉ dành cho một phiên thử độc lập. Khi ghép với Worker, dùng cùng UUID của đợt triển khai đã thống nhất. Giữ nguyên UUID khi khởi động lại. Chọn giới hạn đã được nhóm xác nhận trong khoảng 1–100 bài mỗi đề. Mốc 100 phù hợp với giới hạn một batch quét, cần TV2/TV6 xác nhận. Khi thiếu cả hai biến, API cũ vẫn chạy và route nộp bài tắt.
+
+```powershell
+$env:DEPLOYMENT_EPOCH = [guid]::NewGuid().ToString()
+$env:SUBMISSION_CAPACITY = '2'
+npm run dev --workspace=apps/backend
+```
+
+Cần tài khoản Student synthetic đã tham gia đề OPEN còn hạn. Seed tài khoản đơn thuần chưa tạo đề OPEN. Đợi luồng mở đề và tham gia từ #71 khi chạy cùng FE. Hai request dùng cùng Bearer token của Student.
+
+- `POST /api/v1/assignments/{assignment_id}/submissions` nhận `multipart/form-data` với đúng một trường `file` (.cpp hoặc .py đúng ngôn ngữ đề, UTF-8 không BOM, 1–262144 byte). Khi dùng FormData, để trình duyệt tự đặt Content-Type và boundary. Thành công trả 201 và biên nhận có `data.status = ACCEPTED`.
+- `GET /api/v1/assignments/{assignment_id}/submissions/me` trả 200 và biên nhận của chính Student, hoặc 404 khi chưa tìm thấy. ACCEPTED xác nhận đã lưu bài. Trạng thái chấm và điểm thuộc luồng khác.
+- Mỗi Student được nộp một lần cho mỗi đề. Trùng bài trả 409 `DUPLICATE_SUBMISSION`. Nếu POST mất phản hồi hoặc trả 503 `COMMIT_UNKNOWN`, dùng GET để đối soát. Không tự POST lại kể cả khi GET trả 404.
+- Transaction ghi bài và hai yêu cầu JUDGE, STATIC ở trạng thái PENDING_DISPATCH. Cần TV6 kiểm tra việc chuyển sang hàng đợi (#51) và TV5 kiểm tra luồng trên trình duyệt (#55). Chưa chạy code nộp.
+
+Test MySQL riêng chạy bằng `node --import tsx --test apps/backend/tests/contract/submission.mysql.test.ts` từ root sau khi generate Prisma. Chỉ dùng DB test rỗng đã bootstrap theo schema được cấp quyền, MySQL loopback 127.0.0.1 trên cổng riêng ngoài 3306–3308, tên `submission_test_` kèm 12 ký tự hex thường. Đặt `APP_PROFILE=synthetic` và `SUBMISSION_TEST_URL` trong phiên local. Test tự tạo dữ liệu giả và để lại các bản ghi trong DB dùng một lần. Không dùng DB demo hoặc đưa URL chứa thông tin đăng nhập vào Git.
 
 ## Kiểm thử và build
 

@@ -8,7 +8,7 @@ export class SubmissionAdmissionError extends Error {
 
 type PreparedSource = ReturnType<typeof prepareSubmissionSource>;
 type AcceptedSubmission = {
-  id: string; assignment_id: string; student_id: string; upload_mode: 'SELF'; original_filename: string; accepted_at: Date;
+  id: string; assignment_id: string; student_id: string; upload_mode: 'SELF' | 'LECTURER'; original_filename: string; accepted_at: Date;
 };
 
 export interface SubmissionAdmissionRepository {
@@ -17,12 +17,20 @@ export interface SubmissionAdmissionRepository {
   /** T2: lock assignment; recheck membership, OPEN, DB deadline, capacity and language;
    * atomically persist submission AND JUDGE/STATIC durable job intents, with DB uniqueness.
    * Resolve uncertain commits according to the shared policy; never blindly replay.
-   * Return only after the transaction commits; no Redis/HTTP call inside transaction.
-   * This is a port, not an implementation of these guarantees. */
+   * Return only after the transaction commits; no Redis/HTTP call inside transaction. */
   acceptSelf(input: PreparedSource & { assignment_id: string; student_id: string }): Promise<AcceptedSubmission>;
 }
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export interface SubmissionRepository extends SubmissionAdmissionRepository {
+  findSelf(assignmentId: string, studentId: string): Promise<AcceptedSubmission | null>;
+}
+
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function receipt(row: AcceptedSubmission) {
+  return { id: row.id, assignment_id: row.assignment_id, student_id: row.student_id, upload_mode: row.upload_mode,
+    original_filename: row.original_filename, accepted_at: row.accepted_at.toISOString() };
+}
 
 export function createSubmissionService(repository: SubmissionAdmissionRepository, limits: { maxFileBytes: number }) {
   return {
@@ -36,7 +44,7 @@ export function createSubmissionService(repository: SubmissionAdmissionRepositor
       const source = prepareSubmissionSource(parts, language, limits);
       const row = await repository.acceptSelf({ ...source, assignment_id: id, student_id: actor.id });
       // Explicit projection; no raw source, hidden tests, hashes or queue metadata in the public response.
-      return { id: row.id, assignment_id: row.assignment_id, student_id: row.student_id, upload_mode: row.upload_mode, original_filename: row.original_filename, accepted_at: row.accepted_at.toISOString() };
+      return receipt(row);
     }
   };
 }
