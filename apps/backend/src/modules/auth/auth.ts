@@ -25,6 +25,7 @@ export interface AuthConfig {
   jwtIssuer: string;
   jwtAudience: string;
   loginLimit?: number;
+  joinCodeSecret?: string;
   revocations?: TokenRevocations;
 }
 

@@ -1,12 +1,18 @@
 import type { RequestHandler, Response } from 'express';
 import { fail } from '../../middleware/http.js';
 import type { AssignmentService } from './assignment.service.js';
-import type { AssignmentInput } from './assignment.types.js';
+import type { AssignmentInput, AssignmentErrorCode } from './assignment.types.js';
+import { objectWithKeys, validTests, validRubric, validMetadata, metadata } from './assignment.validation.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function serviceError(res: Response, code: 'SERVICE_UNAVAILABLE' | 'IDEMPOTENCY_CONFLICT' | 'ASSIGNMENT_NOT_FOUND') {
+function serviceError(res: Response, code: 'SERVICE_UNAVAILABLE' | 'IDEMPOTENCY_CONFLICT' | 'INVALID_JOIN_CODE' | AssignmentErrorCode) {
   if (code === 'IDEMPOTENCY_CONFLICT') fail(res, 409, code, 'Idempotency-Key đã được dùng với nội dung khác.');
   else if (code === 'ASSIGNMENT_NOT_FOUND') fail(res, 404, code, 'Không tìm thấy bài tập.');
+  else if (code === 'ASSIGNMENT_IMMUTABLE') fail(res, 409, code, 'Bài đã mở, không thể sửa nội dung hoặc mở lại.');
+  else if (code === 'INVALID_JOIN_CODE') fail(res, 400, code, 'Mã tham gia không hợp lệ hoặc đã hết hạn.');
+  else if (code === 'INVALID_DEADLINE') fail(res, 422, code, 'Cần deadline ở tương lai để mở bài.');
+  else if (code === 'INVALID_TEST_CASES') fail(res, 422, code, 'Cần ít nhất một test case trước khi mở bài.');
+  else if (code === 'INVALID_RUBRIC') fail(res, 422, code, 'Rubric cần 1–10 tiêu chí, key duy nhất, điểm dương tối đa hai số thập phân và tổng 10.');
   else fail(res, 503, code, 'Dịch vụ tạm thời không sẵn sàng.');
 }
 
@@ -28,18 +34,13 @@ export function createAssignmentController(service: AssignmentService) {
     const key = req.headers['idempotency-key'];
     if (typeof key !== 'string' || !uuid.test(key)) { fail(res, 400, 'INVALID_REQUEST', 'Cần Idempotency-Key là UUID.'); return; }
     const body: unknown = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body)
-        || Object.keys(body).some(field => !['title', 'statement', 'language', 'template_code', 'deadline_at'].includes(field))
-        || !('title' in body) || typeof body.title !== 'string' || !body.title.trim() || [...body.title].length > 255
-        || !('statement' in body) || typeof body.statement !== 'string' || !body.statement.trim() || [...body.statement].length > 20000 || Buffer.byteLength(body.statement, 'utf8') > 65535
-        || !('language' in body) || typeof body.language !== 'string' || !['cpp', 'python'].includes(body.language)
-        || ('template_code' in body && (typeof body.template_code !== 'string' || Buffer.byteLength(body.template_code, 'utf8') > 262144))) {
+    if (!objectWithKeys(body, ['title', 'statement', 'language', 'template_code', 'deadline_at']) || !validMetadata(body, false)) {
       fail(res, 400, 'INVALID_REQUEST', 'Dữ liệu bài tập không hợp lệ.'); return;
     }
     const deadline = parseDeadline('deadline_at' in body ? body.deadline_at : null);
     if (deadline === undefined) { fail(res, 422, 'INVALID_DEADLINE', 'Deadline cần ngày giờ ISO 8601 có múi giờ hợp lệ hoặc null.'); return; }
     const input: AssignmentInput = {
-      title: body.title, statement: body.statement, language: body.language as 'cpp' | 'python',
+      title: body.title as string, statement: body.statement as string, language: body.language as 'cpp' | 'python',
       template_code: 'template_code' in body ? body.template_code as string : '', deadline_at: deadline
     };
     const result = await service.create(res.locals.user, key.toLowerCase(), input);
@@ -66,5 +67,40 @@ export function createAssignmentController(service: AssignmentService) {
     res.json({ success: true, data: result.data });
   };
 
-  return { create, list, get };
+  const update: RequestHandler = async (req, res) => {
+    const body: unknown = req.body;
+    if (!objectWithKeys(body, ['title', 'statement', 'language', 'template_code', 'deadline_at']) || !Object.keys(body).length || !validMetadata(body, true)) {
+      fail(res, 400, 'INVALID_REQUEST', 'Dữ liệu chỉnh bài không hợp lệ.'); return;
+    }
+    const deadline = parseDeadline(body.deadline_at);
+    if (deadline === undefined) { fail(res, 422, 'INVALID_DEADLINE', 'Deadline cần ngày giờ ISO 8601 hợp lệ hoặc null.'); return; }
+    const result = await service.update(String(req.params.assignment_id).toLowerCase(), res.locals.user, metadata(body, deadline));
+    if (!result.ok) { serviceError(res, result.code); return; }
+    res.json({ success: true, data: result.data });
+  };
+  const replaceTests: RequestHandler = async (req, res) => {
+    if (!objectWithKeys(req.body, ['test_cases']) || !validTests(req.body.test_cases)) { fail(res, 422, 'INVALID_TEST_CASES', 'Test case cần input_text, expected_output dạng chuỗi và is_public boolean.'); return; }
+    const result = await service.replaceTests(String(req.params.assignment_id).toLowerCase(), res.locals.user, req.body.test_cases);
+    if (!result.ok) { serviceError(res, result.code); return; }
+    res.json({ success: true, data: result.data });
+  };
+  const replaceRubric: RequestHandler = async (req, res) => {
+    if (!objectWithKeys(req.body, ['criteria']) || !validRubric(req.body.criteria)) { serviceError(res, 'INVALID_RUBRIC'); return; }
+    const result = await service.replaceRubric(String(req.params.assignment_id).toLowerCase(), res.locals.user, req.body.criteria);
+    if (!result.ok) { serviceError(res, result.code); return; }
+    res.json({ success: true, data: result.data });
+  };
+  const open: RequestHandler = async (req, res) => {
+    if (req.body !== undefined && !objectWithKeys(req.body, [])) { fail(res, 400, 'INVALID_REQUEST', 'Mở bài không nhận dữ liệu cấu hình từ client.'); return; }
+    const result = await service.open(String(req.params.assignment_id).toLowerCase(), res.locals.user);
+    if (!result.ok) { serviceError(res, result.code); return; }
+    res.json({ success: true, data: result.data });
+  };
+  const join: RequestHandler = async (req, res) => {
+    if (!objectWithKeys(req.body, ['join_code']) || typeof req.body.join_code !== 'string' || !/^[A-Z0-9]{8}$/.test(req.body.join_code)) { serviceError(res, 'INVALID_JOIN_CODE'); return; }
+    const result = await service.join(req.body.join_code, res.locals.user);
+    if (!result.ok) { serviceError(res, result.code); return; }
+    res.json({ success: true, data: result.data });
+  };
+  return { create, list, get, update, replaceTests, replaceRubric, open, join };
 }
