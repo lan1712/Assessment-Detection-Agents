@@ -28,8 +28,9 @@ test('Submission against disposable MySQL, synthetic only', async t => {
   const other = await user('STUDENT');
   async function assignment(language: 'python' | 'cpp' = 'python') {
     const id = randomUUID();
+    const [clock] = await db.$queryRaw<{ now_db: Date }[]>`SELECT UTC_TIMESTAMP(3) AS now_db`;
     await db.assignments.create({ data: { id, language, lecturer_id: lecturer.id, title: 'Synthetic',
-      statement: 'Synthetic', status: 'OPEN', deadline_at: new Date(Date.now() + 3600000),
+      statement: 'Synthetic', status: 'OPEN', deadline_at: new Date(clock!.now_db.getTime() + 3600000),
       created_at: now, updated_at: now, opened_at: now } });
     await db.assignmentMembers.createMany({ data: [student, other].map(actor => ({
       id: randomUUID(), assignment_id: id, student_id: actor.id, added_by: lecturer.id,
@@ -83,7 +84,12 @@ test('Submission against disposable MySQL, synthetic only', async t => {
       assert.equal(job.execution_epoch, epoch);
     }
     await db.assignments.update({ where: { id }, data: { status: 'CLOSED' } });
-    assert.deepEqual(await (await fetch(endpoint(id) + '/me', { headers })).json(), receipt);
+    const view = await (await fetch(endpoint(id) + '/me', { headers })).json();
+    assert.deepEqual(view.data.submission, receipt.data);
+    assert.equal(view.data.processing_status, 'ACCEPTED');
+    assert.equal(view.data.result, null);
+    assert.equal(view.data.sandbox, null);
+    assert.equal(view.data.code_metrics, null);
     assert.equal(await repo.findSelf(id, other.id), null);
   });
   await t.test('capacity is checked under the assignment lock', async () => {

@@ -20,6 +20,7 @@ test('Submission HTTP with synthetic users and mock persistence', async t => {
     original_filename: 'main.py', accepted_at: new Date(), source_code: 'PRIVATE', job_key: 'PRIVATE' };
   let calls = 0;
   let mode = 'normal';
+  let jobState = 'PENDING_DISPATCH';
   const repo: SubmissionRepository = {
     async findMemberLanguage(id, actor) { return actor === student.id && id === assignment ? 'python' : null; },
     async acceptSelf(input) {
@@ -33,6 +34,9 @@ test('Submission HTTP with synthetic users and mock persistence', async t => {
     },
     async findSelf(id, actor) {
       return calls && id === assignment && actor === student.id ? row : null;
+    },
+    async findSelfState(id, actor) {
+      return calls && id === assignment && actor === student.id ? { submission: row, jobs: [{ stage: 'JUDGE', state: jobState, generation: 1 }, { stage: 'STATIC', state: 'PENDING_DISPATCH', generation: 1 }], evaluation: null, sandbox: null, code_metrics: null } : null;
     }
   };
   const server = createApp(users, config, undefined, repo).listen(0, '127.0.0.1');
@@ -72,9 +76,9 @@ test('Submission HTTP with synthetic users and mock persistence', async t => {
     const encoded = '--test\r\nContent-Disposition: form-data; name="file"; filename="main.py"\r\n' +
       'Content-Transfer-Encoding: base64\r\n\r\nI3Rlc3Q=\r\n--test--\r\n';
     await error(await post(encoded, { ...auth(), 'Content-Type': 'multipart/form-data; boundary=test' }), 400, 'INVALID_REQUEST');
-    await error(await post(file('main.py', '\ufefftest')), 400, 'INVALID_SOURCE_CONTENT');
-    await error(await post(file('main.cpp')), 400, 'INVALID_FILE_TYPE');
-    await error(await post(file('../main.py')), 400, 'INVALID_FILE_TYPE');
+    await error(await post(file('main.py', '\ufefftest')), 422, 'INVALID_SOURCE_CONTENT');
+    await error(await post(file('main.cpp')), 422, 'INVALID_FILE_TYPE');
+    await error(await post(file('../main.py')), 422, 'INVALID_FILE_TYPE');
     const extra = file();
     extra.append('student_id', other.id);
     await error(await post(extra), 400, 'INVALID_REQUEST');
@@ -89,12 +93,17 @@ test('Submission HTTP with synthetic users and mock persistence', async t => {
     const response = await post(file());
     assert.equal(response.status, 201);
     const receipt = { id: row.id, assignment_id: assignment, student_id: student.id, upload_mode: 'SELF',
-      original_filename: 'main.py', accepted_at: row.accepted_at.toISOString(), status: 'ACCEPTED' };
+      original_filename: 'main.py', accepted_at: row.accepted_at.toISOString() };
     assert.deepEqual(await response.json(), { success: true, data: receipt });
-    assert.deepEqual(await (await get()).json(), { success: true, data: receipt });
+    assert.deepEqual(await (await get()).json(), { success: true, data: { submission: receipt, processing_status: 'ACCEPTED', result: null, sandbox: null, code_metrics: null } });
     await error(await get(other.id), 404, 'SUBMISSION_NOT_FOUND');
     await error(await fetch(url + '/me?student_id=' + student.id, { headers: auth(other.id) }), 400, 'INVALID_REQUEST');
     await error(await post(file()), 409, 'DUPLICATE_SUBMISSION');
+  });
+  await t.test('GET trạng thái tổng hợp không lộ lỗi worker hoặc source', async () => {
+    for (const [state, expected] of [['RUNNING', 'JUDGING'], ['FAILED', 'PROCESSING_ERROR']]) {
+      jobState = state!; const r = await get(); assert.equal(r.status, 200); const b = await r.json(); assert.equal(b.data.processing_status, expected); assert.equal(b.data.result, null); assert.equal(b.data.sandbox, null); assert.equal(b.data.code_metrics, null); assert.doesNotMatch(JSON.stringify(b), /PRIVATE|job_key|source_code/);
+    }
   });
   await t.test('no replay and no private errors', async () => {
     mode = 'unknown';

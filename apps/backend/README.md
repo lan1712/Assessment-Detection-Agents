@@ -65,7 +65,7 @@ Chạy `npm run poc:redis --workspace=apps/backend` một lần để tạo Redi
 
 Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, refresh, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
 
-Postman dùng collection **Codentity | Auth & Assignment PoC**, hai folder Auth (4 request) và Assignment (8 request). Theo yêu cầu người dùng, collection đã bỏ variables/scripts: nhập trực tiếp URL và body, copy access_token sang Authorization → Bearer Token. Issue #49 đã thêm request 04–08: Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join. Thay `DIEN_ID_BAI_TAP` trong URL bằng UUID từ Create, tự dán Bearer Token và nhập mã Join nhận từ Open. Các request có hướng dẫn tiếng Việt và body synthetic, không lưu credential. Khi logout thành công, tự xóa JWT ở client.
+Postman dùng collection **Codentity | Auth & Assignment PoC**, hai folder Auth (4 request) và Assignment (10 request). Theo yêu cầu người dùng, collection đã bỏ variables/scripts: nhập trực tiếp URL và body, copy access_token sang Authorization → Bearer Token. Issue #49 đã thêm request 04–08: Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join. Issue #50 thêm 09 Submit File và 10 My Submission. Thay `DIEN_ID_BAI_TAP` trong URL bằng UUID từ Create, tự dán Bearer Token và nhập mã Join nhận từ Open. Các request có hướng dẫn tiếng Việt và dữ liệu synthetic, không lưu credential. Khi logout thành công, tự xóa JWT ở client.
 
 ## Xem DB bằng DBeaver
 
@@ -236,12 +236,53 @@ $env:SUBMISSION_CAPACITY = '2'
 npm run dev --workspace=apps/backend
 ```
 
-Cần tài khoản Student synthetic đã tham gia đề OPEN còn hạn. Seed tài khoản đơn thuần chưa tạo đề OPEN. Đợi luồng mở đề và tham gia từ #71 khi chạy cùng FE. Hai request dùng cùng Bearer token của Student.
+Cần tài khoản Student synthetic đã tham gia đề OPEN còn hạn. Seed tài khoản đơn thuần chưa tạo đề OPEN. Luồng Create → cấu hình test/rubric → Open → Join của #71 đã có trên main; làm theo phần #49 phía trên. Hai request dưới dùng cùng Bearer token của Student. Có thể lưu DEPLOYMENT_EPOCH và SUBMISSION_CAPACITY trong `.env` local để dùng lại; không tạo epoch mới mỗi lần khởi động. Không có default capacity ngầm. Bật một biến nhưng thiếu/sai biến còn lại thì startup dừng. Không sửa Redis auth cổng6380 thành queue Redis.
 
-- `POST /api/v1/assignments/{assignment_id}/submissions` nhận `multipart/form-data` với đúng một trường `file` (.cpp hoặc .py đúng ngôn ngữ đề, UTF-8 không BOM, 1–262144 byte). Khi dùng FormData, để trình duyệt tự đặt Content-Type và boundary. Thành công trả 201 và biên nhận có `data.status = ACCEPTED`.
-- `GET /api/v1/assignments/{assignment_id}/submissions/me` trả 200 và biên nhận của chính Student, hoặc 404 khi chưa tìm thấy. ACCEPTED xác nhận đã lưu bài. Trạng thái chấm và điểm thuộc luồng khác.
+- `POST /api/v1/assignments/{assignment_id}/submissions` nhận `multipart/form-data` với đúng một trường `file` (.cpp hoặc .py đúng ngôn ngữ đề, UTF-8 không BOM, 1–262144 byte). Khi dùng FormData, để trình duyệt tự đặt Content-Type và boundary. Thành công trả 201 và `data` chứa đúng biên nhận: id, assignment_id, student_id, upload_mode, original_filename, accepted_at. Không thêm `status` vào DTO biên nhận.
+- `GET /api/v1/assignments/{assignment_id}/submissions/me` trả 200 gồm `data.submission`, `processing_status`, `result`, `sandbox`, `code_metrics`; hoặc 404 SUBMISSION_NOT_FOUND khi chưa tìm thấy. Chỉ đọc bài của chính user, không nhận student_id từ query. Trước PUBLISHED, ba field kết quả là null. POST bị mất phản hồi thì đọc `data.submission.id` ở GET này để đối soát.
 - Mỗi Student được nộp một lần cho mỗi đề. Trùng bài trả 409 `DUPLICATE_SUBMISSION`. Nếu POST mất phản hồi hoặc trả 503 `COMMIT_UNKNOWN`, dùng GET để đối soát. Không tự POST lại kể cả khi GET trả 404.
 - Transaction ghi bài và hai yêu cầu JUDGE, STATIC ở trạng thái PENDING_DISPATCH. Cần TV6 kiểm tra việc chuyển sang hàng đợi (#51) và TV5 kiểm tra luồng trên trình duyệt (#55). Chưa chạy code nộp.
+
+### Thử bằng Postman và luồng trong code
+
+Collection hiện tại đã có hai request mới trong Assignment, không có variables/scripts:
+
+1. **09 — Submit File (Student)**: thay ID trên URL, dán JWT Student, mở Body → form-data. Key `file` đã chọn type **File**; bấm chọn đúng một file `.py` hoặc `.cpp` trên máy. Không nhập source bằng JSON, không gửi thêm student_id/language và không tự đặt Content-Type.
+2. **10 — My Submission (Student)**: cùng ID và JWT, bấm Send để xem trạng thái. Student khác không đọc được bài này. Khi 201 hoặc GET đã xác nhận submission thì không gửi lại để ghi đè; policy hiện tại một bài nộp/Student/assignment.
+
+Mỗi file tối đa 256 KiB; toàn multipart request tối đa 264 KiB kể cả chunked body. Từ chối request nén, nhiều file/text field thừa, BOM, UTF-8 lỗi, NUL, lone CR, filename có path/control hoặc quá 255 Unicode code point. Giữ nguyên LF/CRLF, Unicode normalization và source bytes khi tính SHA-256; không sửa code lỗi cú pháp, không chạy code ở host. C++/Python được lấy từ assignment, không tin field ngôn ngữ do client gửi. Giới hạn body/capacity và policy filename bảo thủ cần TV2/TV6 xác nhận trước adoption.
+
+```text
+POST multipart + JWT
+ → app.ts gắn nested router Submission
+ → submission.routes.ts: auth, Student role, UUID/query, media type/body limit
+ → submission.controller.ts: parse multipart, gọi service, trả HTTP/JSON
+ → submission.validation.ts: đúng một file, loại/size/UTF-8/hash
+ → submission.service.ts: xác định membership, chuẩn bị source, gọi admission
+ → submission.repository.ts: T2 lock assignment + membership/user,
+      recheck OPEN/language/DB deadline/duplicate/capacity,
+      INSERT submission + INSERT hai jobs, COMMIT
+ → trả 201 sau commit
+```
+
+Repository không gọi Redis hay HTTP trong transaction. Worker nhận durable intents từ bảng jobs: `job_key = STAGE:submission_id:gen1`, generation=1, state=PENDING_DISPATCH, fencing_token=0, execution_epoch lấy từ cấu hình chung. API không claim/dispatch jobs, tăng fence hoặc ghi evidence. **PENDING_DISPATCH không có nghĩa đã enqueue vào BullMQ**; dispatcher/Worker thực tế còn là phần phối hợp #51. Source chỉ lưu trong DB, không ghi file upload ra host.
+
+GET đi qua cùng auth/role rồi đọc snapshot DB ở isolation RepeatableRead. `submission.status.ts` chỉ chiếu các field Student được phép xem. Processing status là ACCEPTED, JUDGING, WAITING_EVIDENCE, ASSESSING, PENDING_REVIEW, PUBLISHED hoặc PROCESSING_ERROR; dùng generation mới nhất, không gửi raw error/diagnostic ra client. Chỉ đọc kết quả OFFICIAL của submission; trước PUBLISHED luôn ẩn điểm/evidence. Khi đã publish hợp lệ, chỉ trả điểm cuối/feedback/summary; nếu Lecturer đã ADJUST thì criterion_scores=null. Không trả AI total gốc, reasoning, similarity, viva hoặc từng hidden test. Đọc published view không thực hiện publish/chấm điểm; test published projection hiện là synthetic unit test, chưa phải E2E với pipeline thật.
+
+### Lỗi và kiểm chứng #50
+
+- 400: multipart/field/query/UUID sai. 401/403: token/role. 404: không phải member hoặc chưa có bài nộp của mình.
+- 422 INVALID_FILE_TYPE/INVALID_SOURCE_CONTENT: file sai ngôn ngữ/filename hoặc source không hợp lệ; 413 FILE_TOO_LARGE/REQUEST_TOO_LARGE; 415 sai media type/request nén.
+- 409 DUPLICATE_SUBMISSION/ASSIGNMENT_CLOSED/DEADLINE_EXCEEDED/CAPACITY_REACHED. Không ghi đè submission cũ, kể cả hai POST đồng thời.
+- 503 SERVICE_UNAVAILABLE hoặc COMMIT_UNKNOWN. Khi mất kết nối ở pha commit, repository chỉ đối soát bằng ID do chính lần nhận đó sinh ra, không retry mù; phản hồi không chứa lỗi DB riêng tư.
+
+Đã đồng bộ main trước khi tiếp tục nhánh `feature-mvp-tv2-03-submission-intake`, tái sử dụng validator/service/admission có sẵn của PR #73. Sửa mismatch DTO của POST/GET và HTTP 422 bằng TDD: test mới từng thất bại trước khi sửa. Đã tách controller để routes chỉ gắn middleware/handler. Không thêm bảng, schema, dependency hoặc queue mới.
+
+- Test backend: 126 PASS / 0 FAIL, exit0; typecheck/build exit0.
+- Test MySQL riêng: 7 PASS / 0 FAIL, exit0, trên container dùng một lần cổng3310/schema private được cấp quyền. Xác minh T2 atomic, rollback cả submission/jobs, duplicate/capacity/cutoff race và commit-unknown không retry. Container dùng tmpfs đã xóa, không để lại volume, không đổi DB local3308.
+- Smoke API build riêng cổng3117 + MySQL/Redis thật: 6 nhóm đạt, exit0. Có luồng Assignment Open/Join, upload multipart thật, raw bytes/hash, jobs đúng key/epoch, GET DTO, duplicate, capacity và cutoff. Ca poll RUNNING/FAILED là **mô phỏng trạng thái bằng dữ liệu DB synthetic**, không phải Worker thật. Dữ liệu/tiến trình riêng đã dọn.
+- `npx --offline ai-devkit lint`: exit1 ENOTCACHED, không re-init hoặc tự tải công cụ. Có lỗi import khi tách controller, đã sửa rồi typecheck/test/build lại thành công.
+- Chưa kiểm chứng enqueue/consume BullMQ thật, Judge sandbox hoặc FE E2E/publish thật; cần TV6/TV5 review shared DTO/epoch/fencing/capacity trước nghiệm thu. Giữ #50 OPEN, không tuyên bố G0/G1/MVP PASS và không merge/deploy.
 
 Test MySQL riêng chạy bằng `node --import tsx --test apps/backend/tests/contract/submission.mysql.test.ts` từ root sau khi generate Prisma. Chỉ dùng DB test rỗng đã bootstrap theo schema được cấp quyền, MySQL loopback 127.0.0.1 trên cổng riêng ngoài 3306–3308, tên `submission_test_` kèm 12 ký tự hex thường. Đặt `APP_PROFILE=synthetic` và `SUBMISSION_TEST_URL` trong phiên local. Test tự tạo dữ liệu giả và để lại các bản ghi trong DB dùng một lần. Không dùng DB demo hoặc đưa URL chứa thông tin đăng nhập vào Git.
 

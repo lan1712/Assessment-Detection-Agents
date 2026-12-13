@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { SubmissionAdmissionError, uuid, type SubmissionRepository } from './submission.service.js';
 
 const receiptFields = {
@@ -13,6 +13,37 @@ export function submissionRepository(db: PrismaClient, options: { capacity: numb
   }
 
   return {
+    async findSelfState(assignment_id, student_id) {
+      return db.$transaction(async tx => {
+        const row = await tx.submissions.findFirst({ where: { assignment_id, student_id, rel_assignment_id: { status: { not: 'DRAFT' } } }, select: {
+          ...receiptFields, back_jobs_submission_id: { select: { stage: true, state: true, generation: true } }
+        } });
+        if (!row) return null;
+        const evaluation = await tx.evaluations.findFirst({ where: { official_submission_id: row.id, evaluation_type: 'OFFICIAL' }, select: {
+          publication_status: true, final_score: true, feedback_for_student: true, published_at: true,
+          back_review_events_evaluation_id: { select: { decision: true } },
+          back_criterion_scores_evaluation_id: { select: { criterion_key: true, score: true }, orderBy: { criterion_key: 'asc' } }
+        } });
+        const published = evaluation?.publication_status === 'PUBLISHED';
+        if (published && !evaluation.back_review_events_evaluation_id) throw new SubmissionAdmissionError('SERVICE_UNAVAILABLE');
+        const sandbox = published ? await tx.sandboxResults.findUnique({ where: { submission_id: row.id }, select: { verdict: true, passed_count: true, total_count: true, runtime_ms: true, memory_kib: true } }) : null;
+        const metrics = published ? await tx.codeMetrics.findUnique({ where: { submission_id: row.id }, select: { loc: true, function_count: true, max_loop_depth: true } }) : null;
+        const integer = (value: bigint | null) => {
+          if (value === null) return null;
+          if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) throw new SubmissionAdmissionError('SERVICE_UNAVAILABLE');
+          return Number(value);
+        };
+        return {
+          submission: row, jobs: row.back_jobs_submission_id,
+          evaluation: evaluation ? { publication_status: evaluation.publication_status, final_score: evaluation.final_score?.toFixed(2) ?? null,
+            feedback_for_student: evaluation.feedback_for_student, published_at: evaluation.published_at,
+            adjusted: evaluation.back_review_events_evaluation_id?.decision === 'ADJUST',
+            criterion_scores: evaluation.back_criterion_scores_evaluation_id.map(c => ({ criterion_key: c.criterion_key, score: c.score.toFixed(2) })) } : null,
+          sandbox: sandbox ? { ...sandbox, runtime_ms: integer(sandbox.runtime_ms), memory_kib: integer(sandbox.memory_kib) } : null,
+          code_metrics: metrics
+        };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    },
     async findMemberLanguage(assignment_id, student_id) {
       const row = await db.assignmentMembers.findUnique({
         where: { assignment_id_student_id: { assignment_id, student_id } },

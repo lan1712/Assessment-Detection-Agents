@@ -1,4 +1,5 @@
 import { prepareSubmissionSource, type SubmissionLanguage, type SubmissionPart } from './submission.validation.js';
+import type { SubmissionState } from './submission.status.js';
 
 export type AdmissionErrorCode = 'ACCESS_DENIED' | 'INVALID_REQUEST' | 'ASSIGNMENT_NOT_FOUND' | 'ASSIGNMENT_CLOSED' | 'DEADLINE_EXCEEDED' | 'DUPLICATE_SUBMISSION' | 'CAPACITY_REACHED' | 'SERVICE_UNAVAILABLE' | 'COMMIT_UNKNOWN';
 export class SubmissionAdmissionError extends Error {
@@ -7,7 +8,7 @@ export class SubmissionAdmissionError extends Error {
 }
 
 type PreparedSource = ReturnType<typeof prepareSubmissionSource>;
-type AcceptedSubmission = {
+export type AcceptedSubmission = {
   id: string; assignment_id: string; student_id: string; upload_mode: 'SELF' | 'LECTURER'; original_filename: string; accepted_at: Date;
 };
 
@@ -23,6 +24,7 @@ export interface SubmissionAdmissionRepository {
 
 export interface SubmissionRepository extends SubmissionAdmissionRepository {
   findSelf(assignmentId: string, studentId: string): Promise<AcceptedSubmission | null>;
+  findSelfState(assignmentId: string, studentId: string): Promise<SubmissionState | null>;
 }
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
