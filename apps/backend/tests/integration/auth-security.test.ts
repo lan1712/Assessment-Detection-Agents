@@ -9,7 +9,8 @@ import type { AuthUser, AuthConfig, UserRepository } from '../../src/modules/aut
 
 const config: AuthConfig = {
   jwtSecret: 'unit-test-only-key-012345678901234567890123456789',
-  jwtIssuer: 'synthetic-tests', jwtAudience: 'synthetic-tests'
+  jwtIssuer: 'synthetic-tests', jwtAudience: 'synthetic-tests',
+  revocations: { async isRevoked() { return false; }, async revoke() {} } // Mock rõ ràng; runtime dùng Redis.
 };
 
 test('HTTP auth security — repository mock synthetic, không phải DB integration', async t => {

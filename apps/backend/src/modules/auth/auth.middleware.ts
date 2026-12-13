@@ -35,6 +35,7 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
     const match = typeof header === 'string' && /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(header);
     if (!match) { fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return; }
     let subject: string;
+    let expiresAt: number;
     try {
       const claims = jwt.verify(match[1]!, config.jwtSecret, {
         algorithms: ['HS256'], issuer: config.jwtIssuer, audience: config.jwtAudience, maxAge: 3600
@@ -44,11 +45,16 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
         fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return;
       }
       subject = claims.sub;
+      expiresAt = claims.exp!;
     } catch (error) {
       const expired = error instanceof jwt.TokenExpiredError;
       fail(res, 401, expired ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID', expired ? 'Token đã hết hạn.' : 'Token không hợp lệ.');
       return;
     }
+    if (!config.revocations) { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời không sẵn sàng.'); return; }
+    try {
+      if (await config.revocations.isRevoked(match[1]!)) { fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return; }
+    } catch { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời không sẵn sàng.'); return; }
     let user: AuthUser | null;
     try { user = await users.findById(subject); }
     catch { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời không sẵn sàng.'); return; }
@@ -57,6 +63,8 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
       fail(res, 403, 'ACCESS_DENIED', 'Không có quyền truy cập.'); return;
     }
     res.locals.user = user;
+    res.locals.authToken = match[1]!;
+    res.locals.tokenExpiresAt = expiresAt;
     next();
   };
 }
