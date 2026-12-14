@@ -4,11 +4,11 @@ PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/m
 
 ## Chuẩn bị lần đầu
 
-Cần Node 24, npm, Docker Desktop đang bật và thư mục `TRA_CUU` đã được cấp quyền chứa `schema.prisma` cùng `schema_bootstrap_REVIEW.sql`. Không tải hoặc đưa tài liệu nội bộ lên Git. Tại root repo chạy:
+Cần Node 24, npm và Docker Desktop đang bật. Hai file REVIEW nằm sẵn trong `apps/backend/prisma/` của repo riêng tư. Chạy lần lượt từ thư mục gốc và dừng nếu có lỗi.
 
 ```powershell
 npm ci --ignore-scripts --no-audit --no-fund
-npm run poc:setup --workspace=apps/backend -- --source-dir "<đường-dẫn-TRA_CUU-được-cấp-quyền>"
+npm run poc:setup --workspace=apps/backend
 npm run poc:redis --workspace=apps/backend
 npm run poc:join-secret --workspace=apps/backend
 npm run seed --workspace=apps/backend
@@ -17,7 +17,7 @@ npm run dev --workspace=apps/backend
 
 Setup tạo container `codentity-auth-mysql`, volume `codentity-auth-mysql-data`, MySQL tại **127.0.0.1:3308**, database `w23_auth_poc`. DB demo cũ cổng 3307 không bị thay đổi. Setup bootstrap nguyên SQL chỉ khi DB rỗng; không dùng `db push`, không reset DB có dữ liệu. Chạy setup lại với cùng input giữ dữ liệu hiện tại. Nếu DB/volume/schema khác profile, lệnh dừng để người dùng kiểm tra.
 
-Một bản schema candidate local được chép vào `prisma/schema.prisma` và bị Git bỏ qua. `validate/generate` chạy rõ ràng trong setup. Không có schema thay thế hoặc migration history được coi là approved. Sau clean install, cần chạy lại setup hoặc `npm run prisma:generate --workspace=apps/backend` với DATABASE_URL local để tạo client.
+Setup đọc trực tiếp cả hai file trong [prisma/](prisma/README.md). Nếu từng đặt `POC_SCHEMA_DIR`, bỏ biến đó trong PowerShell bằng `Remove-Item Env:POC_SCHEMA_DIR -ErrorAction SilentlyContinue` để dùng mặc định. `validate/generate` chạy rõ ràng trong setup. Không có schema thay thế hoặc migration history được coi là approved. Sau clean install, cần chạy lại setup hoặc `npm run prisma:generate --workspace=apps/backend` với DATABASE_URL local để tạo client.
 
 Setup sinh `apps/backend/.env` local chứa credential ngẫu nhiên. Mở file đó trên máy bạn để xem:
 

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -19,16 +19,22 @@ const docker = (...args) => run('docker', args);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 try {
+  const prismaDir = join(backend, 'prisma');
+  const schema = readFileSync(join(prismaDir, 'schema.prisma'));
+  const sql = readFileSync(join(prismaDir, 'schema_bootstrap_REVIEW.sql'));
+  const hashes = { schema: sha(schema), sql: sha(sql) };
+
+  // Legacy commands may verify their Lite Pack against the tracked pair.
   const sourceIndex = process.argv.indexOf('--source-dir');
   const sourceDir = sourceIndex >= 0 ? process.argv[sourceIndex + 1] : process.env.POC_SCHEMA_DIR;
-  if (!sourceDir) throw new Error('Thiếu --source-dir.');
-  const schema = readFileSync(join(sourceDir, 'schema.prisma'));
-  const sql = readFileSync(join(sourceDir, 'schema_bootstrap_REVIEW.sql'));
-  const hashes = { schema: sha(schema), sql: sha(sql) };
-  mkdirSync(join(backend, 'prisma'), { recursive: true });
-  const localSchema = join(backend, 'prisma/schema.prisma');
-  if (existsSync(localSchema) && sha(readFileSync(localSchema)) !== hashes.schema) throw new Error('Schema local khác input.');
-  copyFileSync(join(sourceDir, 'schema.prisma'), localSchema);
+  if (sourceIndex >= 0 && !sourceDir) throw new Error('Thiếu --source-dir.');
+  if (sourceDir) {
+    stage = 'đối chiếu bản ngoài với apps/backend/prisma';
+    if (!schema.equals(readFileSync(join(sourceDir, 'schema.prisma')))
+        || !sql.equals(readFileSync(join(sourceDir, 'schema_bootstrap_REVIEW.sql')))) {
+      throw new Error('Bản ngoài khác file trong repo.');
+    }
+  }
 
   const envPath = join(backend, '.env');
   const exists = existsSync(envPath);

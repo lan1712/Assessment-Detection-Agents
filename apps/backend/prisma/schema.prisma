@@ -1,0 +1,554 @@
+// REVIEW ONLY. Prisma 6-style configuration candidate; actual CLI version and validation pending G0.
+// SQL CHECKs/collation remain in schema_bootstrap_REVIEW.sql; not expressible here.
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "mysql"
+  url = env("DATABASE_URL")
+}
+
+enum UsersRole {
+  STUDENT
+  LECTURER
+}
+
+enum AssignmentsLanguage {
+  cpp
+  python
+}
+
+enum AssignmentsStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  GRADING
+  COMPLETED
+}
+
+enum AssignmentsCloseReason {
+  MANUAL
+  DEADLINE
+}
+
+enum AssignmentMembersJoinMethod {
+  JOIN_CODE
+  LECTURER
+}
+
+enum SubmissionsUploadMode {
+  SELF
+  LECTURER
+}
+
+enum SubmissionsLanguage {
+  cpp
+  python
+}
+
+enum SandboxResultsVerdict {
+  AC
+  WA
+  TLE
+  MLE
+  CE
+  RE
+  OLE
+}
+
+enum SandboxTestResultsStatus {
+  AC
+  WA
+  TLE
+  MLE
+  RE
+  OLE
+  NOT_RUN
+}
+
+enum CodeMetricsParseStatus {
+  OK
+  PARTIAL
+}
+
+enum ScanAttemptsSourceMode {
+  MOCK
+  LIVE
+}
+
+enum ScanAttemptsStatus {
+  PENDING
+  POST_UNKNOWN
+  PROCESSING
+  DONE
+  FAILED
+  TECHNICAL_FAILED
+}
+
+enum SimilarityResultsRiskLevel {
+  low
+  medium
+  high
+}
+
+enum EvaluationsEvaluationType {
+  OFFICIAL
+  RESEARCH
+}
+
+enum EvaluationsExperimentMethod {
+  A
+  B
+  C
+}
+
+enum EvaluationsPublicationStatus {
+  UNPUBLISHED
+  PENDING_REVIEW
+  PUBLISHED
+}
+
+enum CriterionScoresScoringSource {
+  DETERMINISTIC
+  AI
+}
+
+enum VivaQuestionsQuestionType {
+  CODE_UNDERSTANDING
+  ALGORITHM_REASONING
+  BEHAVIOR_CHANGE
+}
+
+enum ReviewEventsDecision {
+  KEEP
+  ADJUST
+}
+
+enum JobsStage {
+  JUDGE
+  STATIC
+  SIMILARITY
+  ASSESS
+}
+
+enum JobsState {
+  PENDING_DISPATCH
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  RETRY_WAIT
+  FAILED
+}
+
+model Users {
+  id String @id @db.VarChar(36)
+  username String @db.VarChar(80)
+  password_hash String @db.VarChar(255)
+  display_name String @db.VarChar(160)
+  role UsersRole
+  student_code String? @db.VarChar(64)
+  is_active Boolean
+  created_at DateTime @db.DateTime(3)
+  back_assignments_lecturer_id Assignments[] @relation("fk_assignments_lecturer_id")
+  back_assignment_members_student_id AssignmentMembers[] @relation("fk_assignment_members_student_id")
+  back_assignment_members_added_by AssignmentMembers[] @relation("fk_assignment_members_added_by")
+  back_submissions_student_id Submissions[] @relation("fk_submissions_student_id")
+  back_submissions_uploaded_by Submissions[] @relation("fk_submissions_uploaded_by")
+  back_review_events_reviewed_by ReviewEvents[] @relation("fk_review_events_reviewed_by")
+  @@unique([username], map: "uq_users_1")
+  @@unique([student_code], map: "uq_users_2")
+  @@map("users")
+}
+
+model Assignments {
+  id String @id @db.VarChar(36)
+  lecturer_id String @db.VarChar(36)
+  title String @db.VarChar(255)
+  statement String @db.Text
+  language AssignmentsLanguage
+  template_code String @default(dbgenerated("('')")) @db.LongText
+  deadline_at DateTime? @db.DateTime(3)
+  status AssignmentsStatus
+  join_code_hash String? @db.Char(64)
+  opened_at DateTime? @db.DateTime(3)
+  closed_at DateTime? @db.DateTime(3)
+  close_reason AssignmentsCloseReason?
+  created_at DateTime @db.DateTime(3)
+  updated_at DateTime @db.DateTime(3)
+  creation_key String? @db.Char(36)
+  creation_payload_sha256 String? @db.Char(64)
+  assessment_profile_json Json?
+  assessment_profile_sha256 String? @db.Char(64)
+  rel_lecturer_id Users @relation("fk_assignments_lecturer_id", fields: [lecturer_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_assignments_lecturer_id")
+  back_assignment_members_assignment_id AssignmentMembers[] @relation("fk_assignment_members_assignment_id")
+  back_test_cases_assignment_id TestCases[] @relation("fk_test_cases_assignment_id")
+  back_rubrics_assignment_id Rubrics? @relation("fk_rubrics_assignment_id")
+  back_submissions_assignment_id Submissions[] @relation("fk_submissions_assignment_id")
+  back_scan_batches_assignment_id ScanBatches? @relation("fk_scan_batches_assignment_id")
+  @@unique([join_code_hash], map: "uq_assignments_1")
+  @@unique([lecturer_id, creation_key], map: "uq_assignments_2")
+  @@index([lecturer_id, status], map: "ix_assignments_1")
+  @@index([status, deadline_at], map: "ix_assignments_2")
+  @@map("assignments")
+}
+
+model AssignmentMembers {
+  id String @id @db.VarChar(36)
+  assignment_id String @db.VarChar(36)
+  student_id String @db.VarChar(36)
+  joined_at DateTime @db.DateTime(3)
+  added_by String @db.VarChar(36)
+  join_method AssignmentMembersJoinMethod
+  rel_assignment_id Assignments @relation("fk_assignment_members_assignment_id", fields: [assignment_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_assignment_members_assignment_id")
+  rel_student_id Users @relation("fk_assignment_members_student_id", fields: [student_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_assignment_members_student_id")
+  rel_added_by Users @relation("fk_assignment_members_added_by", fields: [added_by], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_assignment_members_added_by")
+  back_submissions_member Submissions? @relation("fk_submissions_member")
+  @@unique([assignment_id, student_id], map: "uq_assignment_members_1")
+  @@index([student_id, joined_at], map: "ix_assignment_members_1")
+  @@map("assignment_members")
+}
+
+model TestCases {
+  id String @id @db.VarChar(36)
+  assignment_id String @db.VarChar(36)
+  ordinal Int @db.Int
+  input_text String @db.LongText
+  expected_output String @db.LongText
+  is_public Boolean
+  created_at DateTime @db.DateTime(3)
+  rel_assignment_id Assignments @relation("fk_test_cases_assignment_id", fields: [assignment_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_test_cases_assignment_id")
+  back_sandbox_test_results_test_case_id SandboxTestResults[] @relation("fk_sandbox_test_results_test_case_id")
+  @@unique([assignment_id, ordinal], map: "uq_test_cases_1")
+  @@map("test_cases")
+}
+
+model Rubrics {
+  id String @id @db.VarChar(36)
+  assignment_id String @db.VarChar(36)
+  version Int @db.Int
+  total_max Decimal @db.Decimal(5,2)
+  created_at DateTime @db.DateTime(3)
+  rel_assignment_id Assignments @relation("fk_rubrics_assignment_id", fields: [assignment_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_rubrics_assignment_id")
+  back_rubric_criteria_rubric_id RubricCriteria[] @relation("fk_rubric_criteria_rubric_id")
+  back_evaluations_rubric_id Evaluations[] @relation("fk_evaluations_rubric_id")
+  @@unique([assignment_id], map: "uq_rubrics_1")
+  @@map("rubrics")
+}
+
+model RubricCriteria {
+  id String @id @db.VarChar(36)
+  rubric_id String @db.VarChar(36)
+  criterion_key String @db.VarChar(64)
+  label String @db.VarChar(160)
+  description String @db.Text
+  max_score Decimal @db.Decimal(5,2)
+  ordinal Int @db.Int
+  rel_rubric_id Rubrics @relation("fk_rubric_criteria_rubric_id", fields: [rubric_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_rubric_criteria_rubric_id")
+  back_criterion_scores_rubric_criterion_id CriterionScores[] @relation("fk_criterion_scores_rubric_criterion_id")
+  @@unique([rubric_id, criterion_key], map: "uq_rubric_criteria_1")
+  @@unique([rubric_id, ordinal], map: "uq_rubric_criteria_2")
+  @@map("rubric_criteria")
+}
+
+model Submissions {
+  id String @id @db.VarChar(36)
+  assignment_id String @db.VarChar(36)
+  student_id String @db.VarChar(36)
+  uploaded_by String @db.VarChar(36)
+  upload_mode SubmissionsUploadMode
+  original_filename String @db.VarChar(255)
+  language SubmissionsLanguage
+  source_code String @db.LongText
+  source_sha256 String @db.Char(64)
+  byte_size Int @db.UnsignedInt
+  accepted_at DateTime @db.DateTime(3)
+  assessment_blocker_json Json?
+  rel_assignment_id Assignments @relation("fk_submissions_assignment_id", fields: [assignment_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_submissions_assignment_id")
+  rel_student_id Users @relation("fk_submissions_student_id", fields: [student_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_submissions_student_id")
+  rel_uploaded_by Users @relation("fk_submissions_uploaded_by", fields: [uploaded_by], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_submissions_uploaded_by")
+  back_sandbox_results_submission_id SandboxResults? @relation("fk_sandbox_results_submission_id")
+  back_code_metrics_submission_id CodeMetrics? @relation("fk_code_metrics_submission_id")
+  back_scan_members_submission_id ScanMembers? @relation("fk_scan_members_submission_id")
+  back_similarity_results_matched_submission_id SimilarityResults[] @relation("fk_similarity_results_matched_submission_id")
+  back_evaluations_submission_id Evaluations[] @relation("fk_evaluations_submission_id")
+  back_evaluations_official_submission_id Evaluations? @relation("fk_evaluations_official_submission_id")
+  back_jobs_submission_id Jobs[] @relation("fk_jobs_submission_id")
+  rel_member AssignmentMembers @relation("fk_submissions_member", fields: [assignment_id, student_id], references: [assignment_id, student_id], onDelete: Restrict, onUpdate: Restrict, map: "fk_submissions_member")
+  @@unique([assignment_id, student_id], map: "uq_submissions_1")
+  @@index([student_id, accepted_at], map: "ix_submissions_1")
+  @@map("submissions")
+}
+
+model SandboxResults {
+  id String @id @db.VarChar(36)
+  submission_id String @db.VarChar(36)
+  source_sha256 String @db.Char(64)
+  verdict SandboxResultsVerdict
+  passed_count Int @db.Int
+  total_count Int @db.Int
+  runtime_ms BigInt? @db.BigInt
+  memory_kib BigInt? @db.BigInt
+  compile_diagnostic String? @db.Text
+  limits_json Json
+  judge_version String @db.VarChar(100)
+  test_set_hash String @db.Char(64)
+  completed_at DateTime @db.DateTime(3)
+  correctness_score Decimal @db.Decimal(5,2)
+  passed_weight Decimal @db.Decimal(5,2)
+  total_weight Decimal @db.Decimal(5,2)
+  rel_submission_id Submissions @relation("fk_sandbox_results_submission_id", fields: [submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_sandbox_results_submission_id")
+  back_sandbox_test_results_sandbox_result_id SandboxTestResults[] @relation("fk_sandbox_test_results_sandbox_result_id")
+  back_evaluations_sandbox_result_id Evaluations[] @relation("fk_evaluations_sandbox_result_id")
+  @@unique([submission_id], map: "uq_sandbox_results_1")
+  @@map("sandbox_results")
+}
+
+model SandboxTestResults {
+  id String @id @db.VarChar(36)
+  sandbox_result_id String @db.VarChar(36)
+  test_case_id String @db.VarChar(36)
+  status SandboxTestResultsStatus
+  runtime_ms BigInt? @db.BigInt
+  memory_kib BigInt? @db.BigInt
+  actual_output_preview String? @db.Text
+  output_truncated Boolean
+  diagnostic String? @db.Text
+  rel_sandbox_result_id SandboxResults @relation("fk_sandbox_test_results_sandbox_result_id", fields: [sandbox_result_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_sandbox_test_results_sandbox_result_id")
+  rel_test_case_id TestCases @relation("fk_sandbox_test_results_test_case_id", fields: [test_case_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_sandbox_test_results_test_case_id")
+  @@unique([sandbox_result_id, test_case_id], map: "uq_sandbox_test_results_1")
+  @@map("sandbox_test_results")
+}
+
+model CodeMetrics {
+  id String @id @db.VarChar(36)
+  submission_id String @db.VarChar(36)
+  source_sha256 String @db.Char(64)
+  analysis_version String @db.VarChar(100)
+  parse_status CodeMetricsParseStatus
+  loc Int? @db.Int
+  function_count Int? @db.Int
+  max_loop_depth Int? @db.Int
+  style_issues Json
+  diagnostics Json
+  completed_at DateTime @db.DateTime(3)
+  style_issues_truncated Boolean
+  diagnostics_truncated Boolean
+  analysis_metadata Json
+  rel_submission_id Submissions @relation("fk_code_metrics_submission_id", fields: [submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_code_metrics_submission_id")
+  back_evaluations_code_metrics_id Evaluations[] @relation("fk_evaluations_code_metrics_id")
+  @@unique([submission_id], map: "uq_code_metrics_1")
+  @@map("code_metrics")
+}
+
+model ScanBatches {
+  id String @id @db.VarChar(36)
+  assignment_id String @db.VarChar(36)
+  snapshot_hash String @db.Char(64)
+  selected_attempt_id String? @db.VarChar(36)
+  member_count Int @db.Int
+  created_at DateTime @db.DateTime(3)
+  provider_profile_json Json
+  provider_profile_sha256 String @db.Char(64)
+  rel_assignment_id Assignments @relation("fk_scan_batches_assignment_id", fields: [assignment_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_scan_batches_assignment_id")
+  rel_selected_attempt_id ScanAttempts? @relation("fk_scan_batches_selected_attempt_id", fields: [selected_attempt_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_scan_batches_selected_attempt_id")
+  back_scan_members_scan_batch_id ScanMembers[] @relation("fk_scan_members_scan_batch_id")
+  back_scan_attempts_scan_batch_id ScanAttempts[] @relation("fk_scan_attempts_scan_batch_id")
+  back_jobs_scan_batch_id Jobs[] @relation("fk_jobs_scan_batch_id")
+  @@unique([assignment_id], map: "uq_scan_batches_1")
+  @@map("scan_batches")
+}
+
+model ScanMembers {
+  id String @id @db.VarChar(36)
+  scan_batch_id String @db.VarChar(36)
+  submission_id String @db.VarChar(36)
+  source_sha256 String @db.Char(64)
+  rel_scan_batch_id ScanBatches @relation("fk_scan_members_scan_batch_id", fields: [scan_batch_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_scan_members_scan_batch_id")
+  rel_submission_id Submissions @relation("fk_scan_members_submission_id", fields: [submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_scan_members_submission_id")
+  back_similarity_results_scan_member_id SimilarityResults[] @relation("fk_similarity_results_scan_member_id")
+  @@unique([scan_batch_id, submission_id], map: "uq_scan_members_1")
+  @@unique([submission_id], map: "uq_scan_members_2")
+  @@map("scan_members")
+}
+
+model ScanAttempts {
+  id String @id @db.VarChar(36)
+  scan_batch_id String @db.VarChar(36)
+  attempt_no Int @db.Int
+  source_mode ScanAttemptsSourceMode
+  remote_scan_id String? @db.VarChar(255)
+  status ScanAttemptsStatus
+  requested_at DateTime? @db.DateTime(3)
+  poll_deadline_at DateTime? @db.DateTime(3)
+  poll_error_count Int @default(0) @db.Int
+  completed_at DateTime? @db.DateTime(3)
+  error_code String? @db.VarChar(100)
+  error_message String? @db.Text
+  provider_endpoint_id String @db.VarChar(160)
+  recovery_json Json
+  back_scan_batches_selected_attempt_id ScanBatches[] @relation("fk_scan_batches_selected_attempt_id")
+  rel_scan_batch_id ScanBatches @relation("fk_scan_attempts_scan_batch_id", fields: [scan_batch_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_scan_attempts_scan_batch_id")
+  back_similarity_results_scan_attempt_id SimilarityResults[] @relation("fk_similarity_results_scan_attempt_id")
+  @@unique([scan_batch_id, attempt_no], map: "uq_scan_attempts_1")
+  @@unique([provider_endpoint_id, source_mode, remote_scan_id], map: "uq_scan_attempts_2")
+  @@map("scan_attempts")
+}
+
+model SimilarityResults {
+  id String @id @db.VarChar(36)
+  scan_attempt_id String @db.VarChar(36)
+  scan_member_id String @db.VarChar(36)
+  max_similarity Decimal @db.Decimal(5,2)
+  risk_level SimilarityResultsRiskLevel
+  matched_submission_id String? @db.VarChar(36)
+  matched_lines Json
+  ai_explanation String? @db.Text
+  report_url String @db.Text
+  raw_result Json
+  received_at DateTime @db.DateTime(3)
+  rel_scan_attempt_id ScanAttempts @relation("fk_similarity_results_scan_attempt_id", fields: [scan_attempt_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_similarity_results_scan_attempt_id")
+  rel_scan_member_id ScanMembers @relation("fk_similarity_results_scan_member_id", fields: [scan_member_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_similarity_results_scan_member_id")
+  rel_matched_submission_id Submissions? @relation("fk_similarity_results_matched_submission_id", fields: [matched_submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_similarity_results_matched_submission_id")
+  back_evaluations_similarity_result_id Evaluations[] @relation("fk_evaluations_similarity_result_id")
+  @@unique([scan_attempt_id, scan_member_id], map: "uq_similarity_results_1")
+  @@map("similarity_results")
+}
+
+model PromptVersions {
+  id String @id @db.VarChar(36)
+  version_label String @db.VarChar(32)
+  content_hash String @db.Char(64)
+  git_ref String @db.VarChar(100)
+  prompt_content String @db.LongText
+  created_at DateTime @db.DateTime(3)
+  back_evaluations_prompt_version_id Evaluations[] @relation("fk_evaluations_prompt_version_id")
+  @@unique([version_label, content_hash], map: "uq_prompt_versions_1")
+  @@map("prompt_versions")
+}
+
+model Evaluations {
+  id String @id @db.VarChar(36)
+  run_key String @db.VarChar(200)
+  evaluation_type EvaluationsEvaluationType
+  submission_id String? @db.VarChar(36)
+  official_submission_id String? @db.VarChar(36)
+  experiment_method EvaluationsExperimentMethod?
+  sample_id String? @db.VarChar(160)
+  replicate_no Int? @db.Int
+  research_input Json?
+  sandbox_result_id String? @db.VarChar(36)
+  code_metrics_id String? @db.VarChar(36)
+  similarity_result_id String? @db.VarChar(36)
+  rubric_id String? @db.VarChar(36)
+  prompt_version_id String @db.VarChar(36)
+  evidence_hash String @db.Char(64)
+  assessment_job_id String? @db.VarChar(36)
+  provider String @db.VarChar(40)
+  model_id String @db.VarChar(160)
+  model_config Json
+  ai_score Decimal @db.Decimal(5,2)
+  feedback_for_student String @db.Text
+  plagiarism_flag Boolean?
+  validation_meta Json
+  publication_status EvaluationsPublicationStatus
+  final_score Decimal? @db.Decimal(5,2)
+  validated_at DateTime @db.DateTime(3)
+  published_at DateTime? @db.DateTime(3)
+  rel_submission_id Submissions? @relation("fk_evaluations_submission_id", fields: [submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_submission_id")
+  rel_official_submission_id Submissions? @relation("fk_evaluations_official_submission_id", fields: [official_submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_official_submission_id")
+  rel_sandbox_result_id SandboxResults? @relation("fk_evaluations_sandbox_result_id", fields: [sandbox_result_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_sandbox_result_id")
+  rel_code_metrics_id CodeMetrics? @relation("fk_evaluations_code_metrics_id", fields: [code_metrics_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_code_metrics_id")
+  rel_similarity_result_id SimilarityResults? @relation("fk_evaluations_similarity_result_id", fields: [similarity_result_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_similarity_result_id")
+  rel_rubric_id Rubrics? @relation("fk_evaluations_rubric_id", fields: [rubric_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_rubric_id")
+  rel_prompt_version_id PromptVersions @relation("fk_evaluations_prompt_version_id", fields: [prompt_version_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_prompt_version_id")
+  rel_assessment_job_id Jobs? @relation("fk_evaluations_assessment_job_id", fields: [assessment_job_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_evaluations_assessment_job_id")
+  back_criterion_scores_evaluation_id CriterionScores[] @relation("fk_criterion_scores_evaluation_id")
+  back_viva_questions_evaluation_id VivaQuestions[] @relation("fk_viva_questions_evaluation_id")
+  back_review_events_evaluation_id ReviewEvents? @relation("fk_review_events_evaluation_id")
+  @@unique([run_key], map: "uq_evaluations_1")
+  @@unique([official_submission_id], map: "uq_evaluations_2")
+  @@unique([assessment_job_id], map: "uq_evaluations_3")
+  @@index([submission_id, evaluation_type], map: "ix_evaluations_1")
+  @@index([evaluation_type, publication_status, published_at], map: "ix_evaluations_2")
+  @@map("evaluations")
+}
+
+model CriterionScores {
+  id String @id @db.VarChar(36)
+  evaluation_id String @db.VarChar(36)
+  rubric_criterion_id String? @db.VarChar(36)
+  criterion_key String @db.VarChar(64)
+  score Decimal @db.Decimal(5,2)
+  reasoning String @db.Text
+  scoring_source CriterionScoresScoringSource
+  evidence_refs Json
+  rel_evaluation_id Evaluations @relation("fk_criterion_scores_evaluation_id", fields: [evaluation_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_criterion_scores_evaluation_id")
+  rel_rubric_criterion_id RubricCriteria? @relation("fk_criterion_scores_rubric_criterion_id", fields: [rubric_criterion_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_criterion_scores_rubric_criterion_id")
+  @@unique([evaluation_id, criterion_key], map: "uq_criterion_scores_1")
+  @@map("criterion_scores")
+}
+
+model VivaQuestions {
+  id String @id @db.VarChar(36)
+  evaluation_id String @db.VarChar(36)
+  ordinal Int @db.Int
+  question String @db.Text
+  expected_answer String @db.Text
+  evidence_lines Json
+  question_type VivaQuestionsQuestionType
+  rel_evaluation_id Evaluations @relation("fk_viva_questions_evaluation_id", fields: [evaluation_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_viva_questions_evaluation_id")
+  @@unique([evaluation_id, ordinal], map: "uq_viva_questions_1")
+  @@map("viva_questions")
+}
+
+model ReviewEvents {
+  id String @id @db.VarChar(36)
+  evaluation_id String @db.VarChar(36)
+  reviewed_by String @db.VarChar(36)
+  decision ReviewEventsDecision
+  ai_score_at_review Decimal @db.Decimal(5,2)
+  final_score Decimal @db.Decimal(5,2)
+  reason String? @db.Text
+  reviewed_at DateTime @db.DateTime(3)
+  rel_evaluation_id Evaluations @relation("fk_review_events_evaluation_id", fields: [evaluation_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_review_events_evaluation_id")
+  rel_reviewed_by Users @relation("fk_review_events_reviewed_by", fields: [reviewed_by], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_review_events_reviewed_by")
+  @@unique([evaluation_id], map: "uq_review_events_1")
+  @@map("review_events")
+}
+
+model Jobs {
+  id String @id @db.VarChar(36)
+  job_key String @db.VarChar(200)
+  stage JobsStage
+  submission_id String? @db.VarChar(36)
+  scan_batch_id String? @db.VarChar(36)
+  state JobsState
+  generation Int @db.Int
+  attempts_used Int @db.Int
+  retry_budget Int @db.Int
+  next_attempt_at DateTime? @db.DateTime(3)
+  lease_until DateTime? @db.DateTime(3)
+  lease_owner String? @db.VarChar(160)
+  input_snapshot_json Json?
+  input_snapshot_sha256 String? @db.Char(64)
+  fencing_token BigInt @db.BigInt
+  last_error_code String? @db.VarChar(100)
+  last_error_message String? @db.Text
+  attempt_log Json
+  created_at DateTime @db.DateTime(3)
+  updated_at DateTime @db.DateTime(3)
+  budget_limit_json Json?
+  budget_usage_json Json?
+  budget_reserved_json Json?
+  repair_rounds_used Int? @db.Int
+  run_deadline_at DateTime? @db.DateTime(3)
+  execution_epoch String? @db.Char(36)
+  recovery_json Json
+  back_evaluations_assessment_job_id Evaluations? @relation("fk_evaluations_assessment_job_id")
+  rel_submission_id Submissions? @relation("fk_jobs_submission_id", fields: [submission_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_jobs_submission_id")
+  rel_scan_batch_id ScanBatches? @relation("fk_jobs_scan_batch_id", fields: [scan_batch_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "fk_jobs_scan_batch_id")
+  @@unique([job_key], map: "uq_jobs_1")
+  @@index([state, next_attempt_at], map: "ix_jobs_1")
+  @@index([state, lease_until], map: "ix_jobs_2")
+  @@map("jobs")
+}
