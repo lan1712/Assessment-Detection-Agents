@@ -217,3 +217,22 @@ Mẫu cộng hai số dùng ba nguồn chứng cứ Judge, Static và Similarity
 Python 3.12.10 và Node 24.14.1. Hai lệnh demo và lệnh pytest ở trên đều trả exit 0. Có 190 test qua, không test nào bị bỏ qua, một cảnh báo Starlette TestClient về httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` trả exit 0. Test HTTP dùng Worker mô phỏng trên loopback, nhận 200, đối chiếu ba hash và nhận 409 khi gửi lại cùng reservation.
 
 Chỉ xác nhận phạm vi Mock. Chờ review độc lập, ghép Worker thật và phê duyệt provider cùng phạm vi dữ liệu trước khi thử LLM thật. G0 OPEN.
+
+## 9. Kiểm thử giao tiếp Gemini cho #53
+
+Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` như mục 8. Chạy các lệnh sau bằng PowerShell.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m src.assessment.grade_v1 $env:TV3_SCHEMA_DIR --method A
+& .\.venv\Scripts\python.exe -B -m src.assessment.grade_v1 $env:TV3_SCHEMA_DIR --method C
+& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q tests/unit/test_grade_v1.py
+```
+
+CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`. Chương trình dựng request Gemini generateContent, tách chỉ dẫn khỏi bài nộp, đọc JSON trả về và chạy cùng bộ kiểm tra điểm của #53. CLI không đọc API key, không gửi dữ liệu qua mạng và không thay đổi Worker hay FastAPI.
+
+- A chỉ xét đề, source và rubric. Kịch bản trả 8,00/10, không tạo Viva.
+- C dùng ba nguồn chứng cứ đã xử lý. Judge quyết định correctness. Kịch bản trả 7,50/10 và hai câu Viva dành cho giảng viên.
+
+Ngày 14/12/2026, cả hai lệnh demo trả exit 0. Lệnh `python -B -m pytest -p no:cacheprovider -q -s --tb=short` trả exit 0 với 208 test qua, trong đó có 18 test giao tiếp Gemini. Có một cảnh báo Starlette/httpx. Test bao gồm lỗi xác thực, timeout, quá hạn mức, chuyển hướng, JSON trùng trường, thiếu chứng cứ và sửa feedback.
+
+Các điểm trên do kịch bản cung cấp. Chưa xác minh khả năng tương thích của schema với model thực tế. Cấu hình hiện tại vẫn là `MOCK_ONLY`. Cần thống nhất model Gemini, quyền gửi dữ liệu và hạn mức chi phí trước khi nối transport thật. Không lưu khóa trong Git.
