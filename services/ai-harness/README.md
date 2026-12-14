@@ -108,7 +108,7 @@ validation để TV4 đánh giá A/B/C thuộc bước TV3-03 (#19).
 
 ## 6. TV3-03 — Kiểm tra điểm và bàn giao mẫu offline (#19)
 
-Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới thư mục AI_RC2 được cấp riêng. Các lệnh dưới dùng PowerShell.
+Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới `Offline_Toolkit/schemas` được cấp riêng. Từ #53, cần cả registry và ba bản prompt cùng bộ như mục 8. Các lệnh dưới dùng PowerShell.
 
 ```powershell
 $f = 'tests/fixtures/scoring'
@@ -190,3 +190,30 @@ $env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json
 Python 3.12.10, Node 24.14.1 và schema RC2 được cấp riêng. Lệnh `python -B -m pytest -p no:cacheprovider -q` trả exit 0, 150 test qua, không bỏ qua test. Có một cảnh báo deprecation của Starlette TestClient với httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` đều trả exit 0.
 
 Smoke HTTP nằm trong 150 test trên. Khi chạy riêng, Node nhận 200 từ readiness và assessment, đối chiếu đủ ba hash, nhận 5.50 điểm theo kịch bản và hai câu Viva. Gửi lại cùng reservation trả 409. Test bổ sung đã phát hiện ký tự chuyển trang có thể làm lệch số dòng. Sau khi sửa, cả khâu kiểm tra và trích đoạn Viva chỉ tính xuống dòng LF hoặc CRLF. Cần đối chiếu với Worker của TV6 trước nghiệm thu tích hợp.
+
+## 8. Demo chấm điểm, tự kiểm tra và Viva (#53)
+
+Chạy trong PowerShell tại `services/ai-harness`. Dùng bộ Offline_Toolkit riêng của TV3. Chương trình chỉ đọc dữ liệu synthetic và các phản hồi có sẵn. Không thực thi bài nộp.
+
+```powershell
+$toolkit = Read-Host 'Đường dẫn tuyệt đối tới Offline_Toolkit'
+$env:TV3_SCHEMA_DIR = Join-Path $toolkit 'schemas'
+$env:TV3_SNAPSHOT_VECTORS = Join-Path $toolkit 'fixtures/RC2_original.json'
+& .\.venv\Scripts\python.exe -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method OFFICIAL --risk high --simulate-repair
+& .\.venv\Scripts\python.exe -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method OFFICIAL --risk low --prompt-version v2
+& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q -s
+```
+
+Mẫu cộng hai số dùng ba nguồn chứng cứ Judge, Static và Similarity. Judge quyết định 4,50 điểm correctness, Mock cho 3,00 điểm style theo rubric. Cả hai lượt đều được 7,50/10. Lượt high mặc định dùng v3, mô phỏng một feedback lộ lời giải, sửa riêng feedback một lần và trả hai câu Viva bám dòng 2. Lượt low dùng v2, không sửa và không có Viva. Mẫu HTTP ở mục 7 dùng dữ liệu Judge khác nên đạt 5,50.
+
+### Bàn giao và đề nghị review
+
+- **Tài (TV6)** kiểm tra Worker với `POST /internal/v1/assess` ở mục 7. Harness nạp `config/prompt_registry.json` và kiểm SHA-256 của từng file `prompts/v*.effective.md` theo byte gốc khi khởi động. Chốt `prompt_version` và `prompt_sha256` tương ứng trước khi tính `snapshot_sha256` và tạo reservation. Giữ phiên bản và hash khi thử lại. Sai cặp trả 409 `PROMPT_MISMATCH` trước khi dùng reservation. Mẫu RC2 có hash tạm nên test tính lại trong bộ nhớ. Không sửa bộ gốc.
+- **Vũ (TV4)** đối chiếu `tests/fixtures/scoring/` và `tests/fixtures/viva/high_risk_sum.json`. Kiểm tra A/B dùng v1, C/OFFICIAL dùng v2 hoặc v3. C/OFFICIAL cho phép tối đa hai lượt sửa trong hạn mức được cấp. Khi hết lượt, API trả 422 `VALIDATION_EXHAUSTED` và không trả điểm một phần. Đối chiếu cả lỗi timeout, rate limit và xác thực trong `tests/contract/test_assess.py`.
+- **Chỉ giảng viên** được xem câu hỏi và đáp án kỳ vọng trong `lecturer_questions` của demo và `assessment.viva_questions` của API. Không chuyển nguyên response cho sinh viên. Cờ high chỉ gợi ý cần xem lại. Kiểm tra bằng mẫu văn bản có thể bỏ sót cách diễn đạt khác hoặc chặn nhầm. Nếu phát hiện dữ liệu nhạy cảm trước khi gọi Mock, API trả 422 `SAFETY_REVIEW_REQUIRED`.
+
+### Kiểm chứng ngày 14/12/2026
+
+Python 3.12.10 và Node 24.14.1. Hai lệnh demo và lệnh pytest ở trên đều trả exit 0. Có 190 test qua, không test nào bị bỏ qua, một cảnh báo Starlette TestClient về httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` trả exit 0. Test HTTP dùng Worker mô phỏng trên loopback, nhận 200, đối chiếu ba hash và nhận 409 khi gửi lại cùng reservation.
+
+Chỉ xác nhận phạm vi Mock. Chờ review độc lập, ghép Worker thật và phê duyệt provider cùng phạm vi dữ liệu trước khi thử LLM thật. G0 OPEN.

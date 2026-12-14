@@ -45,7 +45,13 @@ def local():
     row = next(case for case in vectors["structural"] if case["expected_valid"]
                and case["schema"] == "ai_assessment_request.schema.json"
                and case["payload"]["mode"] == "OFFICIAL")
-    return folder, row["payload"]
+    payload = row["payload"]
+    assert payload["snapshot"]["prompt_version"] == "v3"
+    # The structural RC2 vector carries a placeholder, not an actual template hash.
+    template = folder.parent / "prompts/v3.effective.md"
+    payload["snapshot"]["prompt_sha256"] = hashlib.sha256(template.read_bytes()).hexdigest()
+    rebind(payload)
+    return folder, payload
 
 
 @pytest.fixture
@@ -153,6 +159,44 @@ def test_reject_before_provider(worker, local, monkeypatch, change, status):
     assert res.status_code == status, res.text
     verify(local[0], "error", res)
     assert "PRIVATE" not in res.text and headers["X-Internal-API-Key"] not in res.text
+
+
+@pytest.mark.parametrize("field,value", [("prompt_sha256", "1" * 64), ("prompt_version", "v1"),
+                                          ("prompt_version", "v2")])
+def test_prompt_mismatch_before_admission(worker, local, monkeypatch, field, value):
+    client, headers, payload = worker()
+    payload["snapshot"][field] = value
+    rebind(payload)
+    monkeypatch.setattr(MockProvider, "generate", lambda *_: pytest.fail("unexpected provider call"))
+    res = client.post(URL, headers=headers, json=payload)
+    assert res.status_code == 409, res.text
+    verify(local[0], "error", res)
+    assert res.json()["attempt"] is None
+    assert res.json()["error"]["code"] == "PROMPT_MISMATCH"
+
+
+def test_review_required_before_generation(worker, local, monkeypatch):
+    client, headers, payload = worker()
+    payload["snapshot"]["problem_statement"] = "Contact person@example.invalid"
+    rebind(payload)
+    monkeypatch.setattr(MockProvider, "generate", lambda *_: pytest.fail("unexpected provider call"))
+    res = client.post(URL, headers=headers, json=payload)
+    assert res.status_code == 422
+    verify(local[0], "error", res)
+    assert res.json()["error"]["code"] == "SAFETY_REVIEW_REQUIRED"
+    assert res.json()["error"]["retryable"] is False
+    assert "person@example.invalid" not in res.text
+
+
+@pytest.mark.parametrize("status,retryable", [("RATE_LIMIT", True), ("AUTH_ERROR", False)])
+def test_provider_unavailable(worker, local, status, retryable):
+    client, headers, payload = worker([{"status": status}])
+    res = client.post(URL, headers=headers, json=payload)
+    assert res.status_code == 503
+    verify(local[0], "error", res)
+    assert res.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
+    assert res.json()["error"]["retryable"] is retryable
+    assert "data" not in res.json()
 
 
 def test_body_guards(worker):

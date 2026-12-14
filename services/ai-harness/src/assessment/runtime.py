@@ -10,6 +10,7 @@ from uuid import UUID
 from jsonschema import Draft202012Validator, FormatChecker
 
 from ..config import Settings
+from ..prompts.registry import PromptRegistry
 from ..providers.mock_provider import MockProvider
 from .score_mock import score_run, unique_fields
 from .worker_evidence import source_lines
@@ -80,6 +81,7 @@ class ScriptedAttempt:
 class AssessmentRuntime:
     def __init__(self, settings: Settings, instance: UUID):
         self.folder = settings.schema_dir
+        self.registry = PromptRegistry(self.folder.parent)
         self.epoch = str(settings.deployment_epoch)
         self.instance = str(instance)
         self.lock = Lock()
@@ -135,6 +137,10 @@ class AssessmentRuntime:
                 or binding["snapshot_sha256"] != digest(snap)
                 or binding["profile_sha256"] != snap["profile_sha256"]):
             raise Rejected(409, "BINDING_MISMATCH")
+        try:
+            self.registry.select("OFFICIAL", snap["prompt_version"], snap["prompt_sha256"])
+        except ValueError:
+            raise Rejected(409, "PROMPT_MISMATCH") from None
 
         created = timestamp(reservation["created_at"])
         expiry = timestamp(reservation["deadline_at"])
@@ -180,8 +186,11 @@ class AssessmentRuntime:
         try:
             try:
                 output, repairs = score_run("OFFICIAL", snap, provider, self.folder,
-                                            repair_limit=grant["repair_rounds"], evidence_reader=read_evidence)
+                                            repair_limit=grant["repair_rounds"], evidence_reader=read_evidence,
+                                            registry=self.registry)
             except (KeyError, ValueError, TypeError) as exc:
+                if str(exc) == "SAFETY_REVIEW_REQUIRED":
+                    raise Rejected(422, "SAFETY_REVIEW_REQUIRED") from None
                 code = "VALIDATION_EXHAUSTED" if str(exc).startswith("VALIDATION_EXHAUSTED") else "INVALID_EVIDENCE"
                 raise Rejected(422, code) from None
             except OSError:

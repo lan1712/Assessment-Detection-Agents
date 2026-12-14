@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,10 @@ def test_authorized_snapshot_cases():
     for case in snapshots:
         snapshot = case["payload"]
         method = "OFFICIAL" if snapshot["mode"] == "OFFICIAL" else snapshot["experiment_method"]
+        # Bind a real prompt in memory so that semantic negatives still test evidence.
+        version = "v1" if method in ("A", "B") else "v3"
+        raw = (Path(folder).parent / "prompts" / f"{version}.effective.md").read_bytes()
+        snapshot = dict(snapshot, prompt_version=version, prompt_sha256=hashlib.sha256(raw).hexdigest())
         try:
             score_run(method, snapshot, Probe(), Path(folder))
         except ReachedProvider:
