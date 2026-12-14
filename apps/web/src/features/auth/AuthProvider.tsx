@@ -20,7 +20,7 @@ type AuthContextValue = {
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
 
-const mode: AuthMode = import.meta.env.VITE_AUTH_MODE === 'api' ? 'api' : 'mock'
+const mode: AuthMode = import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'api'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null)
