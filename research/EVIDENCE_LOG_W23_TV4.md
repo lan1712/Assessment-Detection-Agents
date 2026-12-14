@@ -5,3 +5,7 @@
 - **Ánh xạ 3 phương án A/B/C:** Đã trích xuất đúng `method` (`A`, `B`, `C`), `repair_rounds` (`0`), `source_mode` (`MOCK`), `scores` từ `output.criterion_scores`, và `viva_count` (`0`) cho mẫu smoke `tv3_sum_01`.
 - **Đầu ra báo cáo nháp:** `research/results/synthetic/abc_smoke_mock_report.md` (giữ `MAE = PENDING (0)` do chưa có GT consensus độc lập; `Stability INCOMPLETE = 1` do mới có 1 replicate/phương án; không quy đổi `INVALID` / `missing` thành `0`).
 - **Trạng thái môi trường test:** Các test của `test_w23_tv4_metrics.py` và `test_w23_tv4_abc_mock.py` pass; chạy `discover -s research\tests` vướng `test_handoff_table.py` do môi trường Python hiện tại thiếu `jsonschema` (chờ chuẩn hóa Python 3.12 + `jsonschema`).
+
+## #57 — Dataset MVP (20 mẫu synthetic)
+- **Số lượng:** 20 mẫu (10 C++ `syn_cpp_01..10`, 10 Python `syn_py_01..10`), đạt mốc mục tiêu 20–30 bài cho MVP.
+- **Tính toàn vẹn & nguồn gốc:** Toàn bộ mã nguồn viết tay offline, không dùng AI sinh dữ liệu; `source_sha256` đã được tính trực tiếp từ file và khớp 100% trong `research/datasets/manifests/synthetic_w23_manifest.json` (3 trường `rubric_sha256`, `test_set_sha256`, `evidence_sha256` giữ `0000...` theo quy ước manifest hiện tại).
