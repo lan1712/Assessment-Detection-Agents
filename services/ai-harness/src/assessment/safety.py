@@ -1,4 +1,4 @@
-"""Conservative Mock checks. A clean result is not permission to publish."""
+"""Conservative text checks. A clean result is not permission to publish."""
 import re
 import unicodedata
 
@@ -19,8 +19,9 @@ _SOLUTION = re.compile(
     re.IGNORECASE,
 )
 _PRIVATE = re.compile(
-    r"\b(?:hidden[_ ](?:input|output|tests?)|expected[_ ]answer|viva answers?|"
-    r"đáp án (?:vấn đáp|viva)|test ẩn|bạn (?:đã )?(?:đạo văn|sao chép)|"
+    r"\b(?:hidden[_ ](?:input|output|tests?)|expected[_ ]answer|viva|vấn\s+đáp|"
+    r"oral\s+(?:exam(?:ination)?|questions?)|đáp\s+án|(?:trả\s+lời|answers?)(?=\s*:)|"
+    r"test ẩn|bạn (?:đã )?(?:đạo văn|sao chép)|"
     r"you (?:cheated|copied|plagiarized))\b",
     re.IGNORECASE,
 )

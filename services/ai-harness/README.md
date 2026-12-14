@@ -1,6 +1,6 @@
 # AI Harness — Assessment API Mock (#52, REVIEW)
 
-PoC local của AI Harness. Python mục tiêu 3.12. Chỉ Mock, không kết nối LLM thật, Database, Redis hoặc dịch vụ Live. Không thay thế contract RC2, không cho phép chấm/công bố điểm. G0 OPEN.
+PoC local của AI Harness trên Python 3.12. Worker và FastAPI chỉ dùng Mock. Mục 11 mô tả thử nghiệm Gemini thật tách riêng với một bài tự tạo. Không kết nối Database, Redis hoặc công bố điểm. G0 OPEN.
 
 ## 1. Setup (Windows Git Bash)
 
@@ -254,3 +254,22 @@ $env:AI_HARNESS_MOCK_ADAPTER = 'GEMINI'
 ```
 
 Kiểm chứng local bằng `python -B -m pytest -q -p no:cacheprovider -s --tb=short` trả exit 0, 218 test qua, một cảnh báo Starlette/httpx. Đã sửa lỗi thiếu trạng thái OK của phản hồi Viva trong demo C và bổ sung test cho cả hai CLI. Chưa chạy Worker thật hay gọi Google. Cần review độc lập và xác nhận phạm vi provider của mentor cho #53.
+
+## 11. Chạy thử Gemini thật trên bài tự tạo (#53)
+
+Theo xác nhận của nhóm trưởng ngày 14/12/2026, mentor đồng ý thử Gemini 3.1 Flash-Lite trên Free Tier, chỉ với dữ liệu tự tạo. Chỉ lệnh riêng bên dưới gửi dữ liệu ra ngoài. Kiểm tra dự án đang dùng Free Tier trước khi chạy vì cờ dòng lệnh không xác minh gói thanh toán. Không dùng khóa từng lộ, không lưu khóa trong repo.
+
+Từ PowerShell tại `services/ai-harness`, đặt `TV3_SCHEMA_DIR` như mục 8. Chỉ nhập khóa ở dấu nhắc ẩn.
+
+```powershell
+if (-not $env:GEMINI_API_KEY) {
+    $env:GEMINI_API_KEY = Read-Host 'Gemini API key' -MaskInput
+}
+& .\.venv\Scripts\python.exe -X utf8 -B -m src.assessment.gemini_demo $env:TV3_SCHEMA_DIR --method C --live-free-tier
+```
+
+CLI kiểm tra SHA-256 của bài cộng hai số trước khi gọi Google, dùng chỉ dẫn demo riêng và giữ schema, prompt nội bộ ở máy. Phương pháp C dùng điểm Judge synthetic, Gemini chấm style, viết feedback và tạo Viva. Có tối đa 5 lượt gọi gồm tối đa 2 lần sửa. A chỉ gọi một lần. Lỗi hạn mức dừng lượt chạy, không tự chuyển sang Mock. Chỉ giảng viên được xem kết quả đầy đủ.
+
+Ngày 14/12/2026, lần đầu có đáp án nhắc thuật toán ngoài bài. Lần kế tiếp có nội dung Viva trong feedback. Đã tách chỉ dẫn và dữ liệu từng lượt, bổ sung kiểm tra feedback và sửa hiển thị tiếng Việt qua PowerShell. Chạy lại C trả exit 0, 3 lượt gọi, 0 lần sửa, 4,50/6 correctness và 4,00/4 style, 2 câu Viva bám dòng 2. Kết quả AI có thể thay đổi, cần người review nội dung. Đây là thử nghiệm CLI, chưa xác nhận luồng Worker thật.
+
+`python -B -m pytest -q -p no:cacheprovider --tb=short` trả exit 0 với 231 test qua và một cảnh báo Starlette/httpx. Test tự động không gọi Google.
