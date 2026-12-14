@@ -4,12 +4,15 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { errorHandler, notFound, requestContext } from './middleware/http.js';
 import { createAssignmentRouter } from './modules/assignments/assignment.routes.js';
 import type { AssignmentRepository } from './modules/assignments/assignment.types.js';
+import { createSubmissionRouter } from './modules/submissions/submission.routes.js';
+import type { SubmissionRepository } from './modules/submissions/submission.service.js';
 
-export function createApp(users: UserRepository, config: AuthConfig, assignments?: AssignmentRepository) {
+export function createApp(users: UserRepository, config: AuthConfig, assignments?: AssignmentRepository, submissions?: SubmissionRepository) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestContext);
   app.use('/api/v1/auth', createAuthRouter(users, config));
+  if (submissions) app.use('/api/v1/assignments/:assignment_id/submissions', createSubmissionRouter(users, config, submissions));
   if (assignments) app.use('/api/v1/assignments', createAssignmentRouter(users, config, assignments));
   // Giữ lỗi JSON như trước cho request tới endpoint ngoài module auth.
   app.use(express.json({ limit: '8kb' }));
