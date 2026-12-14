@@ -65,6 +65,10 @@ def _validate_request(request):
         ) from None
 
 
+class SubmissionDeadlineError(JudgeTechnicalError):
+    """Submission exceeded its execution budget."""
+
+
 class TestRunner:
     __test__ = False
 
@@ -152,6 +156,21 @@ class TestRunner:
                         "Judge is unavailable"
                     )
 
+            profile = get_resource_profile(
+                request["language"],
+                request["resource_profile"],
+            )
+            cases = request["test_cases"]
+
+            budget = (
+                profile.prepare.wall_seconds
+                + len(cases) * profile.run.wall_seconds
+                + (len(cases) + 1) * 15
+                + 10
+            )
+
+            deadline = monotonic() + budget
+
             try:
                 backend = self._backend_factory()
             except Exception:
@@ -160,24 +179,12 @@ class TestRunner:
                 ) from None
 
             try:
-                profile = get_resource_profile(
-                    request["language"],
-                    request["resource_profile"],
-                )
-                cases = request["test_cases"]
-
-                budget = (
-                    profile.prepare.wall_seconds
-                    + len(cases) * profile.run.wall_seconds
-                    + (len(cases) + 1) * 15
-                    + 10
-                )
-
-                deadline = monotonic() + budget
-
                 response = self._execute(
                     backend, request, deadline=deadline
                 )
+
+            except SubmissionDeadlineError:
+                raise
 
             except Exception:
                 raise JudgeTechnicalError(
@@ -195,7 +202,7 @@ class TestRunner:
                     ) from None
 
             if monotonic() >= deadline:
-                raise JudgeTechnicalError(
+                raise SubmissionDeadlineError(
                     "Submission deadline exceeded"
                 )
 
@@ -216,7 +223,7 @@ class TestRunner:
 
         def check_deadline():
             if monotonic() >= deadline:
-                raise JudgeTechnicalError(
+                raise SubmissionDeadlineError(
                     "Submission deadline exceeded"
                 )
 

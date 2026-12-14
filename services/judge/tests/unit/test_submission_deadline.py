@@ -13,7 +13,7 @@ from execution.verdict import JudgeTechnicalError
 
 
 @pytest.mark.parametrize("language", ["cpp", "python"])
-@pytest.mark.parametrize("phase", ["before", "prepare", "run", "cleanup"])
+@pytest.mark.parametrize("phase", ["before", "prepare", "run", "cleanup", "factory", "boundary", "next_case", "cleanup_failure"])
 def test_deadline(language, phase):
     backend = Mock()
 
@@ -59,11 +59,31 @@ def test_deadline(language, phase):
         }],
     }
 
+    budget = {
+        "cpp": 85,
+        "python": 58,
+    }[language]
+
+    if phase == "next_case":
+        request["test_cases"].append({
+            **request["test_cases"][0],
+            "test_case_id": "synthetic-second",
+        })
+
+    if phase == "cleanup_failure":
+        backend.cleanup.side_effect = RuntimeError(
+            "synthetic cleanup failure"
+        )
+
     clocks = {
         "before": [0, 10000],
         "prepare": [0, 0, 10000],
         "run": [0, 0, 0, 0, 10000],
         "cleanup": [0, 0, 0, 0, 0, 10000],
+        "factory": [0, 10000],
+        "boundary": [0, budget],
+        "next_case": [0, 0, 0, 0, 0, 10000],
+        "cleanup_failure": [0, 10000],
     }
 
     with (
@@ -76,13 +96,27 @@ def test_deadline(language, phase):
         with pytest.raises(JudgeTechnicalError) as error:
             runner.judge(request)
 
+    expected_message = (
+        "Sandbox cleanup failed"
+        if phase == "cleanup_failure"
+        else "Submission deadline exceeded"
+    )
+
+    assert str(error.value) == expected_message
     assert error.value.retryable is False
+
+    if phase == "cleanup_failure":
+        assert runner.is_ready(lambda: True) is False
     backend.cleanup.assert_called_once()
 
     assert backend.prepare.call_count == (
-        0 if phase == "before" else 1
+        0 if phase in (
+            "before", "factory", "boundary", "cleanup_failure"
+        ) else 1
     )
 
     assert backend.run.call_count == (
-        1 if phase in ("run", "cleanup") else 0
+        1 if phase in (
+            "run", "cleanup", "next_case"
+        ) else 0
     )

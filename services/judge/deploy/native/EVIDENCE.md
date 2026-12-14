@@ -205,3 +205,73 @@ Limitations:
 - Worker integration, cross-language canonical test-set hashing,
   crash/deadline hardening and independent security review remain open.
 - No production deployment or security gate approval is implied.
+
+## Native in-flight crash test - 2026-12-14
+
+Environment: Ubuntu 24.04.5, Isolate 2.7.
+Tester: Huy.
+Baseline commit: 1d5ce33.
+
+Observed:
+- Clean runtime before execution.
+- Active lifecycle marker and populated Python sandbox confirmed.
+- Judge main process terminated by SIGKILL.
+- In-flight HTTP client disconnected.
+- Active marker persisted after the crash.
+- Remaining sandbox cgroup reported populated 0.
+- Restart rejected by native runtime preflight.
+- HTTP listener unavailable; no new job accepted.
+
+Conclusion:
+- Native crash fail-closed behavior confirmed.
+- Persistent quarantine marker was not created because startup
+  preflight rejected the runtime before lifecycle acquisition.
+- HTTP readiness 503 was not observed because startup was rejected.
+- Operational recovery and Worker stale-commit protection
+  remain unverified.
+
+Post-snapshot restoration verification:
+- Native health live and readiness: PASS.
+- C++ and Python multi-test AC: PASS.
+- Unauthorized and invalid hash rejection: PASS.
+- Final runtime clean and quota empty: PASS.
+- Smoke service stopped successfully.
+- Snapshot restoration is a test-environment recovery mechanism,
+  not a validated operational recovery procedure.
+
+## Submission deadline hardening - 2026-12-14
+
+- Deadline starts before backend factory initialization.
+- Dedicated SubmissionDeadlineError preserves deadline failures.
+- Exact deadline boundary is rejected.
+- No additional test case starts after deadline expiration.
+- Cleanup remains mandatory.
+- Cleanup failure takes precedence and blocks the runner.
+- Deadline regression: 16/16 passed.
+- Full regression: 889 passed, 1 existing deprecation warning.
+- Native C++ and Python multi-test smoke: PASS.
+- Unauthorized and invalid hash rejection: PASS.
+- Final runtime clean and quota empty: PASS.
+
+Limitation: deadline enforcement remains checkpoint-based,
+not asynchronous interruption of an in-flight backend operation.
+
+## Security self-review - 2026-12-14
+
+- Source scan for unsafe shell execution and prohibited Isolate
+  options: no matches.
+- Isolate binary ownership and permissions: PASS.
+- Quota helper ownership and permissions: PASS.
+- Runner sudo permission restricted to the digest-pinned,
+  argument-free quota probe.
+- Private schema and API key permissions: PASS.
+- Application and virtualenv ownership and write permissions: PASS.
+- Cgroup v2: PASS.
+- Native smoke HTTP listener stopped after testing.
+
+Remaining limitations:
+- Independent security review is still required.
+- Operational crash recovery is not validated.
+- Submission deadline enforcement is checkpoint-based.
+- Worker fencing, canonical test-set hashing and E2E integration
+  remain pending.
