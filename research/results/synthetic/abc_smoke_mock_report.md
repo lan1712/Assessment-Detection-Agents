@@ -1,0 +1,16 @@
+# Báo cáo tổng hợp thực nghiệm Mock A/B/C (Smoke tv3_sum_01 / #26)
+
+> **Source mode: MOCK** — Dữ liệu smoke/fixture offline, không gọi API LLM thật, không tự bịa điểm/GT và không quy đổi `INVALID` / `missing` thành `0`.
+
+| Chỉ số | Phương án A | Phương án B | Phương án C | Ghi chú |
+| :--- | :---: | :---: | :---: | :--- |
+| **Source mode** | MOCK | MOCK | MOCK | Bắt buộc MOCK |
+| **Planned runs** | 1 | 1 | 1 | Số lượt dự kiến |
+| **Valid runs** | 1 | 1 | 1 | status == VALID |
+| **Invalid runs** | 0 | 0 | 0 | Không quy về 0 |
+| **Technical errors** | 0 | 0 | 0 | Lỗi kỹ thuật / timeout |
+| **Missing runs** | 0 | 0 | 0 | planned - len(runs) |
+| **MAE (pairs)** | PENDING (0) | PENDING (0) | PENDING (0) | Cần GT consensus độc lập |
+| **Stability PASS** | 0 | 0 | 0 | 5 replicate, max-min <= 0.50 |
+| **Stability FAIL** | 0 | 0 | 0 | 5 replicate, max-min > 0.50 |
+| **Stability INCOMPLETE** | 1 | 1 | 1 | Thiếu replicate hoặc None |
