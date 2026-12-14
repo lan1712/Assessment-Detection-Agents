@@ -33,3 +33,17 @@ The assigned W23 issue and private Lite Pack remain the source for approved beha
 The create-assignment page uses the backend API and does not fall back to mock assignment data. Configure `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL=/`, sign in with a Lecturer account, and run the backend API at `http://127.0.0.1:3000`.
 
 The wizard follows the backend workflow: create a DRAFT with an `Idempotency-Key`, update draft metadata when changed, replace test cases, replace the 10-point rubric, then call `POST /open`. Opening requires at least one test case, a rubric totaling 10 points, and a future deadline. The one-time join code is shown only in the successful open response; the backend does not return it again later.
+
+## W23 Login and Viva checks (#27)
+
+Run from the repository root after installing the existing locked dependencies with Node 24.
+
+```sh
+node --test apps/web/tests/*.test.mjs
+npm run typecheck --workspace=apps/web
+npm run build --workspace=apps/web
+```
+
+The integration test runs the current web adapter against the backend Auth router on a temporary loopback port. Users and token revocation checks are synthetic and in memory. It needs no database, Redis or local credentials.
+
+The rendering test checks the current lecturer review and student assignment detail with synthetic prompts. It does not verify risk-dependent question selection, evidence lines or live grading. Track that integration in #56.
