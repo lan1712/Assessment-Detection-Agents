@@ -357,6 +357,20 @@ def test_each_required_evidence_rejected(worker, field):
     assert client.post(URL, json=payload, headers=headers).status_code == 422
 
 # Candidate profile for TV6 review. Keep the private RC2 originals untouched.
+def set_gemini_support(folder, name, *, enabled):
+    path = folder / f"{name}.schema.json"
+    doc = load(path)
+    props = doc["properties"]
+    if name == "ai_assessment_request":
+        props = props["snapshot"]["properties"]
+    providers = props["model_profile"]["properties"]["provider"]["enum"]
+    if enabled and "GEMINI" not in providers:
+        providers.append("GEMINI")
+    elif not enabled:
+        providers.remove("GEMINI")
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
 @pytest.fixture
 def gemini_worker(local, tmp_path, monkeypatch):
     import shutil
@@ -370,13 +384,7 @@ def gemini_worker(local, tmp_path, monkeypatch):
     for sub in ("config", "prompts"):
         shutil.copytree(folder.parent / sub, tmp_path / sub)
     for name in ("ai_assessment_request", "t6_evidence_snapshot"):
-        path = candidate / f"{name}.schema.json"
-        doc = load(path)
-        props = doc["properties"]
-        if name == "ai_assessment_request":
-            props = props["snapshot"]["properties"]
-        props["model_profile"]["properties"]["provider"]["enum"].append("GEMINI")
-        path.write_text(json.dumps(doc), encoding="utf-8")
+        set_gemini_support(candidate, name, enabled=True)
 
     snap = payload["snapshot"]
     snap["model_profile"].update(provider="GEMINI", model_id=MODEL)
@@ -397,7 +405,7 @@ def gemini_worker(local, tmp_path, monkeypatch):
     monkeypatch.setattr(MockProvider, "generate", lambda *_: pytest.fail("silent fallback"))
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda *_: pytest.fail("network"))
 
-    def send(scenario):
+    def send(scenario, *, via_adapter=None):
         replies = load(FIXTURES / "scoring/scripts.json")["OFFICIAL"]
         replies.append({"candidate": load(FIXTURES / "viva/high_risk_sum.json")["questions"]})
         hosts = []
@@ -428,6 +436,8 @@ def gemini_worker(local, tmp_path, monkeypatch):
                 assert item not in request.content.decode()
             if scenario == "timeout":
                 raise httpx.ReadTimeout("private", request=request)
+            if scenario == "viva-quota" and len(replies) == 1:
+                return httpx.Response(429, text="private")
             if scenario in ("quota", "auth", "down"):
                 return httpx.Response({"quota": 429, "auth": 403, "down": 500}[scenario], text="private")
             text = json.dumps(replies.pop(0)["candidate"])
@@ -445,6 +455,9 @@ def gemini_worker(local, tmp_path, monkeypatch):
             payload["budget_reservation"].update(reservation_id=str(uuid4()), created_at=now.isoformat(),
                                                   deadline_at=(now + timedelta(seconds=120)).isoformat())
             rebind(payload)
+            if via_adapter:
+                via_adapter(client.app, env["AI_HARNESS_LOCAL_KEY"], payload, scenario)
+                return hosts
             response = client.post(URL, json=payload, headers=headers)
             verify(candidate, "assessment_response" if response.status_code == 200 else "error", response)
             return response, hosts
@@ -462,19 +475,45 @@ def test_gemini_worker_success(gemini_worker):
     assert hosts.count("cloudbilling.googleapis.com") == 3
 
 
+@pytest.mark.parametrize("scenario", ["ok", "viva-quota"])
+def test_tv6_gemini_adapter(gemini_worker, loopback_server, scenario):
+    """Run the reviewed TV6 client against this Harness, with Google HTTP intercepted."""
+    import subprocess
+
+    if not os.getenv("TV6_BACKEND_DIR"):
+        pytest.skip("Set TV6_BACKEND_DIR to the reviewed TV6 apps/backend checkout")
+    backend = Path(os.environ["TV6_BACKEND_DIR"]).resolve(strict=True)
+    adapter = backend / "src/integrations/ai-harness/ai-harness-adapter.ts"
+    assert adapter.is_file()
+
+    def exercise(app, key, payload, scenario):
+        with loopback_server(app) as port:
+            packet = {"port": port, "apiKey": key, "request": payload, "scenario": scenario}
+            # Pass only the synthetic internal credential. No Google secrets or private paths.
+            env = {k: os.environ[k] for k in ("PATH", "SystemRoot", "TEMP", "TMP") if k in os.environ}
+            script = Path(__file__).with_name("tv6_adapter.mjs").resolve()
+            subprocess.run(["node", "--import", "tsx", str(script)], cwd=backend,
+                           input=json.dumps(packet).encode(), env=env, check=True, timeout=25)
+
+    hosts = gemini_worker(scenario, via_adapter=exercise)
+    assert hosts == ["cloudbilling.googleapis.com", "apikeys.googleapis.com",
+                     "generativelanguage.googleapis.com"] * 3
+
+
 @pytest.mark.parametrize("scenario,status,code", [
     ("linked", 503, "FREE_TIER_UNVERIFIED"), ("unknown", 503, "FREE_TIER_UNVERIFIED"),
     ("paid", 503, "FREE_TIER_UNVERIFIED"), ("denied", 503, "FREE_TIER_UNVERIFIED"),
     ("wrong-key", 503, "FREE_TIER_UNVERIFIED"), ("timeout", 504, "PROVIDER_TIMEOUT"),
     ("quota", 503, "GEMINI_QUOTA_EXCEEDED"), ("auth", 503, "GEMINI_AUTH_ERROR"),
-    ("down", 503, "GEMINI_UNAVAILABLE"),
+    ("down", 503, "GEMINI_UNAVAILABLE"), ("viva-quota", 503, "GEMINI_QUOTA_EXCEEDED"),
 ])
 def test_gemini_no_fallback(gemini_worker, scenario, status, code):
     response, hosts = gemini_worker(scenario)
     assert response.status_code == status, response.text
     assert response.json()["error"]["code"] == code
     assert "data" not in response.json() and "private" not in response.text
-    assert hosts.count("generativelanguage.googleapis.com") == (0 if code == "FREE_TIER_UNVERIFIED" else 1)
+    expected = 0 if code == "FREE_TIER_UNVERIFIED" else 3 if scenario == "viva-quota" else 1
+    assert hosts.count("generativelanguage.googleapis.com") == expected
 
 
 def test_gemini_unapproved_input(local, gemini_worker):
@@ -484,8 +523,10 @@ def test_gemini_unapproved_input(local, gemini_worker):
     assert response.json()["error"]["code"] == "SYNTHETIC_SAMPLE_REQUIRED"
 
 
-def test_gemini_needs_reviewed_schema(local, gemini_worker, monkeypatch):
-    monkeypatch.setenv("TV3_SCHEMA_DIR", str(local[0]))
+@pytest.mark.parametrize("name", ["ai_assessment_request", "t6_evidence_snapshot"])
+def test_gemini_needs_reviewed_schema(gemini_worker, tmp_path, name):
+    # Remove support in only one temporary document, even after the toolkit is updated.
+    set_gemini_support(tmp_path / "schemas", name, enabled=False)
     with pytest.raises(ValueError, match="GEMINI_SCHEMA_REQUIRED"):
         create_app()
 

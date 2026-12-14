@@ -1,4 +1,4 @@
-# AI Harness — Assessment API Mock (#52, REVIEW)
+# AI Harness — Assessment API và Gemini qua Worker (#52, #53, REVIEW)
 
 PoC local của AI Harness trên Python 3.12. Worker và FastAPI mặc định dùng Mock. Mục 12 mô tả chế độ Gemini riêng cho demo. Mục 11 mô phỏng Gemini với một bài tự tạo. Không kết nối Database, Redis hoặc công bố điểm. G0 OPEN.
 
@@ -309,3 +309,22 @@ Trước từng lượt sinh, Harness yêu cầu billingEnabled=false, không c�
 Worker giữ mã lỗi và không ghi điểm khi nhận lỗi. 422 SYNTHETIC_SAMPLE_REQUIRED hoặc GEMINI_PROFILE_REQUIRED yêu cầu kiểm tra lại dữ liệu. 503 GEMINI_QUOTA_EXCEEDED, GEMINI_AUTH_ERROR, GEMINI_UNAVAILABLE và 504 PROVIDER_TIMEOUT phải được báo rõ. Không gửi lại cùng reservation. Nếu cần dự phòng, dừng tiến trình, chạy lại mục 7 với MODE=MOCK và cấp snapshot, binding, reservation mới. Ghi rõ kết quả mô phỏng.
 
 Test tại `tests/contract/test_assess.py` dùng bản sao schema trong thư mục tạm và HTTP giả lập. Đây là bằng chứng kiểm tra adapter, không xác nhận chất lượng model, trạng thái tài khoản Google hay nghiệm thu toàn bộ Worker.
+
+### Kiểm tra với adapter TV6 của PR #83
+
+Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` và `TV3_SNAPSHOT_VECTORS` như mục 7. Dùng Node 24 và bản checkout đã review có `apps/backend/src/integrations/ai-harness/ai-harness-adapter.ts` cùng dependency `tsx` đã cài. Có thể trỏ tới checkout khác để giữ nguyên nhánh đang làm.
+
+```powershell
+$env:TV6_BACKEND_DIR = Read-Host 'Duong dan tuyet doi den apps/backend cua TV6'
+& .\.venv\Scripts\python.exe -B -m pytest -q -s tests/contract/test_assess.py -k tv6_gemini_adapter
+```
+
+Hai ca này chạy adapter TypeScript qua HTTP tới Uvicorn trên loopback. Test thay thế các cuộc gọi Google bằng phản hồi giả trong bộ nhớ. Không cần khóa thật. Nếu thiếu `TV6_BACKEND_DIR`, pytest bỏ qua hai ca.
+
+- Ca thành công kiểm tra binding, ba hash evidence, điểm 5,50 và hai câu Viva.
+- Ca hết quota khi tạo Viva phải trả `503 GEMINI_QUOTA_EXCEEDED`. Worker không được lưu điểm dở dang hoặc tự chuyển sang Mock.
+- Trong cả hai ca, gửi lại cùng reservation phải trả `409 RESERVATION_REPLAY`.
+
+TV6 review phần nhận lỗi và giới hạn thời gian. TV2 cùng TV6 review hai schema ở mục 12 trước khi dùng chung. Kiểm thử này chưa chạy BullMQ, ghi DB hoặc thao tác trên web.
+
+Ngày 15/12/2026, dùng adapter TV6 tại `62b0b4c`, Node 24.14.1 và đủ ba biến đường dẫn trên. Lệnh `python -B -m pytest -p no:cacheprovider -q --tb=short` trả exit 0 với 261 test qua, 0 bỏ qua và một cảnh báo Starlette/httpx. CLI ở mục 11 trả exit 0 với `--mock`, từ chối `--live-free-tier` với exit 2. Không gọi Google.
