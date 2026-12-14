@@ -60,11 +60,12 @@ def worker(local, tmp_path):
     script = load(FIXTURES / "scoring/scripts.json")["OFFICIAL"]
     script.append({"status": "OK", "candidate": load(FIXTURES / "viva/high_risk_sum.json")["questions"]})
 
-    def start(replies=script):
+    def start(replies=script, *, adapter="SCRIPT"):
         script_path = tmp_path / "mock.json"
         script_path.write_text(json.dumps({"OFFICIAL": replies}), encoding="utf-8")
         key = uuid4().hex
-        app = create_app(Settings(key, uuid4(), schema_dir=folder, mock_script=script_path))
+        app = create_app(Settings(key, uuid4(), schema_dir=folder, mock_script=script_path,
+                                  mock_adapter=adapter))
         client = TestClient(app)
         headers = {"X-Internal-API-Key": key, "X-Request-ID": uuid4().hex}
         ready = client.get("/health/ready", headers=headers)
@@ -253,6 +254,33 @@ def test_timeout_records_consumed_reservation(worker, local):
     assert client.post(URL, headers=headers, json=payload).status_code == 409
 
 
+@pytest.mark.parametrize("status,http,code", [
+    ("TIMEOUT", 504, "PROVIDER_TIMEOUT"), ("RATE_LIMIT", 503, "PROVIDER_UNAVAILABLE"),
+    ("AUTH_ERROR", 503, "PROVIDER_UNAVAILABLE")])
+def test_gemini_mock_errors(worker, status, http, code):
+    client, headers, payload = worker([{"status": status}], adapter="GEMINI")
+    res = client.post(URL, headers=headers, json=payload)
+    assert res.status_code == http
+    assert res.json()["error"]["code"] == code
+    assert "data" not in res.json()
+
+
+def test_no_live_adapter(worker):
+    with pytest.raises(ValueError, match="INVALID_MOCK_ADAPTER"):
+        worker(adapter="LIVE")
+
+
+def test_gemini_mock_repair_respects_call_budget(worker):
+    replies = load(FIXTURES / "scoring/scripts.json")["OFFICIAL"]
+    client, headers, payload = worker([{"status": "INVALID_JSON"}, *replies], adapter="GEMINI")
+    payload["budget_reservation"]["granted"].update(llm_calls=1, repair_rounds=1)
+    res = client.post(URL, headers=headers, json=payload)
+    assert res.status_code == 422
+    assert res.json()["error"]["code"] == "BUDGET_EXHAUSTED"
+    assert "data" not in res.json()
+    assert client.post(URL, headers=headers, json=payload).status_code == 409
+
+
 def test_explicit_mock_mode_required(monkeypatch):
     monkeypatch.setenv("AI_HARNESS_LOCAL_KEY", uuid4().hex)
     monkeypatch.setenv("AI_HARNESS_LOCAL_EPOCH", str(uuid4()))
@@ -262,11 +290,12 @@ def test_explicit_mock_mode_required(monkeypatch):
         Settings.from_env()
 
 
+@pytest.mark.parametrize("adapter", ["SCRIPT", "GEMINI"])
 @pytest.mark.parametrize("allowance", [0, 1])
-def test_low_risk_unsafe_feedback_repair(worker, local, allowance):
+def test_low_risk_unsafe_feedback_repair(worker, local, allowance, adapter):
     replies = load(FIXTURES / "scoring/scripts.json")["OFFICIAL"]
     replies.insert(1, {"status": "OK", "candidate": {"feedback_for_student": "```solution```"}})
-    client, headers, payload = worker(replies)
+    client, headers, payload = worker(replies, adapter=adapter)
     payload["budget_reservation"]["granted"]["repair_rounds"] = allowance
     payload["snapshot"]["similarity_evidence"].update(
         risk_level="low", matched_lines=[], max_similarity="0.00")

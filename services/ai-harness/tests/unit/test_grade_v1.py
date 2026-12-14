@@ -5,7 +5,21 @@ from pathlib import Path
 import httpx
 import pytest
 
-from src.assessment.grade_v1 import GeminiProvider, grade
+from src.assessment.grade_v1 import grade
+from src.providers.gemini import GeminiProvider
+
+
+@pytest.mark.parametrize("method,total,count", [("A", "8.00", 0), ("C", "7.50", 2)])
+def test_offline_cli(monkeypatch, capsys, method, total, count):
+    from src.assessment.grade_v1 import main
+    if not os.getenv("TV3_SCHEMA_DIR"):
+        pytest.skip("Set TV3_SCHEMA_DIR")
+    monkeypatch.setattr("sys.argv", ["grade_v1", os.environ["TV3_SCHEMA_DIR"], "--method", method])
+    main()
+    result = json.loads(capsys.readouterr().out)
+    assert result["source_mode"] == "MOCK"
+    assert result["output"]["total_score"] == total
+    assert len(result["output"]["viva_questions"]) == count
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "scoring"

@@ -10,12 +10,14 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
+import httpx
 import uvicorn
 
 from src.main import create_app
 
 
-def test_node_worker_smoke(tmp_path, monkeypatch):
+@pytest.mark.parametrize("adapter", ["SCRIPT", "GEMINI"])
+def test_node_worker_smoke(tmp_path, monkeypatch, adapter):
     if not os.getenv("TV3_SCHEMA_DIR") or not os.getenv("TV3_SNAPSHOT_VECTORS"):
         pytest.skip("Set TV3_SCHEMA_DIR and TV3_SNAPSHOT_VECTORS to private RC2 paths")
     node = shutil.which("node")
@@ -30,6 +32,23 @@ def test_node_worker_smoke(tmp_path, monkeypatch):
     path.write_text(json.dumps(script), encoding="utf-8")
     monkeypatch.setenv("AI_HARNESS_MOCK_SCRIPT", str(path))
     monkeypatch.setenv("AI_HARNESS_MODE", "MOCK")
+    monkeypatch.setenv("AI_HARNESS_MOCK_ADAPTER", adapter)
+    monkeypatch.setenv("GEMINI_API_KEY", "ignored-in-tests")
+    targets = []
+    original = httpx.MockTransport.handle_request
+
+    def observe(transport, request):
+        assert request.url.host == "generativelanguage.googleapis.com"
+        assert request.headers["x-goog-api-key"] == "test-only"
+        body = json.loads(request.content)
+        data = json.loads(body["contents"][0]["parts"][0]["text"])
+        targets.append(data["target"])
+        assert "ignored-in-tests" not in str(body)
+        return original(transport, request)
+
+    monkeypatch.setattr(httpx.MockTransport, "handle_request", observe)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request",
+                        lambda *_: pytest.fail("unexpected network request"))
     monkeypatch.setenv("AI_HARNESS_LOCAL_KEY", uuid4().hex)
     monkeypatch.setenv("AI_HARNESS_LOCAL_EPOCH", str(uuid4()))
 
@@ -46,6 +65,8 @@ def test_node_worker_smoke(tmp_path, monkeypatch):
                 sleep(0.02)
             assert server.started
             subprocess.run([node, str(here / "mock_worker.mjs")], check=True, timeout=25)
+            assert targets == (["style", "feedback", "viva"] if adapter == "GEMINI" else [])
+            print("Mock adapter", adapter, "Gemini requests", len(targets))
         finally:
             server.should_exit = True
             thread.join(10)

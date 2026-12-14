@@ -236,3 +236,21 @@ CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`
 Ngày 14/12/2026, cả hai lệnh demo trả exit 0. Lệnh `python -B -m pytest -p no:cacheprovider -q -s --tb=short` trả exit 0 với 208 test qua, trong đó có 18 test giao tiếp Gemini. Có một cảnh báo Starlette/httpx. Test bao gồm lỗi xác thực, timeout, quá hạn mức, chuyển hướng, JSON trùng trường, thiếu chứng cứ và sửa feedback.
 
 Các điểm trên do kịch bản cung cấp. Chưa xác minh khả năng tương thích của schema với model thực tế. Cấu hình hiện tại vẫn là `MOCK_ONLY`. Cần thống nhất model Gemini, quyền gửi dữ liệu và hạn mức chi phí trước khi nối transport thật. Không lưu khóa trong Git.
+
+## 10. Ghép Worker với Gemini mô phỏng (#53)
+
+Từ thư mục module, đặt hai biến đường dẫn như mục 7. Chạy thử bằng Node và Uvicorn trên máy local.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m pytest -q -s -p no:cacheprovider tests/contract/test_worker_http.py
+```
+
+Test chạy hai lần với cùng request Worker mô phỏng. Mặc định `SCRIPT` đọc trực tiếp kịch bản. Chế độ `GEMINI` dựng ba request generateContent cho style, feedback và Viva, nhận phản hồi qua HTTP giả lập trong bộ nhớ rồi kiểm tra schema và điểm. Cả hai giữ nguyên DTO và profile MOCK, trả 5,50 điểm và hai câu Viva. Gửi lại cùng reservation trả 409.
+
+Để Tài ghép Worker local, thêm dòng dưới trước lệnh khởi động Uvicorn ở mục 7. Giữ `AI_HARNESS_MODE=MOCK` và chọn kịch bản khớp bài. Không cần API key Google. Đặt lại giá trị `SCRIPT` rồi khởi động lại để trở về mặc định.
+
+```powershell
+$env:AI_HARNESS_MOCK_ADAPTER = 'GEMINI'
+```
+
+Kiểm chứng local bằng `python -B -m pytest -q -p no:cacheprovider -s --tb=short` trả exit 0, 218 test qua, một cảnh báo Starlette/httpx. Đã sửa lỗi thiếu trạng thái OK của phản hồi Viva trong demo C và bổ sung test cho cả hai CLI. Chưa chạy Worker thật hay gọi Google. Cần review độc lập và xác nhận phạm vi provider của mentor cho #53.

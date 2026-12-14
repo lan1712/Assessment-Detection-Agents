@@ -1,4 +1,5 @@
 """Single-process, synthetic-only RC2 Worker adapter. No DB or external calls."""
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -11,6 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from ..config import Settings
 from ..prompts.registry import PromptRegistry
+from ..providers.gemini import mock_gemini, scripted_transport
 from ..providers.mock_provider import MockProvider
 from .score_mock import score_run, unique_fields
 from .worker_evidence import source_lines
@@ -41,8 +43,8 @@ def timestamp(value):
 class ScriptedAttempt:
     """One fresh provider per reservation. Mock counts byte bounds, never bills tokens."""
 
-    def __init__(self, script, grant, deadline, max_output):
-        self.provider = MockProvider(script)
+    def __init__(self, provider, grant, deadline, max_output):
+        self.provider = provider
         self.remaining = grant.copy()
         self.deadline = deadline
         self.max_output = max_output
@@ -65,8 +67,9 @@ class ScriptedAttempt:
             self.repairs.append(error)
         try:
             reply = self.provider.generate(prompt)
-        except ValueError:
-            raise Rejected(503, "MOCK_SCRIPT_EXHAUSTED") from None
+        except ValueError as exc:
+            code = "MOCK_SCRIPT_EXHAUSTED" if str(exc) == "fixture exhausted" else "INVALID_MOCK_RESPONSE"
+            raise Rejected(503, code) from None
         output_size = len(json.dumps(reply, ensure_ascii=False).encode("utf-8"))
         if output_size > min(self.max_output, self.remaining["output_tokens"]):
             raise Rejected(422, "BUDGET_EXHAUSTED")
@@ -96,6 +99,7 @@ class AssessmentRuntime:
             self.validators[name] = Draft202012Validator(schema, format_checker=FormatChecker())
         script = json.loads(settings.mock_script.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
         self.script = script["OFFICIAL"]
+        self.mock_adapter = settings.mock_adapter
         MockProvider(self.script)
         self.check("ai_readiness", {"deployment_epoch": self.epoch,
                                     "service_instance_id": self.instance, "status": "ready"})
@@ -181,13 +185,16 @@ class AssessmentRuntime:
             return value
 
         usage = {"usage_complete": False, "settlement": None}
-        provider = ScriptedAttempt(self.script, grant, deadline,
-                                   snap["model_profile"]["parameters"]["max_output_tokens"])
         try:
             try:
-                output, repairs = score_run("OFFICIAL", snap, provider, self.folder,
-                                            repair_limit=grant["repair_rounds"], evidence_reader=read_evidence,
-                                            registry=self.registry)
+                session = (mock_gemini(scripted_transport(self.script)) if self.mock_adapter == "GEMINI"
+                           else nullcontext(MockProvider(self.script)))
+                with session as adapter:
+                    provider = ScriptedAttempt(adapter, grant, deadline,
+                                               snap["model_profile"]["parameters"]["max_output_tokens"])
+                    output, repairs = score_run("OFFICIAL", snap, provider, self.folder,
+                                                repair_limit=grant["repair_rounds"], evidence_reader=read_evidence,
+                                                registry=self.registry)
             except (KeyError, ValueError, TypeError) as exc:
                 if str(exc) == "SAFETY_REVIEW_REQUIRED":
                     raise Rejected(422, "SAFETY_REVIEW_REQUIRED") from None

@@ -12,10 +12,13 @@ class Settings:
     mode: str = "MOCK"
     schema_dir: Path | None = None
     mock_script: Path | None = None
+    mock_adapter: str = "SCRIPT"
 
     def __post_init__(self) -> None:
         if self.mode != "MOCK":
             raise ValueError("LIVE_DISABLED")
+        if self.mock_adapter not in ("SCRIPT", "GEMINI"):
+            raise ValueError("INVALID_MOCK_ADAPTER")
         if (not isinstance(self.local_service_key, str)
             or len(self.local_service_key) < 32
             or not self.local_service_key.isascii()
@@ -35,4 +38,5 @@ class Settings:
         if script and os.environ.get("AI_HARNESS_MODE") != "MOCK":
             raise ValueError("Explicit AI_HARNESS_MODE=MOCK required for assessment")
         return cls(key, UUID(epoch), os.environ.get("AI_HARNESS_MODE", "MOCK"),
-                   Path(folder) if folder else None, Path(script) if script else None)
+                   Path(folder) if folder else None, Path(script) if script else None,
+                   os.environ.get("AI_HARNESS_MOCK_ADAPTER", "SCRIPT"))
