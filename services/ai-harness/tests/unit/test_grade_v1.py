@@ -23,7 +23,7 @@ def test_grade(case):
 
     def respond(request):
         calls.append(request)
-        assert request.url.path == "/v1beta/models/test-model:generateContent"
+        assert str(request.url) == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
         assert request.headers["x-goog-api-key"] == "test-only"
         body = json.loads(request.content)
         prompt = json.loads(body["contents"][0]["parts"][0]["text"])
@@ -78,6 +78,7 @@ def test_gemini_c_repair_and_viva(high):
 
     def respond(request):
         body = json.loads(request.content)
+        assert request.url.path == "/v1beta/models/gemini-3.1-flash-lite:generateContent"
         prompt = json.loads(body["contents"][0]["parts"][0]["text"])
         targets.append(prompt["target"])
         schema = body["generationConfig"]["responseJsonSchema"]

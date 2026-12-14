@@ -228,7 +228,7 @@ Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` như mục 8. Chạy các l�
 & .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q tests/unit/test_grade_v1.py
 ```
 
-CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`. Chương trình dựng request Gemini generateContent, tách chỉ dẫn khỏi bài nộp, đọc JSON trả về và chạy cùng bộ kiểm tra điểm của #53. CLI không đọc API key, không gửi dữ liệu qua mạng và không thay đổi Worker hay FastAPI.
+CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`. Trường `target_model` cho biết model đích `gemini-3.1-flash-lite` của request mô phỏng. Trường `source_mode` vẫn là `MOCK`. Chương trình tách chỉ dẫn khỏi bài nộp, đọc JSON trả về và chạy cùng bộ kiểm tra điểm của #53. CLI không đọc API key, không gửi dữ liệu qua mạng và không thay đổi Worker hay FastAPI.
 
 - A chỉ xét đề, source và rubric. Kịch bản trả 8,00/10, không tạo Viva.
 - C dùng ba nguồn chứng cứ đã xử lý. Judge quyết định correctness. Kịch bản trả 7,50/10 và hai câu Viva dành cho giảng viên.
