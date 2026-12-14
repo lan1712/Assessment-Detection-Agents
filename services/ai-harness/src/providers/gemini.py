@@ -1,4 +1,4 @@
-"""Gemini request format and offline responses for synthetic assessments."""
+"""Gemini request format and explicit mock responses for synthetic assessments."""
 from contextlib import contextmanager
 import json
 import re
@@ -52,7 +52,7 @@ def response_shape(kind):
 
 
 class GeminiProvider:
-    """Adapter for generateContent, used offline by the CLI and Worker simulation."""
+    """Adapter for generateContent, shared by mock and restricted Worker transports."""
 
     def __init__(self, client, model, api_key):
         if (not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model)
@@ -62,7 +62,7 @@ class GeminiProvider:
         self.model = model
         self.api_key = api_key
 
-    def generate(self, request):
+    def generate(self, request, *, output_limit=4000, timeout=45):
         envelope = json.loads(request)
         prompt = json.loads(envelope["prompt"])
         kind = envelope["response_kind"]
@@ -82,13 +82,13 @@ class GeminiProvider:
         body = {
             "systemInstruction": {"parts": [{"text": instructions}]},
             "contents": [{"role": "user", "parts": [{"text": json.dumps(prompt, ensure_ascii=False)}]}],
-            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": 4000,
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": min(4000, output_limit),
                                  "responseJsonSchema": response_shape(kind)},
         }
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         try:
             response = self.client.post(url, headers={"x-goog-api-key": self.api_key},
-                                        json=body, follow_redirects=False, timeout=45)
+                                        json=body, follow_redirects=False, timeout=timeout)
         except httpx.TimeoutException:
             return {"status": "TIMEOUT"}
         except httpx.RequestError:

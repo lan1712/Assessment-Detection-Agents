@@ -1,4 +1,4 @@
-"""Single-process, synthetic-only RC2 Worker adapter. No DB or external calls."""
+"""Single-process, synthetic-only RC2 Worker adapter. External inference requires the approved Gemini demo profile."""
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -12,8 +12,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from ..config import Settings
 from ..prompts.registry import PromptRegistry
-from ..providers.gemini import mock_gemini, scripted_transport
+from ..providers.gemini import MODEL, mock_gemini, scripted_transport
 from ..providers.mock_provider import MockProvider
+from ..providers.gemini_worker import WorkerGemini, sample_digest, worker_gemini
 from .score_mock import score_run, unique_fields
 from .worker_evidence import source_lines
 
@@ -40,8 +41,8 @@ def timestamp(value):
         raise Rejected(422, "INVALID_TIMESTAMP") from None
 
 
-class ScriptedAttempt:
-    """One fresh provider per reservation. Mock counts byte bounds, never bills tokens."""
+class ProviderAttempt:
+    """One fresh provider per reservation. Byte bounds are conservative estimates, not settlement."""
 
     def __init__(self, provider, grant, deadline, max_output):
         self.provider = provider
@@ -65,19 +66,36 @@ class ScriptedAttempt:
         error = json.loads(prompt)["error"]
         if error:
             self.repairs.append(error)
+        live = isinstance(self.provider, WorkerGemini)
         try:
-            reply = self.provider.generate(prompt)
+            if live:
+                limit = min(self.max_output, self.remaining["output_tokens"])
+                if limit <= 0:
+                    raise Rejected(422, "BUDGET_EXHAUSTED")
+                reply = self.provider.generate(prompt, output_limit=limit)
+                self.check_time()
+            else:
+                reply = self.provider.generate(prompt)
         except ValueError as exc:
+            if live:
+                if str(exc) == "DEADLINE_EXCEEDED":
+                    raise Rejected(504, "DEADLINE_EXCEEDED") from None
+                if str(exc) == "FREE_TIER_UNVERIFIED":
+                    raise Rejected(503, "FREE_TIER_UNVERIFIED") from None
+                raise Rejected(503, "GEMINI_UNAVAILABLE") from None
             code = "MOCK_SCRIPT_EXHAUSTED" if str(exc) == "fixture exhausted" else "INVALID_MOCK_RESPONSE"
             raise Rejected(503, code) from None
+        if reply["status"] == "TIMEOUT":
+            raise Rejected(504, "PROVIDER_TIMEOUT", retryable=True)
+        if reply["status"] in {"RATE_LIMIT", "AUTH_ERROR"}:
+            if live:
+                code = "GEMINI_QUOTA_EXCEEDED" if reply["status"] == "RATE_LIMIT" else "GEMINI_AUTH_ERROR"
+                raise Rejected(503, code)
+            raise Rejected(503, "PROVIDER_UNAVAILABLE", retryable=reply["status"] == "RATE_LIMIT")
         output_size = len(json.dumps(reply, ensure_ascii=False).encode("utf-8"))
         if output_size > min(self.max_output, self.remaining["output_tokens"]):
             raise Rejected(422, "BUDGET_EXHAUSTED")
         self.remaining["output_tokens"] -= output_size
-        if reply["status"] == "TIMEOUT":
-            raise Rejected(504, "PROVIDER_TIMEOUT", retryable=True)
-        if reply["status"] in {"RATE_LIMIT", "AUTH_ERROR"}:
-            raise Rejected(503, "PROVIDER_UNAVAILABLE", retryable=reply["status"] == "RATE_LIMIT")
         return reply
 
 
@@ -97,19 +115,28 @@ class AssessmentRuntime:
             schema = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
             Draft202012Validator.check_schema(schema)
             self.validators[name] = Draft202012Validator(schema, format_checker=FormatChecker())
-        script = json.loads(settings.mock_script.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-        self.script = script["OFFICIAL"]
-        self.mock_adapter = settings.mock_adapter
-        MockProvider(self.script)
+        self.gemini = settings.gemini
+        if self.gemini:
+            for name in ("ai_assessment_request", "t6_evidence_snapshot"):
+                props = self.validators[name].schema["properties"]
+                if name == "ai_assessment_request":
+                    props = props["snapshot"]["properties"]
+                if "GEMINI" not in props["model_profile"]["properties"]["provider"]["enum"]:
+                    raise ValueError("GEMINI_SCHEMA_REQUIRED")
+        else:
+            script = json.loads(settings.mock_script.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+            self.script = script["OFFICIAL"]
+            self.mock_adapter = settings.mock_adapter
+            MockProvider(self.script)
         self.check("ai_readiness", {"deployment_epoch": self.epoch,
                                     "service_instance_id": self.instance, "status": "ready"})
 
     @classmethod
     def load(cls, settings, instance):
-        if not settings.mock_script:
+        if not settings.mock_script and not settings.gemini:
             return None
         if not settings.schema_dir:
-            raise ValueError("TV3_SCHEMA_DIR required for mock assessment")
+            raise ValueError("TV3_SCHEMA_DIR required for assessment")
         return cls(settings, instance)
 
     def check(self, name, value):
@@ -132,9 +159,14 @@ class AssessmentRuntime:
         binding = payload["binding"]
         reservation = payload["budget_reservation"]
         grant = reservation["granted"]
-        if (payload["mode"] != "OFFICIAL" or snap["mode"] != "OFFICIAL"
-                or snap["experiment_method"] is not None or snap["model_profile"]["provider"] != "MOCK"
-                or grant["cost_micro_usd"] is not None):
+        profile = snap["model_profile"]
+        official = (payload["mode"] == snap["mode"] == "OFFICIAL" and snap["experiment_method"] is None)
+        if self.gemini:
+            if (not official or profile["provider"] != "GEMINI" or profile["model_id"] != MODEL
+                    or grant["cost_micro_usd"] != "0" or profile["price_schedule_sha256"] is not None
+                    or any(profile["parameters"][k] is not None for k in ("seed", "temperature", "top_p"))):
+                raise Rejected(422, "GEMINI_PROFILE_REQUIRED")
+        elif not official or profile["provider"] != "MOCK" or grant["cost_micro_usd"] is not None:
             raise Rejected(422, "MOCK_OFFICIAL_ONLY")
         if (payload["request_id"] != request_id or binding != reservation["binding"]
                 or binding["deployment_epoch"] != self.epoch or binding["service_instance_id"] != self.instance
@@ -163,6 +195,8 @@ class AssessmentRuntime:
         similarity = snap["similarity_evidence"]
         if not similarity or not snap["static_evidence"] or not snap["sandbox_evidence"]:
             raise Rejected(422, "INSUFFICIENT_EVIDENCE")
+        if self.gemini and sample_digest(snap) not in self.gemini.approved:
+            raise Rejected(422, "SYNTHETIC_SAMPLE_REQUIRED")
         lines = len(source_lines(source))
         for span in similarity["matched_lines"]:
             if not 1 <= span["from_line"] <= span["to_line"] <= lines:
@@ -187,11 +221,15 @@ class AssessmentRuntime:
         usage = {"usage_complete": False, "settlement": None}
         try:
             try:
-                session = (mock_gemini(scripted_transport(self.script)) if self.mock_adapter == "GEMINI"
-                           else nullcontext(MockProvider(self.script)))
+                if self.gemini:
+                    session = worker_gemini(self.gemini, deadline)
+                elif self.mock_adapter == "GEMINI":
+                    session = mock_gemini(scripted_transport(self.script))
+                else:
+                    session = nullcontext(MockProvider(self.script))
                 with session as adapter:
-                    provider = ScriptedAttempt(adapter, grant, deadline,
-                                               snap["model_profile"]["parameters"]["max_output_tokens"])
+                    provider = ProviderAttempt(adapter, grant, deadline,
+                                              profile["parameters"]["max_output_tokens"])
                     output, repairs = score_run("OFFICIAL", snap, provider, self.folder,
                                                 repair_limit=grant["repair_rounds"], evidence_reader=read_evidence,
                                                 registry=self.registry)

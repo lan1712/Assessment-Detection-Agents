@@ -1,6 +1,6 @@
 # AI Harness — Assessment API Mock (#52, REVIEW)
 
-PoC local của AI Harness trên Python 3.12. Worker và FastAPI chỉ dùng Mock. Mục 11 mô tả thử nghiệm Gemini thật tách riêng với một bài tự tạo. Không kết nối Database, Redis hoặc công bố điểm. G0 OPEN.
+PoC local của AI Harness trên Python 3.12. Worker và FastAPI mặc định dùng Mock. Mục 12 mô tả chế độ Gemini riêng cho demo. Mục 11 mô phỏng Gemini với một bài tự tạo. Không kết nối Database, Redis hoặc công bố điểm. G0 OPEN.
 
 ## 1. Setup (Windows Git Bash)
 
@@ -70,7 +70,7 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 
 ## 4. Phạm vi và bàn giao
 
-`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
+`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider Mock không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
 
 PoC scoring #19 và hướng dẫn bàn giao nằm ở mục 6. Task #25 phụ trách sinh câu hỏi Viva. Reviewer của PoC local là TV4 và TV6.
 
@@ -179,7 +179,7 @@ $env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json
 
 - Trong phiên tích hợp, Worker và Harness dùng chung key nội bộ và epoch đã thống nhất. Không in key, gửi qua chat hay dùng key của nhóm 1.1. Chỉ tạo epoch mới cho phiên thử độc lập.
 - Gọi `GET /health/ready` với `X-Internal-API-Key`. Chỉ gửi khi nhận 200, kiểm tra epoch và lấy instance hiện hành. Sau restart phải lấy lại instance.
-- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
+- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Trong chế độ mặc định chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
 - Worker kiểm lại binding, reservation, kết quả, version và quyền ghi trước T7. Mỗi reservation chỉ dùng một lần. Không tự gửi lại khi mất phản hồi. 401 kiểm tra key, 409 kiểm tra binding hoặc replay, 413 kiểm tra kích thước, 422 kiểm tra input và hạn mức, 503 kiểm tra readiness hoặc lượt đang chạy, 504 kiểm tra deadline.
 - Mock dùng phản hồi có sẵn và giới hạn byte bảo thủ để thử ngân sách. Không có hóa đơn hay bằng chứng sử dụng token thật. `usage_complete=false` và `settlement=null` nên Worker không được tự hoàn ngân sách. Chống phát lại chỉ trong bộ nhớ của một instance. Bộ test không xác nhận Worker thật, lưu điểm, LLM thật hoặc G0.
 
@@ -235,7 +235,7 @@ CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`
 
 Ngày 14/12/2026, cả hai lệnh demo trả exit 0. Lệnh `python -B -m pytest -p no:cacheprovider -q -s --tb=short` trả exit 0 với 208 test qua, trong đó có 18 test giao tiếp Gemini. Có một cảnh báo Starlette/httpx. Test bao gồm lỗi xác thực, timeout, quá hạn mức, chuyển hướng, JSON trùng trường, thiếu chứng cứ và sửa feedback.
 
-Các điểm trên do kịch bản cung cấp. Chưa xác minh khả năng tương thích của schema với model thực tế. Cấu hình hiện tại vẫn là `MOCK_ONLY`. Cần thống nhất model Gemini, quyền gửi dữ liệu và hạn mức chi phí trước khi nối transport thật. Không lưu khóa trong Git.
+Các điểm trên do kịch bản cung cấp. Chưa xác minh khả năng tương thích của schema với model thực tế. Các CLI này chỉ dùng Mock. Không lưu khóa trong Git.
 
 ## 10. Ghép Worker với Gemini mô phỏng (#53)
 
@@ -255,21 +255,57 @@ $env:AI_HARNESS_MOCK_ADAPTER = 'GEMINI'
 
 Kiểm chứng local bằng `python -B -m pytest -q -p no:cacheprovider -s --tb=short` trả exit 0, 218 test qua, một cảnh báo Starlette/httpx. Đã sửa lỗi thiếu trạng thái OK của phản hồi Viva trong demo C và bổ sung test cho cả hai CLI. Chưa chạy Worker thật hay gọi Google. Cần review độc lập và xác nhận phạm vi provider của mentor cho #53.
 
-## 11. Chạy thử Gemini thật trên bài tự tạo (#53)
+## 11. Demo Gemini offline trên bài tự tạo (#53)
 
-Theo xác nhận của nhóm trưởng ngày 14/12/2026, mentor đồng ý thử Gemini 3.1 Flash-Lite trên Free Tier, chỉ với dữ liệu tự tạo. Chỉ lệnh riêng bên dưới gửi dữ liệu ra ngoài. Kiểm tra dự án đang dùng Free Tier trước khi chạy vì cờ dòng lệnh không xác minh gói thanh toán. Không dùng khóa từng lộ, không lưu khóa trong repo.
-
-Từ PowerShell tại `services/ai-harness`, đặt `TV3_SCHEMA_DIR` như mục 8. Chỉ nhập khóa ở dấu nhắc ẩn.
+Chạy từ `services/ai-harness` với `TV3_SCHEMA_DIR` đã đặt như mục 8. CLI bắt buộc có `--mock`, dùng `httpx.MockTransport` và không đọc API key. Cờ cũ `--live-free-tier` bị từ chối. Chế độ ở mục 12 chỉ dùng qua Worker.
 
 ```powershell
-if (-not $env:GEMINI_API_KEY) {
-    $env:GEMINI_API_KEY = Read-Host 'Gemini API key' -MaskInput
-}
-& .\.venv\Scripts\python.exe -X utf8 -B -m src.assessment.gemini_demo $env:TV3_SCHEMA_DIR --method C --live-free-tier
+& .\.venv\Scripts\python.exe -X utf8 -B -m src.assessment.gemini_demo $env:TV3_SCHEMA_DIR --method C --mock
 ```
 
-CLI kiểm tra SHA-256 của bài cộng hai số trước khi gọi Google, dùng chỉ dẫn demo riêng và giữ schema, prompt nội bộ ở máy. Phương pháp C dùng điểm Judge synthetic, Gemini chấm style, viết feedback và tạo Viva. Có tối đa 5 lượt gọi gồm tối đa 2 lần sửa. A chỉ gọi một lần. Lỗi hạn mức dừng lượt chạy, không tự chuyển sang Mock. Chỉ giảng viên được xem kết quả đầy đủ.
+CLI kiểm tra SHA-256 của bài cộng hai số và dùng kịch bản synthetic cục bộ. Với C, ba lượt giả lập tạo điểm style, feedback và hai câu Viva. Kết quả có `source_mode=MOCK`, tổng 7.50, không sửa. Đổi sang `--method A` để kiểm tra một lượt baseline. Chỉ giảng viên xem đầu ra đầy đủ. Điểm mẫu không đánh giá chất lượng Gemini thật.
 
-Ngày 14/12/2026, lần đầu có đáp án nhắc thuật toán ngoài bài. Lần kế tiếp có nội dung Viva trong feedback. Đã tách chỉ dẫn và dữ liệu từng lượt, bổ sung kiểm tra feedback và sửa hiển thị tiếng Việt qua PowerShell. Chạy lại C trả exit 0, 3 lượt gọi, 0 lần sửa, 4,50/6 correctness và 4,00/4 style, 2 câu Viva bám dòng 2. Kết quả AI có thể thay đổi, cần người review nội dung. Đây là thử nghiệm CLI, chưa xác nhận luồng Worker thật.
+## 12. #53 · Gemini qua Worker cho demo MVP
 
-`python -B -m pytest -q -p no:cacheprovider --tb=short` trả exit 0 với 231 test qua và một cảnh báo Starlette/httpx. Test tự động không gọi Google.
+Đường gọi là Worker → `POST /internal/v1/assess` → Gemini. Worker chỉ biết khóa nội bộ. Không dùng CLI ở mục 11 để gọi thật. Không chạy provider thật trong CI. Mặc định vẫn là Mock.
+
+### Điều kiện trước khi bật
+
+1. TV2, TV6 và các bên dùng chung cần review profile GEMINI cho `ai_assessment_request` và `t6_evidence_snapshot`. RC2 ban đầu thiếu giá trị này, Harness sẽ dừng với `GEMINI_SCHEMA_REQUIRED`. Không sửa schema gốc, không gửi profile MOCK thay cho GEMINI. Trỏ `TV3_SCHEMA_DIR` đến bộ tương thích được duyệt, giữ cấu trúc config và prompts như mục 7.
+2. TV6 gửi OFFICIAL, provider GEMINI, model_id `gemini-3.1-flash-lite`, temperature/top_p/seed và price_schedule_sha256 bằng null, cost_micro_usd trong granted là chuỗi `"0"`. Tính lại profile_sha256, snapshot_sha256 và cả hai binding. Dùng epoch chung, đọc instance từ readiness và cấp reservation mới. Điều chỉnh timeout của adapter theo deadline vì có nhiều lượt gọi. Readiness kiểm tra cấu hình cục bộ, không gọi Google.
+3. Duyệt thủ công từng bài synthetic và profile Mock Similarity trước khi đưa vào danh sách cho phép. Không dùng dữ liệu thật, nội dung nội bộ hoặc tự động duyệt bài vừa nộp. Với JSON snapshot thuần của mẫu đã kiểm tra, chạy tại `services/ai-harness` để lấy mã duyệt.
+
+```powershell
+$sample = Read-Host 'Duong dan snapshot synthetic da duyet'
+& .\.venv\Scripts\python.exe -B -c "import json,sys; from src.providers.gemini_worker import sample_digest; print(sample_digest(json.load(open(sys.argv[1],encoding='utf-8-sig'))))" $sample
+```
+
+Mã trên ràng buộc ngôn ngữ, nội dung bài và đề, danh sách tiêu chí cùng hash profile Similarity. Thay một trong những dữ liệu này cần duyệt lại. Không gửi ID, hidden test, diagnostics, giải thích Similarity hay chỉ dẫn riêng của toolkit tới Gemini. Feedback chỉ nhận đề và mã nguồn. Viva chỉ nhận đoạn trích đã khoanh vùng.
+
+### Chạy bằng PowerShell 7 sau khi đủ điều kiện
+
+Dùng dự án [Free Tier](https://ai.google.dev/gemini-api/docs/billing) riêng chưa liên kết thanh toán. Không liên kết billing trong suốt demo. Dùng key mới nếu từng lộ khóa. Dùng token OAuth ngắn hạn, giới hạn quyền đọc [billingInfo](https://docs.cloud.google.com/billing/docs/reference/rest/v1/projects/getBillingInfo) và [getKeyString](https://docs.cloud.google.com/api-keys/docs/reference/rest/v2/projects.locations.keys/getKeyString) trên dự án thử nghiệm. Không cung cấp hai khóa này cho Worker, FE hay chat.
+
+Trong terminal riêng của Harness đã cấu hình `AI_HARNESS_LOCAL_KEY`, `AI_HARNESS_LOCAL_EPOCH` và `TV3_SCHEMA_DIR` như mục 7, chạy thủ công:
+
+```powershell
+Remove-Item Env:AI_HARNESS_MOCK_SCRIPT, Env:AI_HARNESS_MOCK_ADAPTER -ErrorAction SilentlyContinue
+$env:AI_HARNESS_MODE = 'GEMINI'
+$env:GEMINI_MODEL = 'gemini-3.1-flash-lite'
+$env:GEMINI_PROJECT_NUMBER = Read-Host 'Project number'
+$env:GEMINI_KEY_ID = Read-Host 'Key ID (khong phai gia tri key)'
+$env:AI_HARNESS_SYNTHETIC_SHA256 = Read-Host 'SHA-256 da duyet, cach nhau bang dau phay, khong co khoang trang'
+try {
+    $env:GEMINI_API_KEY = Read-Host 'Gemini key' -MaskInput
+    $env:GEMINI_VERIFY_TOKEN = Read-Host 'Google OAuth access token' -MaskInput
+    & .\.venv\Scripts\python.exe -B -m uvicorn src.main:create_app --factory --host 127.0.0.1 --port 8000
+} finally {
+    Remove-Item Env:GEMINI_API_KEY, Env:GEMINI_VERIFY_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+Trước từng lượt sinh, Harness yêu cầu billingEnabled=false, không có tài khoản thanh toán liên kết và key khớp dự án. Không xác minh được thì trả 503 FREE_TIER_UNVERIFIED. Kiểm tra này không khóa được thay đổi thanh toán đồng thời. Hạn mức được kiểm tra cục bộ theo byte, không phải báo cáo token hay hóa đơn Google.
+
+Worker giữ mã lỗi và không ghi điểm khi nhận lỗi. 422 SYNTHETIC_SAMPLE_REQUIRED hoặc GEMINI_PROFILE_REQUIRED yêu cầu kiểm tra lại dữ liệu. 503 GEMINI_QUOTA_EXCEEDED, GEMINI_AUTH_ERROR, GEMINI_UNAVAILABLE và 504 PROVIDER_TIMEOUT phải được báo rõ. Không gửi lại cùng reservation. Nếu cần dự phòng, dừng tiến trình, chạy lại mục 7 với MODE=MOCK và cấp snapshot, binding, reservation mới. Ghi rõ kết quả mô phỏng.
+
+Test tại `tests/contract/test_assess.py` dùng bản sao schema trong thư mục tạm và HTTP giả lập. Đây là bằng chứng kiểm tra adapter, không xác nhận chất lượng model, trạng thái tài khoản Google hay nghiệm thu toàn bộ Worker.
