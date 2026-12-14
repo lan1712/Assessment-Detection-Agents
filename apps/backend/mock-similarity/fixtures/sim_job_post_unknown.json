@@ -1,0 +1,15 @@
+{
+  "local_id": "job_001",
+  "assignment_id": "asg_01",
+  "submission_ids": [
+    "sub_001",
+    "sub_014"
+  ],
+  "state": "POST_UNKNOWN",
+  "scan_id": null,
+  "error": "timeout",
+  "history": [
+    "NEW",
+    "POST_UNKNOWN"
+  ]
+}

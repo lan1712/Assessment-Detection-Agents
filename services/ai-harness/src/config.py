@@ -1,6 +1,7 @@
 """Local-only mock configuration, not a deployment configuration."""
 from dataclasses import dataclass, field
 import os
+from pathlib import Path
 from uuid import UUID
 
 
@@ -9,6 +10,8 @@ class Settings:
     local_service_key: str = field(repr=False)
     deployment_epoch: UUID
     mode: str = "MOCK"
+    schema_dir: Path | None = None
+    mock_script: Path | None = None
 
     def __post_init__(self) -> None:
         if self.mode != "MOCK":
@@ -27,4 +30,9 @@ class Settings:
         epoch = os.environ.get("AI_HARNESS_LOCAL_EPOCH")
         if not key or not epoch:
             raise ValueError("local key and epoch required")
-        return cls(key, UUID(epoch), os.environ.get("AI_HARNESS_MODE", "MOCK"))
+        folder = os.environ.get("TV3_SCHEMA_DIR")
+        script = os.environ.get("AI_HARNESS_MOCK_SCRIPT")
+        if script and os.environ.get("AI_HARNESS_MODE") != "MOCK":
+            raise ValueError("Explicit AI_HARNESS_MODE=MOCK required for assessment")
+        return cls(key, UUID(epoch), os.environ.get("AI_HARNESS_MODE", "MOCK"),
+                   Path(folder) if folder else None, Path(script) if script else None)

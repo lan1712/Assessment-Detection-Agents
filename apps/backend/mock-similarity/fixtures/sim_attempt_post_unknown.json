@@ -1,0 +1,21 @@
+{
+  "id": "attempt_001",
+  "scan_batch_id": "batch_001",
+  "attempt_no": 1,
+  "source_mode": "MOCK",
+  "remote_scan_id": null,
+  "status": "POST_UNKNOWN",
+  "requested_at": "2026-12-10T00:00:00.000Z",
+  "poll_deadline_at": null,
+  "poll_error_count": 0,
+  "completed_at": null,
+  "error_code": "timeout",
+  "error_message": null,
+  "provider_endpoint_id": "similarity-mock-endpoint",
+  "recovery_json": {
+    "internal_state": "POST_UNKNOWN",
+    "recovery": null,
+    "evidence": null,
+    "history": []
+  }
+}

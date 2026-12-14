@@ -9,35 +9,25 @@ type ApiRequestOptions = Omit<RequestInit, 'body'> & {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   if (!apiBaseUrl) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
-
   const { token, body, headers: requestHeaders, ...requestOptions } = options
   const headers = new Headers(requestHeaders)
   headers.set('Accept', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
-
   let requestBody: BodyInit | null | undefined
   if (body && typeof body === 'object' && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof URLSearchParams)) {
     headers.set('Content-Type', 'application/json')
     requestBody = JSON.stringify(body)
-  } else {
-    requestBody = body as BodyInit | null | undefined
-  }
-
+  } else requestBody = body as BodyInit | null | undefined
   const response = await fetch(`${apiBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
   const responseText = await response.text()
   let payload: unknown
-  try {
-    payload = responseText ? JSON.parse(responseText) : undefined
-  } catch {
-    payload = responseText
-  }
-
+  try { payload = responseText ? JSON.parse(responseText) : undefined } catch { payload = responseText }
   if (!response.ok) {
-    const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : undefined
+    const error = payload && typeof payload === 'object' && 'error' in payload ? payload.error : payload
+    const record = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
     const message = typeof record?.message === 'string' ? record.message : typeof record?.detail === 'string' ? record.detail : `Request failed (${response.status}).`
     const code = typeof record?.code === 'string' ? record.code : undefined
     throw new ApiError(message, response.status, code)
   }
-
   return payload as T
 }

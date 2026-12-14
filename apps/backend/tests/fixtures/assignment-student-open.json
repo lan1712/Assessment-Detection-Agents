@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "assignment": {
+      "id": "00000000-0000-4000-8000-000000000124",
+      "title": "Synthetic Assignment",
+      "language": "python",
+      "status": "OPEN",
+      "deadline_at": null
+    },
+    "statement": "Nội dung giả",
+    "template_code": "",
+    "test_cases": [
+      {
+        "input_text": "public",
+        "expected_output": "1",
+        "is_public": true
+      }
+    ],
+    "rubric": [
+      {
+        "criterion_key": "correctness",
+        "label": "Synthetic",
+        "description": "Synthetic",
+        "max_score": "10.00"
+      }
+    ]
+  }
+}

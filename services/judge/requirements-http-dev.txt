@@ -1,0 +1,12 @@
+# Python 3.12 - local HTTP Mock PoC only.
+# Dependency candidates pending independent review.
+# Tested with Python 3.12.3 on WSL.
+
+-r requirements-dev.txt
+
+fastapi==0.165.2
+pydantic==2.14.4
+uvicorn==0.56.0
+httpx==0.29.0
+jsonschema==4.26.0
+referencing==0.37.0
