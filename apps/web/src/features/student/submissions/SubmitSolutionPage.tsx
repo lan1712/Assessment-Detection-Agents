@@ -1,58 +1,189 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useAuth } from '../../auth/useAuth.ts'
+import { ApiError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
+import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { useAuth } from '../../auth/useAuth.ts'
 import { getAssignment, listAssignments } from '../assignments/assignment.api.ts'
 import type { StudentAssignmentDetail, StudentAssignmentSummary } from '../assignments/assignment.types.ts'
+import { getMySubmission, submitSolution } from './submission.api.ts'
+import { submissionStatusLabel, submissionStatusTone } from './submissionPresentation.ts'
+import type { SubmissionReceipt, StudentSubmissionView } from './submission.types.ts'
 
 const MAX_FILE_BYTES = 256 * 1024
+const uncertainSubmissionPrefix = 'codentity:submission-uncertain:'
+
+function uncertainSubmissionKey(userId: string, assignmentId: string): string {
+  return `${uncertainSubmissionPrefix}${userId}:${assignmentId}`
+}
 
 function sourceExtension(language: StudentAssignmentSummary['language']): string {
   return language === 'cpp' ? '.cpp' : '.py'
 }
 
+function acceptedView(submission: SubmissionReceipt): StudentSubmissionView {
+  return { submission, processing_status: 'ACCEPTED', result: null, sandbox: null, code_metrics: null }
+}
+
 export function SubmitSolutionPage() {
   const { assignmentId } = useParams()
-  const { mode, accessToken } = useAuth()
+  const { mode, accessToken, user } = useAuth()
   const navigate = useNavigate()
   const [assignments, setAssignments] = useState<StudentAssignmentSummary[]>([])
   const [detail, setDetail] = useState<StudentAssignmentDetail | null>(null)
+  const [submission, setSubmission] = useState<StudentSubmissionView | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(true)
+  const [statusLoading, setStatusLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null)
   const [reviewed, setReviewed] = useState(false)
-  const [previewSubmitted, setPreviewSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submissionUncertain, setSubmissionUncertain] = useState(false)
 
   useEffect(() => {
-    if (mode !== 'api' || !accessToken) {
+    if (mode !== 'api' || !accessToken || !user) {
       setLoading(false)
       return
     }
     let cancelled = false
     setLoading(true)
     setError(null)
-    const load = assignmentId
-      ? getAssignment(accessToken, assignmentId).then(result => { if (!cancelled) setDetail(result) })
-      : listAssignments(accessToken).then(result => { if (!cancelled) setAssignments(result.assignments) })
-    void load.catch(cause => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load assignment data.')
-    }).finally(() => {
-      if (!cancelled) setLoading(false)
-    })
+    setDetail(null)
+    setSubmission(null)
+    setAssignments([])
+    setStatusError(null)
+    setSubmitError(null)
+    setSubmitMessage(null)
+    setSubmissionUncertain(false)
+    if (assignmentId) {
+      const uncertaintyKey = uncertainSubmissionKey(user.id, assignmentId)
+      const hadUncertainPost = sessionStorage.getItem(uncertaintyKey) === '1'
+      if (hadUncertainPost) setSubmissionUncertain(true)
+      setStatusLoading(true)
+      void getMySubmission(accessToken, assignmentId).then(value => {
+        if (cancelled) return
+        setSubmission(value)
+        if (value) {
+          sessionStorage.removeItem(uncertaintyKey)
+          setSubmissionUncertain(false)
+        }
+      }).catch(cause => {
+        if (!cancelled) setStatusError(cause instanceof Error ? cause.message : 'Could not check your submission status.')
+      }).finally(() => {
+        if (!cancelled) setStatusLoading(false)
+      })
+      void getAssignment(accessToken, assignmentId).then(value => {
+        if (!cancelled) setDetail(value)
+      }).catch(cause => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load assignment data.')
+      }).finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    } else {
+      void listAssignments(accessToken).then(result => {
+        if (!cancelled) setAssignments(result.assignments)
+      }).catch(cause => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load assignment data.')
+      }).finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    }
     return () => { cancelled = true }
-  }, [accessToken, assignmentId, mode])
+  }, [accessToken, assignmentId, mode, user?.id])
 
-  if (mode !== 'api' || !accessToken) return <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API." />
+  async function refreshSubmission() {
+    if (!accessToken || !assignmentId || !user) return
+    setStatusLoading(true)
+    setStatusError(null)
+    try {
+      const current = await getMySubmission(accessToken, assignmentId)
+      setSubmission(current)
+      if (current) {
+        sessionStorage.removeItem(uncertainSubmissionKey(user.id, assignmentId))
+        setSubmissionUncertain(false)
+        setSubmitError(null)
+        setSubmitMessage('Submission confirmed by the backend.')
+      } else if (submissionUncertain) {
+        setStatusError('The backend has not confirmed the submission. Do not upload the file again; contact your lecturer or support to reconcile it.')
+      }
+    } catch (cause) {
+      setStatusError(cause instanceof Error ? cause.message : 'Could not check your submission status.')
+    } finally {
+      setStatusLoading(false)
+    }
+  }
+
+  async function confirmSubmission() {
+    if (!accessToken || !assignmentId || !user || !file || submitting || submission || submissionUncertain) return
+    setSubmitting(true)
+    setSubmitError(null)
+    setSubmitMessage(null)
+    const uncertaintyKey = uncertainSubmissionKey(user.id, assignmentId)
+    try {
+      const receipt = await submitSolution(accessToken, assignmentId, file)
+      setSubmission(acceptedView(receipt))
+      setFile(null)
+      setReviewed(false)
+      setSubmitMessage('Your file was accepted. Processing status is shown below.')
+      sessionStorage.removeItem(uncertaintyKey)
+      setSubmissionUncertain(false)
+      try {
+        setStatusLoading(true)
+        const current = await getMySubmission(accessToken, assignmentId)
+        if (current) setSubmission(current)
+      } catch {
+        setStatusError('The file was accepted, but its latest status could not be loaded. Check again shortly.')
+      } finally {
+        setStatusLoading(false)
+      }
+    } catch (cause) {
+      const apiError = cause instanceof ApiError ? cause : null
+      const isAmbiguous = !apiError || apiError.code === 'COMMIT_UNKNOWN' || apiError.status >= 500
+      if (apiError?.code === 'DUPLICATE_SUBMISSION') {
+        sessionStorage.setItem(uncertaintyKey, '1')
+        setSubmissionUncertain(true)
+        setSubmitError('A submission already exists. Checking its current status…')
+        await refreshSubmission()
+      } else if (isAmbiguous) {
+        sessionStorage.setItem(uncertaintyKey, '1')
+        setSubmissionUncertain(true)
+        setSubmitError('The server did not confirm whether the file was saved. Checking your submission status; do not upload again until it is reconciled.')
+        try {
+          const current = await getMySubmission(accessToken, assignmentId)
+          if (current) {
+            setSubmission(current)
+            sessionStorage.removeItem(uncertaintyKey)
+            setSubmissionUncertain(false)
+            setSubmitError(null)
+            setSubmitMessage('Submission confirmed by the backend.')
+          } else {
+            setStatusError('No submission receipt is visible yet. Do not retry this upload; contact your lecturer or support to reconcile it.')
+          }
+        } catch (statusCause) {
+          setStatusError(statusCause instanceof Error ? statusCause.message : 'Could not reconcile the submission status.')
+        }
+      } else {
+        setSubmitError(cause instanceof Error ? cause.message : 'Could not submit this file.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (mode !== 'api' || !accessToken || !user) return <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API." />
   if (loading) return <><PageHeader eyebrow="Student workspace" title="Submit solution" /><FeedbackState kind="loading" title="Loading assignments" message="Fetching your assignment from the backend." /></>
-  if (error) return <><PageHeader eyebrow="Student workspace" title="Submit solution" /><FeedbackState kind="error" title="Could not load assignment" message={error} action={{ label: 'Try again', onClick: () => navigate('/student/submit') }} /></>
+  if (error) return <><PageHeader eyebrow="Student workspace" title="Submit solution" /><FeedbackState kind="error" title="Could not load assignment" message={error} action={{ label: 'Back to my assignments', onClick: () => navigate('/student/assignments') }} /></>
 
   if (!assignmentId) {
     const available = assignments.filter(item => item.status === 'OPEN')
     return <>
-      <PageHeader eyebrow="Student workspace" title="Submit solution" description="Choose an open assignment to prepare your source file." />
+      <PageHeader eyebrow="Student workspace" title="Submit solution" description="Choose an open assignment to submit your source file." />
       <Panel title="Open assignments" description="Only assignments joined to your Student account are listed.">
         {available.length ? <div className="student-submit-list">{available.map(item => <article className="student-submit-item" key={item.id}><div><strong>{item.title}</strong><span>{item.language === 'cpp' ? 'C++' : 'Python'} · {item.deadline_at ? new Date(item.deadline_at).toLocaleString() : 'No deadline'}</span></div><Link className="button button-primary button-small" to={`/student/submit/${item.id}`}>Choose assignment <span aria-hidden="true">→</span></Link></article>)}</div> : <FeedbackState kind="empty" title="No open assignments" message="Join an assignment or check back when a joined assignment is open." />}
       </Panel>
@@ -62,21 +193,21 @@ export function SubmitSolutionPage() {
   if (!detail) return <FeedbackState kind="empty" title="Assignment not found" message="Return to your assignment list and choose an assignment you have joined." action={{ label: 'My assignments', onClick: () => navigate('/student/assignments') }} />
 
   const { assignment } = detail
-  if (assignment.status !== 'OPEN') return <><PageHeader eyebrow="Student workspace" title="Submit your solution" description={assignment.title} /><FeedbackState kind="empty" title="Submission is unavailable" message="This assignment is not open for submissions." action={{ label: 'Back to assignment', onClick: () => navigate(`/student/assignments/${assignment.id}`) }} /></>
+  if (assignment.status !== 'OPEN' && !submission && !statusLoading && !statusError && !submissionUncertain) return <><PageHeader eyebrow="Student workspace" title="Submit your solution" description={assignment.title} /><FeedbackState kind="empty" title="Submission is unavailable" message="This assignment is not open for submissions." action={{ label: 'Back to assignment', onClick: () => navigate(`/student/assignments/${assignment.id}`) }} /></>
   const extension = sourceExtension(assignment.language)
   function selectFile(candidate: File | undefined) {
     setReviewed(false)
-    setPreviewSubmitted(false)
     setFileError(null)
+    setSubmitError(null)
     if (!candidate) { setFile(null); return }
-    if (!candidate.name.toLowerCase().endsWith(extension)) {
+    if (!candidate.name.endsWith(extension)) {
       setFile(null)
       setFileError(`Choose a ${extension} source file for this assignment.`)
       return
     }
-    if (candidate.size > MAX_FILE_BYTES) {
+    if (candidate.size < 1 || candidate.size > MAX_FILE_BYTES) {
       setFile(null)
-      setFileError('The source file must be 256 KiB or smaller.')
+      setFileError('The source file must be between 1 byte and 256 KiB.')
       return
     }
     setFile(candidate)
@@ -84,14 +215,26 @@ export function SubmitSolutionPage() {
 
   return <>
     <PageHeader eyebrow={`${assignment.language === 'cpp' ? 'C++' : 'Python'} assignment`} title="Submit your solution" description={assignment.title} />
-    <div className="risk-banner risk-banner-neutral"><strong>Preview only</strong><span>Submission APIs are not available yet. This page will not upload your file or execute code.</span></div>
-    <Panel title="Source file" description={`Choose one ${extension} file, up to 256 KiB.`} className="submit-panel">
-      <label className={`file-drop${file ? ' has-file' : ''}`} htmlFor="source-file"><span aria-hidden="true" className="upload-icon">↑</span><strong>{file ? file.name : 'Choose a source file'}</strong><span>{file ? `${(file.size / 1024).toFixed(1)} KiB · ready for local preview` : `Select a ${extension} file from your device`}</span><input accept={extension} id="source-file" onChange={event => selectFile(event.target.files?.[0])} type="file" /></label>
+    <div className="risk-banner risk-banner-neutral"><strong>Submission rules</strong><span>One file only · {extension} · maximum 256 KiB. The backend validates UTF-8 source content and assignment eligibility.</span></div>
+    {statusLoading && !submission && <FeedbackState kind="loading" title="Checking submission status" message="Checking whether you have already submitted this assignment." />}
+    {statusError && <FeedbackState kind="error" title="Could not confirm status" message={statusError} action={{ label: 'Check again', onClick: () => void refreshSubmission() }} />}
+    {submissionUncertain && <div className="risk-banner"><strong>Submission status needs reconciliation</strong><span>Do not upload the file again until the backend confirms whether it was accepted.</span></div>}
+    {submission && <Panel title="My submission" description={submission.submission.original_filename}>
+      <div className="submission-status-heading"><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge><span>Received {new Date(submission.submission.accepted_at).toLocaleString()}</span></div>
+      <p className="body-copy">Submission ID: <code>{submission.submission.id}</code></p>
+      {submission.processing_status === 'PROCESSING_ERROR' && <p className="assignment-review-note">Processing did not complete. Contact your lecturer for help; internal diagnostics are not shown here.</p>}
+      {submission.result && <div className="student-published-result"><span>Published final score</span><strong>{submission.result.final_score} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">The lecturer adjusted the final score; criterion-level scores are not available.</p>}<Link className="text-link" to="/student/results">Open My Result <span aria-hidden="true">→</span></Link></div>}
+      {submission.sandbox && <div className="detail-pair"><span>Public test cases</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} passed · {submission.sandbox.verdict}</strong></div>}
+      <div className="form-actions"><button className="button button-secondary" disabled={statusLoading} onClick={() => void refreshSubmission()} type="button">Refresh status</button><Link className="button button-secondary" to="/student/results">My Result</Link></div>
+    </Panel>}
+    {!submission && !statusLoading && !statusError && !submissionUncertain && <Panel title="Source file" description={`Choose one ${extension} file, up to 256 KiB.`} className="submit-panel">
+      <label className={`file-drop${file ? ' has-file' : ''}`} htmlFor="source-file"><span aria-hidden="true" className="upload-icon">↑</span><strong>{file ? file.name : 'Choose a source file'}</strong><span>{file ? `${(file.size / 1024).toFixed(1)} KiB · ready to submit` : `Select a ${extension} file from your device`}</span><input accept={extension} id="source-file" key={file?.name ?? 'empty'} onChange={event => selectFile(event.target.files?.[0])} type="file" /></label>
       {fileError && <p className="field-error" role="alert">{fileError}</p>}
       {file && <div className="file-row"><span className="file-type">FILE</span><span>{file.name}</span><button aria-label="Remove selected file" className="icon-button" onClick={() => selectFile(undefined)} type="button">×</button></div>}
-      <div className="form-actions"><button className="button button-secondary" onClick={() => navigate(`/student/assignments/${assignment.id}`)} type="button">Cancel</button><button className="button button-primary" disabled={!file} onClick={() => { setReviewed(true); setPreviewSubmitted(false) }} type="button">Review submission <span aria-hidden="true">→</span></button></div>
-      {reviewed && file && <div className="student-submit-review" role="status"><strong>Review: {assignment.title}</strong><span>{file.name} · {(file.size / 1024).toFixed(1)} KiB</span><p>Confirming creates only a local preview. The source file is not sent to the backend.</p><button className="button button-primary" onClick={() => setPreviewSubmitted(true)} type="button">Confirm preview</button></div>}
-      {previewSubmitted && <p className="inline-note" role="status">Local submission preview complete. Nothing was uploaded or saved.</p>}
-    </Panel>
+      {submitError && <p className="field-error" role="alert">{submitError}</p>}
+      {submitMessage && <p className="inline-note" role="status">{submitMessage}</p>}
+      <div className="form-actions"><button className="button button-secondary" onClick={() => navigate(`/student/assignments/${assignment.id}`)} type="button">Cancel</button><button className="button button-primary" disabled={!file || statusLoading || submitting} onClick={() => setReviewed(true)} type="button">Review submission <span aria-hidden="true">→</span></button></div>
+      {reviewed && file && <div className="student-submit-review"><strong>Review: {assignment.title}</strong><span>{file.name} · {(file.size / 1024).toFixed(1)} KiB</span><p>After submission, this assignment cannot be submitted again by your account.</p><button className="button button-primary" disabled={submitting} onClick={() => void confirmSubmission()} type="button">{submitting ? 'Submitting…' : 'Submit file'}</button></div>}
+    </Panel>}
   </>
 }

@@ -1,29 +1,78 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
+import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
+import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
+import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { useAuth } from '../../auth/useAuth.ts'
+import { listAssignments } from '../assignments/assignment.api.ts'
+import type { StudentAssignmentSummary } from '../assignments/assignment.types.ts'
+import { getMySubmission } from '../submissions/submission.api.ts'
+import { submissionStatusLabel, submissionStatusTone } from '../submissions/submissionPresentation.ts'
+import type { StudentSubmissionView } from '../submissions/submission.types.ts'
 
-const previewResult = {
-  assignment: 'BT01 – Count Primes',
-  score: 9.2,
-  maximum: 10,
-  criteria: [
-    { label: 'Correctness', score: 5, maximum: 5 },
-    { label: 'Efficiency', score: 2.5, maximum: 3 },
-    { label: 'Code style', score: 1.7, maximum: 2 },
-  ],
-  feedback: 'Correct solution. Consider improving algorithm efficiency and code readability.',
-}
+type StudentResultRow = { assignment: StudentAssignmentSummary; submission: StudentSubmissionView | null }
 
 export function MyResultsPage() {
+  const { mode, accessToken } = useAuth()
+  const [rows, setRows] = useState<StudentResultRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const loadResults = useCallback(async (token: string) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const firstPage = await listAssignments(token, 1, 100)
+      const assignments = [...firstPage.assignments]
+      for (let page = 2; page <= firstPage.pagination.total_pages; page += 1) {
+        const nextPage = await listAssignments(token, page, 100)
+        assignments.push(...nextPage.assignments)
+      }
+
+      const resultRows: StudentResultRow[] = []
+      for (let index = 0; index < assignments.length; index += 8) {
+        const batch = assignments.slice(index, index + 8)
+        resultRows.push(...await Promise.all(batch.map(async assignment => ({
+          assignment,
+          submission: await getMySubmission(token, assignment.id),
+        }))))
+      }
+      setRows(resultRows)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load your results.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (mode === 'api' && accessToken) void loadResults(accessToken)
+    else setLoading(false)
+  }, [accessToken, loadResults, mode])
+
+  const publishedCount = rows.filter(row => row.submission?.processing_status === 'PUBLISHED').length
+  const processingCount = rows.filter(row => row.submission && !['PUBLISHED', 'PROCESSING_ERROR'].includes(row.submission.processing_status)).length
+  const columns: DataColumn<StudentResultRow>[] = [
+    { key: 'assignment', label: 'Assignment', render: row => <><strong>{row.assignment.title}</strong><span className="table-subtext">{row.assignment.language === 'cpp' ? 'C++' : 'Python'}</span></> },
+    { key: 'status', label: 'Status', render: row => row.submission
+      ? <StatusBadge tone={submissionStatusTone(row.submission.processing_status)}>{submissionStatusLabel(row.submission.processing_status)}</StatusBadge>
+      : <StatusBadge tone="neutral">Not submitted</StatusBadge> },
+    { key: 'score', label: 'Final score', render: row => row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
+    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={row.submission ? `/student/submit/${row.assignment.id}` : `/student/assignments/${row.assignment.id}`}>{row.submission ? 'View status' : 'View assignment'} <span aria-hidden="true">→</span></Link> },
+  ]
+
+  if (mode !== 'api' || !accessToken) return <><PageHeader eyebrow="Student workspace" title="My result" /><FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API." /></>
+  if (loading) return <><PageHeader eyebrow="Student workspace" title="My result" /><FeedbackState kind="loading" title="Loading your results" message="Checking submission status for your joined assignments." /></>
+  if (error) return <><PageHeader eyebrow="Student workspace" title="My result" /><FeedbackState kind="error" title="Results could not be loaded" message={error} action={{ label: 'Try again', onClick: () => void loadResults(accessToken) }} /></>
+
   return <>
-    <PageHeader eyebrow="Student workspace" title="My result" description="Review published assessment results and lecturer feedback." />
-    <div className="risk-banner risk-banner-neutral"><strong>Synthetic preview</strong><span>Submission and results APIs are not available yet. The example below is not a result for your account.</span></div>
-    <Panel title="Published result" description={previewResult.assignment} className="student-result-score">
-      <span className="student-result-label">Example score</span>
-      <strong>{previewResult.score.toFixed(1)} <span>/ {previewResult.maximum}</span></strong>
-    </Panel>
-    <Panel title="Assessment breakdown" description="Example rubric scores">
-      <div className="student-result-breakdown">{previewResult.criteria.map(item => <div className="student-result-criterion" key={item.label}><div><span>{item.label}</span><strong>{item.score.toFixed(1)} / {item.maximum.toFixed(1)}</strong></div><div aria-label={`${item.label}: ${item.score} of ${item.maximum}`} className="student-result-track"><span style={{ width: `${(item.score / item.maximum) * 100}%` }} /></div></div>)}</div>
-      <div className="student-result-feedback"><strong>Feedback</strong><p>{previewResult.feedback}</p></div>
+    <PageHeader eyebrow="Student workspace" title="My result" description="Submission status and published results for your assignments." />
+    <div className="metric-grid metric-grid-three"><MetricCard label="Assignments" value={rows.length} detail="Joined assignments" /><MetricCard label="Processing" value={processingCount} detail="Awaiting a published result" tone="accent" /><MetricCard label="Published" value={publishedCount} detail="Final results available" /></div>
+    <Panel title="My submissions and results" description="Results appear after the lecturer publishes them.">
+      <DataTable columns={columns} emptyTitle="No joined assignments" emptyMessage="Join an assignment to see its submission status and result here." getRowKey={row => row.assignment.id} rows={rows} />
     </Panel>
   </>
 }

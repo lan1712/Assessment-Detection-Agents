@@ -130,6 +130,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .student-submit-review strong{font-size:12px}
 .student-submit-review span,.student-submit-review p{margin:0;color:var(--text-soft);font-size:10px;line-height:1.5}
 .student-submit-review .button{justify-self:start;margin-top:4px}
+.submission-status-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.submission-status-heading>span{color:var(--text-soft);font-size:10px}
+.student-published-result{display:grid;gap:8px;margin:14px 0;padding:15px;border:1px solid var(--border);border-radius:8px;background:var(--surface-muted)}
+.student-published-result>span{color:var(--green);font-size:10px;text-transform:uppercase}
+.student-published-result>strong{font-size:32px}
+.student-published-result>strong small{color:var(--text-soft);font-size:16px;font-weight:550}
+.student-published-result>p{margin:0;color:var(--text-soft);font-size:11px;line-height:1.5}
+.student-published-result .text-link{justify-self:start}
 .field-error{margin:9px 0 0;color:#bb3f4b;font-size:10px}
 .student-result-score{text-align:center}
 .student-result-label{display:block;margin:5px 0;color:var(--green);font-size:10px;text-transform:uppercase}
