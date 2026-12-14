@@ -98,10 +98,21 @@ def classify_runtime(
         return _technical()
 
     if overflow:
-        if returncode != 1:
-            return _technical()
+        natural_exit = (
+            returncode == 0
+            and meta.status is None
+            and meta.exitcode == 0
+            and meta.exitsig is None
+            and not meta.killed
+        )
 
-        if meta.status != "SG":
+        signal_exit = (
+            returncode == 1
+            and meta.status == "SG"
+            and meta.exitsig is not None
+        )
+
+        if not (natural_exit or signal_exit):
             return _technical()
 
         status = ExecutionStatus.OUTPUT_LIMIT

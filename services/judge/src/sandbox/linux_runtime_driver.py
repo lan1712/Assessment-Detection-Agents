@@ -229,17 +229,23 @@ class LinuxRuntimeDriver:
                 and capture.stdout_overflow is False
                 and capture.stderr_overflow is False
             ):
-                compiled = ops.extract_artifact(
-                    adapter=adapter,
-                    maximum_bytes=profile.artifact_bytes,
-                )
+                from sandbox.artifact_validation import ArtifactSizeError
 
-                if (
-                    type(compiled) is not bytes
-                    or not 0 < len(compiled)
-                        <= profile.artifact_bytes
-                ):
-                    raise ValueError("Invalid artifact")
+                try:
+                    compiled = ops.extract_artifact(
+                        adapter=adapter,
+                        maximum_bytes=profile.artifact_bytes,
+                    )
+                except ArtifactSizeError:
+                    # Reject this job, but still clean and verify the box.
+                    compiled = None
+                else:
+                    if (
+                        type(compiled) is not bytes
+                        or not 0 < len(compiled)
+                            <= profile.artifact_bytes
+                    ):
+                        raise ValueError("Invalid artifact")
 
             ops.cleanup()
             ops.verify_clean()

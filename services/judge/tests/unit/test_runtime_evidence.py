@@ -162,3 +162,43 @@ def test_exact_output_limit_is_not_overflow():
 
     assert result.status is ExecutionStatus.SUCCESS
     assert not result.output_truncated
+
+
+
+@pytest.mark.parametrize(
+    "stream", ["stdout_overflow", "stderr_overflow"]
+)
+def test_natural_exit_overflow(stream):
+    result = classify(
+        **{
+            stream: True,
+            "capture_complete": False,
+        }
+    )
+
+    assert result.status is ExecutionStatus.OUTPUT_LIMIT
+    assert result.output_truncated is True
+    assert result.runtime_ms == 31
+    assert result.memory_kib == 3968
+
+
+@pytest.mark.parametrize("overrides", [
+    {"returncode": 1},
+    {"returncode": -9},
+    {"cleanup_confirmed": False},
+    {"metadata": NORMAL.replace(
+        b"exitcode:0", b"exitcode:7"
+    )},
+    {"metadata": NORMAL + b"killed:1\\n"},
+    {"metadata": NORMAL.replace(
+        b"exitcode:0", b"status:TO\\nkilled:1"
+    ), "returncode": 1},
+    {"metadata": NORMAL.replace(
+        b"exitcode:0",
+        b"status:SG\\nexitsig:9\\ncg-oom-killed:1"
+    ), "returncode": 1},
+])
+def test_natural_exit_overflow_invalid_evidence(overrides):
+    result = classify(stdout_overflow=True, **overrides)
+
+    assert result.status is ExecutionStatus.TECHNICAL_ERROR

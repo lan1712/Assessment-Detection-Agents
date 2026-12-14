@@ -300,3 +300,68 @@ def test_noncanonical_profile_rejected(runtime):
         )
 
     assert "init" not in operations.events
+
+
+@pytest.mark.parametrize("failure", [None, "cleanup", "clean"])
+def test_oversized_artifact_cleanup(runtime, tmp_path, failure):
+    from sandbox.artifact_validation import read_artifact
+    import os
+
+    driver, guard, operations = runtime
+
+    path = tmp_path / "oversized"
+    with path.open("wb") as stream:
+        stream.truncate(17 * 1024 * 1024)
+    path.chmod(0o700)
+
+    original_extract = operations.extract_artifact
+
+    def extract(*, adapter, maximum_bytes):
+        operations.step("artifact")
+        return read_artifact(
+            path,
+            maximum_bytes=maximum_bytes,
+            expected_uid=os.geteuid(),
+        )
+
+    operations.extract_artifact = extract
+    operations.fail_at = failure
+    driver.acquire()
+
+    if failure is not None:
+        with pytest.raises(LinuxRuntimeError):
+            execute(driver)
+
+        assert failure in operations.events
+        assert guard.events == ["acquire", "quarantine"]
+        return
+
+    result = execute(driver)
+
+    assert result.artifact is None
+    assert result.cleanup_confirmed is True
+    assert operations.events[-3:] == [
+        "artifact", "cleanup", "clean",
+    ]
+
+    driver.release()
+    assert guard.events == ["acquire", "release"]
+
+    operations.extract_artifact = original_extract
+
+    driver = LinuxRuntimeDriver(
+        guard=guard,
+        operations=operations,
+        inode_limit=1024,
+    )
+    driver.acquire()
+
+    result = execute(driver)
+    assert result.artifact == b"synthetic-binary"
+    assert result.cleanup_confirmed is True
+
+    driver.release()
+
+    assert guard.events == [
+        "acquire", "release", "acquire", "release",
+    ]

@@ -15,6 +15,10 @@ class ArtifactError(RuntimeError):
     pass
 
 
+class ArtifactSizeError(ArtifactError):
+    """Regular artifact exceeds the configured size limit."""
+
+
 def read_artifact(
     path,
     *,
@@ -55,13 +59,16 @@ def read_artifact(
             or before.st_ino != initial.st_ino
             or before.st_uid != expected_uid
             or before.st_nlink != 1
-            or not 0 < before.st_size <= maximum_bytes
+            or before.st_size <= 0
             or not before.st_mode & stat.S_IXUSR
             or before.st_mode & (
                 stat.S_ISUID | stat.S_ISGID
             )
         ):
             raise ArtifactError("Invalid artifact attributes")
+
+        if before.st_size > maximum_bytes:
+            raise ArtifactSizeError("Artifact exceeds size limit")
 
         data = bytearray()
 

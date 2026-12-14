@@ -172,3 +172,36 @@ c49fbc822e9e674988ce1000f2e0ae0c59c6eaef15777efea97e4d77b66b8407
 - BT01 regression used synthetic implementations, not original submissions.
 
 Status: Native Judge MVP candidate, not production approved.
+
+## PR #74 P1 review regression - 2026-12-14
+
+Reviewer findings addressed:
+- Oversized regular compilation artifacts are rejected without
+  quarantining a successfully cleaned runtime.
+- Confirmed natural process exits during output overflow are
+  accepted as OLE when metadata and cleanup evidence are valid.
+
+Regression evidence:
+- Artifact targeted regression: 97 passed.
+- Output overflow targeted regression: 109 passed.
+- Full WSL regression: 881 passed, 1 existing warning.
+- Added 22 regression test cases.
+
+Native Isolate VM evidence:
+- Environment: Ubuntu 24.04.5, Isolate 2.7.
+- Tester: Huy.
+- Oversized 17 MiB artifact: HTTP 503, runtime clean.
+- Subsequent C++ submission: AC.
+- Stdout overflow by one byte: OLE, 3/3.
+- Stderr overflow by one byte: OLE, 3/3.
+- Exact 1 MiB output boundary: AC.
+- Subsequent Python submission: AC.
+- Total: 10/10 passed.
+- Final runtime cleanliness confirmed; smoke service stopped.
+
+Limitations:
+- Natural-exit scheduling is covered by deterministic unit tests;
+  the native HTTP runs do not identify the exact cancellation branch.
+- Worker integration, cross-language canonical test-set hashing,
+  crash/deadline hardening and independent security review remain open.
+- No production deployment or security gate approval is implied.

@@ -274,7 +274,8 @@ def execute_phase(
                     if (
                         cancellation is None
                         or cancellation.kill_sent
-                        or not cancellation.terminate_sent
+                        or type(cancellation.returncode) is not int
+                        or cancellation.returncode != result.returncode
                     ):
                         raise LinuxProcessError(
                             "Unconfirmed overflow cancellation"

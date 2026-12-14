@@ -206,7 +206,7 @@ Actual Judge/Isolate execution remains outside the verified scope and requires t
 Native C++17 and Python execution through Isolate has been
 validated on a dedicated Linux VM using synthetic fixtures.
 
-- Full regression: 859 passed.
+- Full regression: 881 passed.
 - Native HTTP integration: 20/20 passed.
 - Static HTTP and failure-handling checks passed.
 - CPU, memory, output and disk quota enforcement tested.
