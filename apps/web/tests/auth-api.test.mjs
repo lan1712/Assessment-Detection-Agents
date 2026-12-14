@@ -12,7 +12,7 @@ test('Auth API adapter', async t => {
     server: { middlewareMode: true, hmr: false, watch: null },
   })
   t.after(() => vite.close())
-  const { loginWithApi } = await vite.ssrLoadModule('/src/features/auth/auth.api.ts')
+  const { loginWithApi, registerWithApi, logoutWithApi } = await vite.ssrLoadModule('/src/features/auth/auth.api.ts')
 
   for (const role of ['STUDENT', 'LECTURER']) {
     await t.test(role, async context => {
@@ -34,6 +34,31 @@ test('Auth API adapter', async t => {
       })
     })
   }
+
+  await t.test('registers a student using the backend DTO envelope', async context => {
+    const request = context.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url, 'https://mock.invalid/api/v1/auth/register')
+      assert.equal(options.method, 'POST')
+      assert.deepEqual(JSON.parse(options.body), {
+        username: 'new_student', password: 'synthetic-password-123', display_name: 'Synthetic Student', student_code: 'SYN-NEW',
+      })
+      return Response.json({ success: true, data: { id: 'demo-new', username: 'new_student', display_name: 'Synthetic Student', role: 'STUDENT', student_code: 'SYN-NEW' } }, { status: 201 })
+    })
+    const user = await registerWithApi({ username: 'new_student', password: 'synthetic-password-123', display_name: 'Synthetic Student', student_code: 'SYN-NEW' })
+    assert.equal(request.mock.callCount(), 1)
+    assert.deepEqual(user, { id: 'demo-new', username: 'new_student', displayName: 'Synthetic Student', role: 'student' })
+  })
+
+  await t.test('revokes the current bearer token on logout', async context => {
+    const request = context.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url, 'https://mock.invalid/api/v1/auth/logout')
+      assert.equal(options.method, 'POST')
+      assert.equal(options.headers.get('Authorization'), 'Bearer mock-token')
+      return Response.json({ success: true, data: { logged_out: true } })
+    })
+    await logoutWithApi('mock-token')
+    assert.equal(request.mock.callCount(), 1)
+  })
 
   await t.test('reads the backend error code and message', async context => {
     const error = { code: 'INVALID_CREDENTIALS', message: 'Thông tin đăng nhập không hợp lệ.' }

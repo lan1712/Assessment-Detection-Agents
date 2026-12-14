@@ -22,7 +22,7 @@ Do not use the local demo values as API fixtures or contract examples. Use appro
 
 ## Auth integration status
 
-Set `VITE_AUTH_MODE=mock` for local synthetic login and registration; no credentials are sent or persisted. To use the Auth PoC adapter, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL=/` in `apps/web/.env.local`. Vite proxies `/api/v1/auth/` to the local backend at `http://127.0.0.1:3000`. The adapter reads the Auth PoC response envelope `{ success, data }` and the error envelope `{ success: false, error }`. Use synthetic accounts only.
+Set `VITE_AUTH_MODE=mock` for local synthetic login and registration; no credentials are sent or persisted. To use the Auth PoC adapter, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL=/` in `apps/web/.env.local`. Vite proxies `/api/v1/auth/` to the local backend at `http://127.0.0.1:3000`. Login, Student registration and logout use the backend Auth PoC response envelope `{ success, data }` and error envelope `{ success: false, error }`. Logout attempts server token revocation, then clears the local in-memory session. Use synthetic accounts only.
 
 Run `node --test apps/web/tests/auth-api.test.mjs` from the repository root to check the login mapping offline. Assignment and assessment pages without an API adapter remain explicit synthetic previews.
 
