@@ -9,6 +9,7 @@ import { AssignmentDetailPage } from './features/student/assignments/AssignmentD
 import { AssignmentListPage } from './features/student/assignments/AssignmentListPage.tsx'
 import { JoinAssignmentPage } from './features/student/assignments/JoinAssignmentPage.tsx'
 import { SubmitSolutionPage } from './features/student/submissions/SubmitSolutionPage.tsx'
+import { MyResultsPage } from './features/student/results/MyResultsPage.tsx'
 import { CreateAssignmentPage } from './features/lecturer/assignments/CreateAssignmentPage.tsx'
 import { BatchUploadPage } from './features/lecturer/batch-upload/BatchUploadPage.tsx'
 import { LecturerDashboardPage } from './features/lecturer/dashboard/LecturerDashboardPage.tsx'
@@ -25,8 +26,10 @@ function WorkspaceRoutes() {
         <Route path="/" element={<Navigate to={user.role === 'lecturer' ? '/lecturer' : '/student/assignments'} replace />} />
         <Route path="/student/assignments" element={<RoleGuard role="student"><AssignmentListPage /></RoleGuard>} />
         <Route path="/student/assignments/:assignmentId" element={<RoleGuard role="student"><AssignmentDetailPage /></RoleGuard>} />
+        <Route path="/student/submit" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
         <Route path="/student/join" element={<RoleGuard role="student"><JoinAssignmentPage /></RoleGuard>} />
         <Route path="/student/submit/:assignmentId" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
+        <Route path="/student/results" element={<RoleGuard role="student"><MyResultsPage /></RoleGuard>} />
         <Route path="/lecturer" element={<RoleGuard role="lecturer"><LecturerDashboardPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/new" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
         <Route path="/lecturer/gradebook" element={<RoleGuard role="lecturer"><GradebookPage /></RoleGuard>} />

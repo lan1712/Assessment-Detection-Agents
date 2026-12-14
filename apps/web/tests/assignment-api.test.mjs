@@ -12,7 +12,7 @@ test('Lecturer assignment API adapter', async t => {
     server: { middlewareMode: true, hmr: false, watch: null },
   })
   t.after(() => vite.close())
-  const { createDraft, updateDraft, replaceTestCases, replaceRubric, openAssignment } = await vite.ssrLoadModule('/src/features/lecturer/assignments/assignment.api.ts')
+  const { createDraft, updateDraft, replaceTestCases, replaceRubric, openAssignment, listAssignments } = await vite.ssrLoadModule('/src/features/lecturer/assignments/assignment.api.ts')
 
   const token = 'synthetic-access-token'
   const assignmentId = '11111111-1111-4111-8111-111111111111'
@@ -21,6 +21,7 @@ test('Lecturer assignment API adapter', async t => {
   const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({ url, options })
     if (url.endsWith('/api/v1/assignments')) return Response.json({ success: true, data: draft }, { status: 201 })
+    if (url.endsWith('/api/v1/assignments?page=1&limit=100')) return Response.json({ success: true, data: [draft], pagination: { page: 1, limit: 100, total: 1, total_pages: 1 } })
     if (url.endsWith('/test-cases')) return Response.json({ success: true, data: { test_cases: JSON.parse(options.body).test_cases } })
     if (url.endsWith('/rubric')) return Response.json({ success: true, data: { criteria: JSON.parse(options.body).criteria } })
     if (url.endsWith('/open')) return Response.json({ success: true, data: { assignment: { ...draft, status: 'OPEN' }, join_code: 'ABCD2345' } })
@@ -38,14 +39,17 @@ test('Lecturer assignment API adapter', async t => {
   await replaceTestCases(token, assignmentId, [{ input_text: '2\n', expected_output: '4\n', is_public: true }])
   await replaceRubric(token, assignmentId, [{ criterion_key: 'correctness', label: 'Correctness', description: 'Synthetic rubric', max_score: '10' }])
   assert.deepEqual(await openAssignment(token, assignmentId), { assignment: { ...draft, status: 'OPEN' }, join_code: 'ABCD2345' })
-  assert.equal(request.mock.callCount(), 5)
+  assert.deepEqual(await listAssignments(token, 1, 100), { assignments: [draft], pagination: { page: 1, limit: 100, total: 1, total_pages: 1 } })
+  assert.equal(request.mock.callCount(), 6)
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
     '/api/v1/assignments',
     `/api/v1/assignments/${assignmentId}`,
     `/api/v1/assignments/${assignmentId}/test-cases`,
     `/api/v1/assignments/${assignmentId}/rubric`,
     `/api/v1/assignments/${assignmentId}/open`,
+    '/api/v1/assignments',
   ])
+  assert.equal(new URL(calls[5].url).search, '?page=1&limit=100')
 })
 
 test('assignment API adapter reports backend errors without switching to mock data', async t => {

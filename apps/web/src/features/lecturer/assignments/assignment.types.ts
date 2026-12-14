@@ -39,3 +39,10 @@ export type AssignmentApiResponse<T> = {
   success: true
   data: T
 }
+
+export type AssignmentPagination = {
+  page: number
+  limit: number
+  total: number
+  total_pages: number
+}

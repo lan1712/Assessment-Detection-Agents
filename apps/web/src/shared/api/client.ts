@@ -1,6 +1,6 @@
 import { ApiError } from './errors.ts'
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
 
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | Record<string, unknown> | null
@@ -8,7 +8,7 @@ type ApiRequestOptions = Omit<RequestInit, 'body'> & {
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  if (!apiBaseUrl) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
+  if (!apiBaseUrl?.trim()) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
 
   const { token, body, headers: requestHeaders, ...requestOptions } = options
   const headers = new Headers(requestHeaders)
@@ -23,7 +23,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     requestBody = body as BodyInit | null | undefined
   }
 
-  const response = await fetch(`${apiBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
+  const normalizedBaseUrl = apiBaseUrl === '/' ? '' : apiBaseUrl.replace(/\/$/, '')
+  const response = await fetch(`${normalizedBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
   const responseText = await response.text()
   let payload: unknown
   try {

@@ -1,10 +1,12 @@
 import type { GradebookRow, JobRow, LecturerAssignment } from './lecturer.types.ts'
+import type { AssignmentStatus } from './assignments/assignment.types.ts'
 import type { StatusTone } from '../../shared/components/StatusBadge.tsx'
 
-export function assignmentTone(status: LecturerAssignment['status']): StatusTone {
-  if (status === 'Open') return 'positive'
-  if (status === 'Grading') return 'info'
-  if (status === 'Draft') return 'neutral'
+export function assignmentTone(status: LecturerAssignment['status'] | AssignmentStatus): StatusTone {
+  if (status === 'Open' || status === 'OPEN' || status === 'COMPLETED' || status === 'Completed') return 'positive'
+  if (status === 'Grading' || status === 'GRADING') return 'info'
+  if (status === 'CLOSED') return 'danger'
+  if (status === 'Draft' || status === 'DRAFT') return 'neutral'
   return 'pending'
 }
 
