@@ -35,6 +35,20 @@ test('Auth API adapter', async t => {
     })
   }
 
+  await t.test('rejects a missing token before requesting the profile', async context => {
+    const request = context.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: {} }))
+    await assert.rejects(loginWithApi('demo', 'synthetic'), /access token/)
+    assert.equal(request.mock.callCount(), 1)
+  })
+
+  await t.test('rejects an unsupported role from the profile', async context => {
+    context.mock.method(globalThis, 'fetch', async url => Response.json({
+      success: true,
+      data: url.endsWith('/login') ? { access_token: 'mock-token' } : { id: 'demo', username: 'demo', role: 'ADMIN' },
+    }))
+    await assert.rejects(loginWithApi('demo', 'synthetic'), /Unsupported account role/)
+  })
+
   await t.test('reads the backend error code and message', async context => {
     const error = { code: 'INVALID_CREDENTIALS', message: 'Thông tin đăng nhập không hợp lệ.' }
     context.mock.method(globalThis, 'fetch', async () => Response.json({ success: false, error }, { status: 401 }))
