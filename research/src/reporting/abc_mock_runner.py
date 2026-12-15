@@ -133,7 +133,31 @@ def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path
     try:
         import matplotlib.pyplot as plt
     except ImportError:
-        return "SKIPPED_NO_MATPLOTLIB"
+        out_svg = out_file.with_suffix(".svg")
+        out_svg.parent.mkdir(parents=True, exist_ok=True)
+        methods = ["A", "B", "C"]
+        vals = [float(method_scores.get(m, 0.0)) for m in methods]
+        max_v = max(10.0, *(v + 1.0 for v in vals))
+        colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
+        bars_svg = []
+        for idx, (m, v, col) in enumerate(zip(methods, vals, colors)):
+            x = 90 + idx * 150
+            h = (v / max_v) * 200.0
+            y = 250.0 - h
+            bars_svg.append(f'<rect x="{x}" y="{y:.1f}" width="70" height="{h:.1f}" fill="{col}" stroke="#334155" stroke-width="1.5"/>')
+            bars_svg.append(f'<text x="{x + 35}" y="{y - 8:.1f}" text-anchor="middle" font-size="13" font-family="sans-serif" font-weight="bold">{v:.2f}</text>')
+            bars_svg.append(f'<text x="{x + 35}" y="272" text-anchor="middle" font-size="13" font-family="sans-serif">{m}</text>')
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="310" viewBox="0 0 560 310">'
+            '<rect width="100%" height="100%" fill="#FFFFFF"/>'
+            '<text x="280" y="28" text-anchor="middle" font-size="14" font-family="sans-serif" font-weight="bold">Smoke Mock A/B/C Scores (tv3_sum_01) [SOURCE_MODE: MOCK]</text>'
+            '<line x1="65" y1="250" x2="515" y2="250" stroke="#334155" stroke-width="1.5"/>'
+            '<line x1="65" y1="50" x2="65" y2="250" stroke="#334155" stroke-width="1.5"/>'
+            + "".join(bars_svg)
+            + "</svg>"
+        )
+        out_svg.write_text(svg, encoding="utf-8")
+        return str(out_svg)
 
     out_file = Path(output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
