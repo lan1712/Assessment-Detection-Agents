@@ -11,7 +11,17 @@ let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
 const { port, apiKey, request, scenario } = JSON.parse(raw);
 assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
-const adapter = new AiHarnessAdapter({ baseUrl: "http://127.0.0.1:" + port, apiKey });
+const { assessmentConfig } = await integration("../workers/assessment-config.ts");
+const config = assessmentConfig({
+  APP_PROFILE: "synthetic", WORKER_AI_PROVIDER: "GEMINI", AI_HARNESS_URL: "http://127.0.0.1:" + port
+});
+request.snapshot.model_profile = config.profile;
+request.snapshot.profile_sha256 = digest(config.profile);
+request.binding.profile_sha256 = request.snapshot.profile_sha256;
+request.binding.snapshot_sha256 = digest(request.snapshot);
+request.budget_reservation.binding = { ...request.binding };
+request.budget_reservation.granted = config.grant;
+const adapter = new AiHarnessAdapter({ baseUrl: config.url, apiKey });
 const ready = await adapter.ready();
 assert.equal(ready.httpStatus, 200);
 assert.equal(ready.service_instance_id, request.binding.service_instance_id);

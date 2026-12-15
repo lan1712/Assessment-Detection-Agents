@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { AiHarnessAdapter } from '../integrations/ai-harness/ai-harness-adapter.js';
 import { JudgeAdapter } from '../integrations/judge/judge-adapter.js';
 import { UUID_RE, sha256Hex } from '../integrations/shared/internal-http.js';
+import { assessmentConfig } from '../workers/assessment-config.js';
 import { assess, prepare } from '../workers/assessment.js';
 import { judge } from '../workers/judge.js';
 import { freeze, similarity } from '../workers/similarity.js';
@@ -69,8 +70,9 @@ export async function startPipeline() {
     timeoutMs: 30000,
     allowNonLocal: mode === 'SANDBOX'
   });
+  const aiConfig = assessmentConfig(process.env);
   const ai = new AiHarnessAdapter({
-    baseUrl: mockOrigin(required('AI_MOCK_URL')),
+    baseUrl: aiConfig.url,
     apiKey: aiKey,
     timeoutMs: 180000
   });
@@ -103,7 +105,7 @@ export async function startPipeline() {
       case 'SIMILARITY':
         return similarity(db, simUrl, job);
       case 'ASSESS':
-        return assess(db, ai, job, hash);
+        return assess(db, ai, job, hash, aiConfig);
       case 'JUDGE':
         return judge(db, judgeClient, job, mode);
       case 'STATIC':
@@ -173,7 +175,7 @@ export async function startPipeline() {
       take: 100
     });
     for (const row of ready)
-      await prepare(db, row.id, epoch, hash).catch(() => console.error(row.id, 'ASSESS_BLOCKED'));
+      await prepare(db, row.id, epoch, hash, aiConfig).catch(() => console.error(row.id, 'ASSESS_BLOCKED'));
     const pending = await db.jobs.findMany({
       where: {
         execution_epoch: epoch,
