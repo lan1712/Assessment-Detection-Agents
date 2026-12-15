@@ -627,7 +627,8 @@
           "enum": [
             "OPENAI",
             "ANTHROPIC",
-            "MOCK"
+            "MOCK",
+            "GEMINI"
           ]
         },
         "model_id": {
