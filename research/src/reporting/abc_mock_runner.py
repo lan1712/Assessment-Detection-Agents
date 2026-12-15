@@ -130,6 +130,7 @@ def evaluate_method_mock(
 
 
 def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path) -> str:
+    out_file = Path(output_path)
     try:
         import matplotlib.pyplot as plt
     except ImportError:

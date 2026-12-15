@@ -14,3 +14,5 @@
 | **Stability PASS** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread <= 0.50 |
 | **Stability FAIL** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread > 0.50 |
 | **Stability INCOMPLETE** | 1 | 1 | 1 | Thiếu/trùng replicate hoặc None |
+
+![Biểu đồ Mock A/B/C](abc_smoke_mock_chart.svg)
