@@ -43,6 +43,10 @@ export function AssignmentDetailPage() {
   if (loading) return <FeedbackState kind="loading" title="Loading assignment" message="Fetching assignment details from the backend." />
   if (error || !detail) return <FeedbackState kind="error" title="Assignment could not be loaded" message={error ?? 'Assignment data was empty.'} action={{ label: 'Back to my assignments', onClick: () => navigate('/student/assignments') }} />
 
+  return <AssignmentDetailContent detail={detail} />
+}
+
+export function AssignmentDetailContent({ detail }: { detail: StudentAssignmentDetail }) {
   const { assignment } = detail
   const publicTests = detail.test_cases.filter(item => item.is_public)
   return <>

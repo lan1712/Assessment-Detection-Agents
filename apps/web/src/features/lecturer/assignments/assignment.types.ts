@@ -30,6 +30,14 @@ export type AssignmentRubricCriterion = {
   max_score: string
 }
 
+export type LecturerAssignmentDetail = {
+  assignment: AssignmentSummary
+  statement: string
+  template_code: string
+  test_cases: AssignmentTestCase[]
+  rubric: AssignmentRubricCriterion[]
+}
+
 export type OpenAssignmentResult = {
   assignment: AssignmentSummary
   join_code: string

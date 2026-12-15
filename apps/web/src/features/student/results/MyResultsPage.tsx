@@ -5,15 +5,13 @@ import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { PublishedResultPanel } from './components/PublishedResultPanel.tsx'
 import { SubmissionPreviewPanel } from './components/SubmissionPreviewPanel.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
-import { listAssignments } from '../assignments/assignment.api.ts'
-import type { StudentAssignmentSummary } from '../assignments/assignment.types.ts'
+import { getAssignment, listAssignments } from '../assignments/assignment.api.ts'
 import { getMySubmission } from '../submissions/submission.api.ts'
 import { submissionStatusLabel, submissionStatusTone } from '../submissions/submissionPresentation.ts'
-import type { StudentSubmissionView } from '../submissions/submission.types.ts'
-
-type StudentResultRow = { assignment: StudentAssignmentSummary; submission: StudentSubmissionView | null }
+import { loadStudentResultRows, type StudentResultRow } from './studentResultsPresentation.ts'
 
 export function MyResultsPage() {
   const { mode, accessToken } = useAuth()
@@ -33,16 +31,19 @@ export function MyResultsPage() {
         assignments.push(...nextPage.assignments)
       }
 
-      const resultRows: StudentResultRow[] = []
+      const resultRows: StudentResultRow<(typeof assignments)[number]>[] = []
       for (let index = 0; index < assignments.length; index += 8) {
-        const batch = assignments.slice(index, index + 8)
-        resultRows.push(...await Promise.all(batch.map(async assignment => ({
-          assignment,
-          submission: await getMySubmission(token, assignment.id),
-        }))))
+        resultRows.push(...await loadStudentResultRows(
+          assignments.slice(index, index + 8),
+          assignment => getMySubmission(token, assignment.id),
+          async assignment => (await getAssignment(token, assignment.id)).rubric,
+        ))
       }
       setRows(resultRows)
-      setSelectedAssignmentId(resultRows.find(row => row.submission)?.assignment.id ?? resultRows[0]?.assignment.id ?? null)
+      setSelectedAssignmentId(resultRows.find(row => row.submission?.result)?.assignment.id
+        ?? resultRows.find(row => row.submission)?.assignment.id
+        ?? resultRows[0]?.assignment.id
+        ?? null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your results.')
     } finally {
@@ -59,10 +60,13 @@ export function MyResultsPage() {
   const processingCount = rows.filter(row => row.submission && !['PUBLISHED', 'PROCESSING_ERROR'].includes(row.submission.processing_status)).length
   const columns: DataColumn<StudentResultRow>[] = [
     { key: 'assignment', label: 'Assignment', render: row => <><strong>{row.assignment.title}</strong><span className="table-subtext">{row.assignment.language === 'cpp' ? 'C++' : 'Python'}</span></> },
-    { key: 'status', label: 'Status', render: row => row.submission
+    { key: 'status', label: 'Status', render: row => row.submissionError
+      ? <StatusBadge tone="danger">Status unavailable</StatusBadge>
+      : row.submission
       ? <StatusBadge tone={submissionStatusTone(row.submission.processing_status)}>{submissionStatusLabel(row.submission.processing_status)}</StatusBadge>
       : <StatusBadge tone="neutral">Not submitted</StatusBadge> },
-    { key: 'score', label: 'Final score', render: row => row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
+    { key: 'score', label: 'Final score', render: row => row.submissionError ? 'Unavailable'
+      : row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
     { key: 'action', label: '', className: 'table-action', render: row => <button aria-pressed={selectedAssignmentId === row.assignment.id} className="text-link" onClick={() => setSelectedAssignmentId(row.assignment.id)} type="button">Preview</button> },
   ]
   const selectedRow = rows.find(row => row.assignment.id === selectedAssignmentId) ?? null
@@ -77,6 +81,7 @@ export function MyResultsPage() {
     <Panel title="My submissions and results" description="Results appear after the lecturer publishes them.">
       <DataTable columns={columns} emptyTitle="No joined assignments" emptyMessage="Join an assignment to see its submission status and result here." getRowKey={row => row.assignment.id} rows={rows} />
     </Panel>
-    <SubmissionPreviewPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} />
+    <SubmissionPreviewPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} error={selectedRow?.submissionError ?? null} />
+    <PublishedResultPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} rubric={selectedRow?.rubric ?? null} rubricError={selectedRow?.rubricError ?? null} />
   </>
 }

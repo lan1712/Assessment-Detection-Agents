@@ -17,12 +17,13 @@ studentNavigation.push({ label: 'My assignment', items: [
 export const lecturerNavigation: NavigationGroup[] = [
   { label: 'Workspace', items: [
     { label: 'Overview', to: '/lecturer', icon: '⌂', end: true },
+    { label: 'Assignments', to: '/lecturer/assignments', icon: '▤' },
     { label: 'Create assignment', to: '/lecturer/assignments/new', icon: '+' },
   ] },
   { label: 'Assessment', items: [
     { label: 'Gradebook', to: '/lecturer/gradebook', icon: '▦' },
     { label: 'Batch upload', to: '/lecturer/batch-upload', icon: '↑' },
     { label: 'Job monitoring', to: '/lecturer/jobs', icon: '◷' },
-    { label: 'Similarity & Viva', to: '/lecturer/submissions/demo-01', icon: '◎' },
+    { label: 'Similarity & Viva', to: '/lecturer/gradebook', icon: '◎' },
   ] },
 ]

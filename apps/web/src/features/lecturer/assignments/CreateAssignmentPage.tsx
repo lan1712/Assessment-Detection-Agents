@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
 import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
-import { createDraft, openAssignment, replaceRubric, replaceTestCases, updateDraft } from './assignment.api.ts'
+import { createDraft, getAssignment, openAssignment, replaceRubric, replaceTestCases, updateDraft } from './assignment.api.ts'
+import { assignmentDraftResumeStep, invalidateWizardProgress } from './assignmentWizardProgress.ts'
 import type { AssignmentDraftInput, AssignmentRubricCriterion, AssignmentSummary, AssignmentTestCase } from './assignment.types.ts'
 
 type TestCaseFormValue = AssignmentTestCase
@@ -18,12 +20,16 @@ function rubricScoreCents(value: string): number | null {
 }
 
 export function CreateAssignmentPage() {
+  const { assignmentId } = useParams()
+  const navigate = useNavigate()
   const { mode, accessToken } = useAuth()
   const [step, setStep] = useState(0)
   const [highestStep, setHighestStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<AssignmentSummary | null>(null)
+  const [loadingDraft, setLoadingDraft] = useState(Boolean(assignmentId))
+  const [draftLoadError, setDraftLoadError] = useState<string | null>(null)
   const [joinCode, setJoinCode] = useState<string | null>(null)
   const [idempotencyKey] = useState(() => crypto.randomUUID())
   const [title, setTitle] = useState('')
@@ -34,12 +40,44 @@ export function CreateAssignmentPage() {
   const [testCases, setTestCases] = useState<TestCaseFormValue[]>([{ input_text: '', expected_output: '', is_public: true }])
   const [criteria, setCriteria] = useState<RubricFormValue[]>([])
 
+  useEffect(() => {
+    if (!assignmentId || mode !== 'api' || !accessToken) {
+      setLoadingDraft(false)
+      return
+    }
+    let cancelled = false
+    setLoadingDraft(true)
+    setDraftLoadError(null)
+    void getAssignment(accessToken, assignmentId).then(detail => {
+      if (cancelled) return
+      if (detail.assignment.status !== 'DRAFT') throw new Error('Only DRAFT assignments can be edited.')
+      setDraft(detail.assignment)
+      setTitle(detail.assignment.title)
+      setLanguage(detail.assignment.language)
+      setDeadlineLocal(localDateTimeInput(detail.assignment.deadline_at))
+      setStatement(detail.statement)
+      setTemplateCode(detail.template_code)
+      setTestCases(detail.test_cases)
+      setCriteria(detail.rubric)
+      const resumeStep = assignmentDraftResumeStep(detail.test_cases.length, detail.rubric.length)
+      setStep(resumeStep)
+      setHighestStep(resumeStep)
+    }).catch(cause => {
+      if (!cancelled) setDraftLoadError(cause instanceof Error ? cause.message : 'Could not load this draft.')
+    }).finally(() => {
+      if (!cancelled) setLoadingDraft(false)
+    })
+    return () => { cancelled = true }
+  }, [accessToken, assignmentId, mode])
+
   if (mode !== 'api' || !accessToken) {
     return <>
       <PageHeader eyebrow="Lecturer workspace" title="Create assignment" description="Assignments are created through the backend API." />
       <FeedbackState kind="error" title="Backend sign-in required" message="Switch VITE_AUTH_MODE to api, then sign in with an active Lecturer account. This page does not create assignments from mock data." />
     </>
   }
+  if (loadingDraft) return <><PageHeader eyebrow="Lecturer workspace" title="Edit assignment draft" /><FeedbackState kind="loading" title="Loading draft" message="Fetching the saved assignment content from the backend." /></>
+  if (draftLoadError) return <><PageHeader eyebrow="Lecturer workspace" title="Edit assignment draft" /><FeedbackState kind="error" title="Draft could not be loaded" message={draftLoadError} action={{ label: 'Back to assignment details', onClick: () => navigate(`/lecturer/assignments/${assignmentId}`) }} /></>
   const apiToken = accessToken
 
   const rubricTotal = criteria.reduce((total, item) => total + (rubricScoreCents(item.max_score) ?? 0), 0)
@@ -111,25 +149,25 @@ export function CreateAssignmentPage() {
   }
 
   function updateTestCase(index: number, key: keyof TestCaseFormValue, value: string | boolean) {
-    setHighestStep(current => Math.min(current, 2))
+    setHighestStep(current => invalidateWizardProgress(current, 1))
     setTestCases(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
   }
 
   function updateCriterion(index: number, key: keyof RubricFormValue, value: string) {
-    setHighestStep(current => Math.min(current, 2))
+    setHighestStep(current => invalidateWizardProgress(current, 2))
     setCriteria(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
   }
 
   function markBasicInfoChanged() {
-    setHighestStep(current => Math.min(current, 1))
+    setHighestStep(current => invalidateWizardProgress(current, 0))
   }
 
   function markTestCasesChanged() {
-    setHighestStep(current => Math.min(current, 1))
+    setHighestStep(current => invalidateWizardProgress(current, 1))
   }
 
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title="Create assignment" description="Save a draft, configure evaluation, then open it to receive a student join code." />
+    <PageHeader eyebrow="Lecturer workspace" title={assignmentId ? 'Edit assignment draft' : 'Create assignment'} description={assignmentId ? 'Resume the saved draft and continue configuring its evaluation.' : 'Save a draft, configure evaluation, then open it to receive a student join code.'} />
     <div aria-label="Assignment setup steps" className="stepper">
       {steps.map((label, index) => <button
         aria-current={index === step ? 'step' : undefined}
@@ -196,4 +234,12 @@ export function CreateAssignmentPage() {
       {draft && <p className="local-only-note">Draft ID: {draft.id} · saved by backend</p>}
     </Panel>
   </>
+}
+
+function localDateTimeInput(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 16)
 }

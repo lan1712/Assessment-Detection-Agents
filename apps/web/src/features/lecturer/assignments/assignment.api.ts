@@ -2,6 +2,7 @@ import { apiRequest } from '../../../shared/api/client.ts'
 import type {
   AssignmentApiResponse,
   AssignmentDraftInput,
+  LecturerAssignmentDetail,
   AssignmentPagination,
   AssignmentRubricCriterion,
   AssignmentSummary,
@@ -64,4 +65,9 @@ export async function openAssignment(token: string, assignmentId: string): Promi
 export async function listAssignments(token: string, page = 1, limit = 20): Promise<{ assignments: AssignmentSummary[]; pagination: AssignmentPagination }> {
   const response = await apiRequest<AssignmentApiResponse<AssignmentSummary[]> & { pagination: AssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token })
   return { assignments: unwrap(response), pagination: response.pagination }
+}
+
+export async function getAssignment(token: string, assignmentId: string): Promise<LecturerAssignmentDetail> {
+  const response = await apiRequest<AssignmentApiResponse<LecturerAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
+  return unwrap(response)
 }

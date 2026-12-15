@@ -55,6 +55,7 @@ export function LecturerDashboardPage() {
     { key: 'assignment', label: 'Assignment', render: item => <><strong>{item.title}</strong><span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}</span></> },
     { key: 'due', label: 'Due date', render: item => deadlineLabel(item.deadline_at) },
     { key: 'status', label: 'Status', render: item => <StatusBadge tone={assignmentTone(item.status)}>{statusLabel(item.status)}</StatusBadge> },
+    { key: 'action', label: '', className: 'table-action', render: item => <Link className="text-link" to={`/lecturer/assignments/${item.id}`}>View</Link> },
   ]
 
   if (mode !== 'api' || !accessToken) {
@@ -69,7 +70,7 @@ export function LecturerDashboardPage() {
 
   const count = (status: AssignmentStatus) => assignments.filter(item => item.status === status).length
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title="Your workspace" description="Assignment totals are loaded from the backend." action={<Link className="button button-primary" to="/lecturer/assignments/new">Create assignment <span aria-hidden="true">+</span></Link>} />
+    <PageHeader eyebrow="Lecturer workspace" title="Your workspace" description="Assignment totals are loaded from the backend." action={<div className="dashboard-actions"><Link className="button button-secondary" to="/lecturer/assignments">All assignments</Link><Link className="button button-primary" to="/lecturer/assignments/new">Create assignment <span aria-hidden="true">+</span></Link></div>} />
     <div className="metric-grid metric-grid-four">
       <MetricCard label="Assignments" value={assignments.length} detail="Across your workspace" />
       <MetricCard label="Draft" value={count('DRAFT')} detail="Saved, not yet open" tone="warning" />

@@ -6,11 +6,14 @@ import type { StudentAssignmentSummary } from '../../assignments/assignment.type
 import { submissionStatusLabel, submissionStatusTone } from '../../submissions/submissionPresentation.ts'
 import type { StudentSubmissionView } from '../../submissions/submission.types.ts'
 
-export function SubmissionPreviewPanel({ assignment, submission }: {
+export function SubmissionPreviewPanel({ assignment, submission, error = null }: {
   assignment: StudentAssignmentSummary | null
   submission: StudentSubmissionView | null
+  error?: string | null
 }) {
   if (!assignment) return <Panel title="Submission preview" description="Select an assignment in the table above."><FeedbackState kind="empty" title="No assignment selected" message="Choose an assignment to check its submission receipt." /></Panel>
+
+  if (error) return <Panel title="Submission preview" description={assignment.title}><FeedbackState kind="error" title="Submission status unavailable" message={error} /></Panel>
 
   return <Panel title="Submission preview" description={assignment.title}>
     {!submission ? <>
