@@ -1,6 +1,6 @@
-# AI Harness — Assessment API Mock (#52, REVIEW)
+# AI Harness — Assessment API và Gemini qua Worker (#52, #53, REVIEW)
 
-PoC local của AI Harness. Python mục tiêu 3.12. Chỉ Mock, không kết nối LLM thật, Database, Redis hoặc dịch vụ Live. Không thay thế contract RC2, không cho phép chấm/công bố điểm. G0 OPEN.
+PoC local của AI Harness trên Python 3.12. Worker và FastAPI mặc định dùng Mock. Mục 12 mô tả chế độ Gemini riêng cho demo. Mục 11 mô phỏng Gemini với một bài tự tạo. Không kết nối Database, Redis hoặc công bố điểm. G0 OPEN.
 
 ## 1. Setup (Windows Git Bash)
 
@@ -70,7 +70,7 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 
 ## 4. Phạm vi và bàn giao
 
-`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
+`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider Mock không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
 
 PoC scoring #19 và hướng dẫn bàn giao nằm ở mục 6. Task #25 phụ trách sinh câu hỏi Viva. Reviewer của PoC local là TV4 và TV6.
 
@@ -108,7 +108,7 @@ validation để TV4 đánh giá A/B/C thuộc bước TV3-03 (#19).
 
 ## 6. TV3-03 — Kiểm tra điểm và bàn giao mẫu offline (#19)
 
-Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới thư mục AI_RC2 được cấp riêng. Các lệnh dưới dùng PowerShell.
+Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới `Offline_Toolkit/schemas` được cấp riêng. Từ #53, cần cả registry và ba bản prompt cùng bộ như mục 8. Các lệnh dưới dùng PowerShell.
 
 ```powershell
 $f = 'tests/fixtures/scoring'
@@ -179,7 +179,7 @@ $env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json
 
 - Trong phiên tích hợp, Worker và Harness dùng chung key nội bộ và epoch đã thống nhất. Không in key, gửi qua chat hay dùng key của nhóm 1.1. Chỉ tạo epoch mới cho phiên thử độc lập.
 - Gọi `GET /health/ready` với `X-Internal-API-Key`. Chỉ gửi khi nhận 200, kiểm tra epoch và lấy instance hiện hành. Sau restart phải lấy lại instance.
-- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
+- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Trong chế độ mặc định chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
 - Worker kiểm lại binding, reservation, kết quả, version và quyền ghi trước T7. Mỗi reservation chỉ dùng một lần. Không tự gửi lại khi mất phản hồi. 401 kiểm tra key, 409 kiểm tra binding hoặc replay, 413 kiểm tra kích thước, 422 kiểm tra input và hạn mức, 503 kiểm tra readiness hoặc lượt đang chạy, 504 kiểm tra deadline.
 - Mock dùng phản hồi có sẵn và giới hạn byte bảo thủ để thử ngân sách. Không có hóa đơn hay bằng chứng sử dụng token thật. `usage_complete=false` và `settlement=null` nên Worker không được tự hoàn ngân sách. Chống phát lại chỉ trong bộ nhớ của một instance. Bộ test không xác nhận Worker thật, lưu điểm, LLM thật hoặc G0.
 
@@ -190,3 +190,141 @@ $env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json
 Python 3.12.10, Node 24.14.1 và schema RC2 được cấp riêng. Lệnh `python -B -m pytest -p no:cacheprovider -q` trả exit 0, 150 test qua, không bỏ qua test. Có một cảnh báo deprecation của Starlette TestClient với httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` đều trả exit 0.
 
 Smoke HTTP nằm trong 150 test trên. Khi chạy riêng, Node nhận 200 từ readiness và assessment, đối chiếu đủ ba hash, nhận 5.50 điểm theo kịch bản và hai câu Viva. Gửi lại cùng reservation trả 409. Test bổ sung đã phát hiện ký tự chuyển trang có thể làm lệch số dòng. Sau khi sửa, cả khâu kiểm tra và trích đoạn Viva chỉ tính xuống dòng LF hoặc CRLF. Cần đối chiếu với Worker của TV6 trước nghiệm thu tích hợp.
+
+## 8. Demo chấm điểm, tự kiểm tra và Viva (#53)
+
+Chạy trong PowerShell tại `services/ai-harness`. Dùng bộ Offline_Toolkit riêng của TV3. Chương trình chỉ đọc dữ liệu synthetic và các phản hồi có sẵn. Không thực thi bài nộp.
+
+```powershell
+$toolkit = Read-Host 'Đường dẫn tuyệt đối tới Offline_Toolkit'
+$env:TV3_SCHEMA_DIR = Join-Path $toolkit 'schemas'
+$env:TV3_SNAPSHOT_VECTORS = Join-Path $toolkit 'fixtures/RC2_original.json'
+& .\.venv\Scripts\python.exe -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method OFFICIAL --risk high --simulate-repair
+& .\.venv\Scripts\python.exe -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method OFFICIAL --risk low --prompt-version v2
+& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q -s
+```
+
+Mẫu cộng hai số dùng ba nguồn chứng cứ Judge, Static và Similarity. Judge quyết định 4,50 điểm correctness, Mock cho 3,00 điểm style theo rubric. Cả hai lượt đều được 7,50/10. Lượt high mặc định dùng v3, mô phỏng một feedback lộ lời giải, sửa riêng feedback một lần và trả hai câu Viva bám dòng 2. Lượt low dùng v2, không sửa và không có Viva. Mẫu HTTP ở mục 7 dùng dữ liệu Judge khác nên đạt 5,50.
+
+### Bàn giao và đề nghị review
+
+- **Tài (TV6)** kiểm tra Worker với `POST /internal/v1/assess` ở mục 7. Harness nạp `config/prompt_registry.json` và kiểm SHA-256 của từng file `prompts/v*.effective.md` theo byte gốc khi khởi động. Chốt `prompt_version` và `prompt_sha256` tương ứng trước khi tính `snapshot_sha256` và tạo reservation. Giữ phiên bản và hash khi thử lại. Sai cặp trả 409 `PROMPT_MISMATCH` trước khi dùng reservation. Mẫu RC2 có hash tạm nên test tính lại trong bộ nhớ. Không sửa bộ gốc.
+- **Vũ (TV4)** đối chiếu `tests/fixtures/scoring/` và `tests/fixtures/viva/high_risk_sum.json`. Kiểm tra A/B dùng v1, C/OFFICIAL dùng v2 hoặc v3. C/OFFICIAL cho phép tối đa hai lượt sửa trong hạn mức được cấp. Khi hết lượt, API trả 422 `VALIDATION_EXHAUSTED` và không trả điểm một phần. Đối chiếu cả lỗi timeout, rate limit và xác thực trong `tests/contract/test_assess.py`.
+- **Chỉ giảng viên** được xem câu hỏi và đáp án kỳ vọng trong `lecturer_questions` của demo và `assessment.viva_questions` của API. Không chuyển nguyên response cho sinh viên. Cờ high chỉ gợi ý cần xem lại. Kiểm tra bằng mẫu văn bản có thể bỏ sót cách diễn đạt khác hoặc chặn nhầm. Nếu phát hiện dữ liệu nhạy cảm trước khi gọi Mock, API trả 422 `SAFETY_REVIEW_REQUIRED`.
+
+### Kiểm chứng ngày 14/12/2026
+
+Python 3.12.10 và Node 24.14.1. Hai lệnh demo và lệnh pytest ở trên đều trả exit 0. Có 190 test qua, không test nào bị bỏ qua, một cảnh báo Starlette TestClient về httpx. `python -B -m pip check` và `node --check tests/contract/mock_worker.mjs` trả exit 0. Test HTTP dùng Worker mô phỏng trên loopback, nhận 200, đối chiếu ba hash và nhận 409 khi gửi lại cùng reservation.
+
+Chỉ xác nhận phạm vi Mock. Chờ review độc lập, ghép Worker thật và phê duyệt provider cùng phạm vi dữ liệu trước khi thử LLM thật. G0 OPEN.
+
+## 9. Kiểm thử giao tiếp Gemini cho #53
+
+Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` như mục 8. Chạy các lệnh sau bằng PowerShell.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m src.assessment.grade_v1 $env:TV3_SCHEMA_DIR --method A
+& .\.venv\Scripts\python.exe -B -m src.assessment.grade_v1 $env:TV3_SCHEMA_DIR --method C
+& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q tests/unit/test_grade_v1.py
+```
+
+CLI dùng `httpx.MockTransport` và dữ liệu synthetic trong `tests/fixtures`. Trường `target_model` cho biết model đích `gemini-3.1-flash-lite` của request mô phỏng. Trường `source_mode` vẫn là `MOCK`. Chương trình tách chỉ dẫn khỏi bài nộp, đọc JSON trả về và chạy cùng bộ kiểm tra điểm của #53. CLI không đọc API key, không gửi dữ liệu qua mạng và không thay đổi Worker hay FastAPI.
+
+- A chỉ xét đề, source và rubric. Kịch bản trả 8,00/10, không tạo Viva.
+- C dùng ba nguồn chứng cứ đã xử lý. Judge quyết định correctness. Kịch bản trả 7,50/10 và hai câu Viva dành cho giảng viên.
+
+Ngày 14/12/2026, cả hai lệnh demo trả exit 0. Lệnh `python -B -m pytest -p no:cacheprovider -q -s --tb=short` trả exit 0 với 208 test qua, trong đó có 18 test giao tiếp Gemini. Có một cảnh báo Starlette/httpx. Test bao gồm lỗi xác thực, timeout, quá hạn mức, chuyển hướng, JSON trùng trường, thiếu chứng cứ và sửa feedback.
+
+Các điểm trên do kịch bản cung cấp. Chưa xác minh khả năng tương thích của schema với model thực tế. Các CLI này chỉ dùng Mock. Không lưu khóa trong Git.
+
+## 10. Ghép Worker với Gemini mô phỏng (#53)
+
+Từ thư mục module, đặt hai biến đường dẫn như mục 7. Chạy thử bằng Node và Uvicorn trên máy local.
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m pytest -q -s -p no:cacheprovider tests/contract/test_worker_http.py
+```
+
+Test chạy hai lần với cùng request Worker mô phỏng. Mặc định `SCRIPT` đọc trực tiếp kịch bản. Chế độ `GEMINI` dựng ba request generateContent cho style, feedback và Viva, nhận phản hồi qua HTTP giả lập trong bộ nhớ rồi kiểm tra schema và điểm. Cả hai giữ nguyên DTO và profile MOCK, trả 5,50 điểm và hai câu Viva. Gửi lại cùng reservation trả 409.
+
+Để Tài ghép Worker local, thêm dòng dưới trước lệnh khởi động Uvicorn ở mục 7. Giữ `AI_HARNESS_MODE=MOCK` và chọn kịch bản khớp bài. Không cần API key Google. Đặt lại giá trị `SCRIPT` rồi khởi động lại để trở về mặc định.
+
+```powershell
+$env:AI_HARNESS_MOCK_ADAPTER = 'GEMINI'
+```
+
+Kiểm chứng local bằng `python -B -m pytest -q -p no:cacheprovider -s --tb=short` trả exit 0, 218 test qua, một cảnh báo Starlette/httpx. Đã sửa lỗi thiếu trạng thái OK của phản hồi Viva trong demo C và bổ sung test cho cả hai CLI. Chưa chạy Worker thật hay gọi Google. Cần review độc lập và xác nhận phạm vi provider của mentor cho #53.
+
+## 11. Demo Gemini offline trên bài tự tạo (#53)
+
+Chạy từ `services/ai-harness` với `TV3_SCHEMA_DIR` đã đặt như mục 8. CLI bắt buộc có `--mock`, dùng `httpx.MockTransport` và không đọc API key. Cờ cũ `--live-free-tier` bị từ chối. Chế độ ở mục 12 chỉ dùng qua Worker.
+
+```powershell
+& .\.venv\Scripts\python.exe -X utf8 -B -m src.assessment.gemini_demo $env:TV3_SCHEMA_DIR --method C --mock
+```
+
+CLI kiểm tra SHA-256 của bài cộng hai số và dùng kịch bản synthetic cục bộ. Với C, ba lượt giả lập tạo điểm style, feedback và hai câu Viva. Kết quả có `source_mode=MOCK`, tổng 7.50, không sửa. Đổi sang `--method A` để kiểm tra một lượt baseline. Chỉ giảng viên xem đầu ra đầy đủ. Điểm mẫu không đánh giá chất lượng Gemini thật.
+
+## 12. #53 · Gemini qua Worker cho demo MVP
+
+Đường gọi là Worker → `POST /internal/v1/assess` → Gemini. Worker chỉ biết khóa nội bộ. Không dùng CLI ở mục 11 để gọi thật. Không chạy provider thật trong CI. Mặc định vẫn là Mock.
+
+### Điều kiện trước khi bật
+
+1. TV2, TV6 và các bên dùng chung cần review profile GEMINI cho `ai_assessment_request` và `t6_evidence_snapshot`. RC2 ban đầu thiếu giá trị này, Harness sẽ dừng với `GEMINI_SCHEMA_REQUIRED`. Không sửa schema gốc, không gửi profile MOCK thay cho GEMINI. Trỏ `TV3_SCHEMA_DIR` đến bộ tương thích được duyệt, giữ cấu trúc config và prompts như mục 7.
+2. TV6 gửi OFFICIAL, provider GEMINI, model_id `gemini-3.1-flash-lite`, temperature/top_p/seed và price_schedule_sha256 bằng null, cost_micro_usd trong granted là chuỗi `"0"`. Tính lại profile_sha256, snapshot_sha256 và cả hai binding. Dùng epoch chung, đọc instance từ readiness và cấp reservation mới. Điều chỉnh timeout của adapter theo deadline vì có nhiều lượt gọi. Readiness kiểm tra cấu hình cục bộ, không gọi Google.
+3. Duyệt thủ công từng bài synthetic và profile Mock Similarity trước khi đưa vào danh sách cho phép. Không dùng dữ liệu thật, nội dung nội bộ hoặc tự động duyệt bài vừa nộp. Với JSON snapshot thuần của mẫu đã kiểm tra, chạy tại `services/ai-harness` để lấy mã duyệt.
+
+```powershell
+$sample = Read-Host 'Duong dan snapshot synthetic da duyet'
+& .\.venv\Scripts\python.exe -B -c "import json,sys; from src.providers.gemini_worker import sample_digest; print(sample_digest(json.load(open(sys.argv[1],encoding='utf-8-sig'))))" $sample
+```
+
+Mã trên ràng buộc ngôn ngữ, nội dung bài và đề, danh sách tiêu chí cùng hash profile Similarity. Thay một trong những dữ liệu này cần duyệt lại. Không gửi ID, hidden test, diagnostics, giải thích Similarity hay chỉ dẫn riêng của toolkit tới Gemini. Feedback chỉ nhận đề và mã nguồn. Viva chỉ nhận đoạn trích đã khoanh vùng.
+
+### Chạy bằng PowerShell 7 sau khi đủ điều kiện
+
+Dùng dự án [Free Tier](https://ai.google.dev/gemini-api/docs/billing) riêng chưa liên kết thanh toán. Không liên kết billing trong suốt demo. Dùng key mới nếu từng lộ khóa. Dùng token OAuth ngắn hạn, giới hạn quyền đọc [billingInfo](https://docs.cloud.google.com/billing/docs/reference/rest/v1/projects/getBillingInfo) và [getKeyString](https://docs.cloud.google.com/api-keys/docs/reference/rest/v2/projects.locations.keys/getKeyString) trên dự án thử nghiệm. Không cung cấp hai khóa này cho Worker, FE hay chat.
+
+Trong terminal riêng của Harness đã cấu hình `AI_HARNESS_LOCAL_KEY`, `AI_HARNESS_LOCAL_EPOCH` và `TV3_SCHEMA_DIR` như mục 7, chạy thủ công:
+
+```powershell
+Remove-Item Env:AI_HARNESS_MOCK_SCRIPT, Env:AI_HARNESS_MOCK_ADAPTER -ErrorAction SilentlyContinue
+$env:AI_HARNESS_MODE = 'GEMINI'
+$env:GEMINI_MODEL = 'gemini-3.1-flash-lite'
+$env:GEMINI_PROJECT_NUMBER = Read-Host 'Project number'
+$env:GEMINI_KEY_ID = Read-Host 'Key ID (khong phai gia tri key)'
+$env:AI_HARNESS_SYNTHETIC_SHA256 = Read-Host 'SHA-256 da duyet, cach nhau bang dau phay, khong co khoang trang'
+try {
+    $env:GEMINI_API_KEY = Read-Host 'Gemini key' -MaskInput
+    $env:GEMINI_VERIFY_TOKEN = Read-Host 'Google OAuth access token' -MaskInput
+    & .\.venv\Scripts\python.exe -B -m uvicorn src.main:create_app --factory --host 127.0.0.1 --port 8000
+} finally {
+    Remove-Item Env:GEMINI_API_KEY, Env:GEMINI_VERIFY_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+Trước từng lượt sinh, Harness yêu cầu billingEnabled=false, không có tài khoản thanh toán liên kết và key khớp dự án. Không xác minh được thì trả 503 FREE_TIER_UNVERIFIED. Kiểm tra này không khóa được thay đổi thanh toán đồng thời. Hạn mức được kiểm tra cục bộ theo byte, không phải báo cáo token hay hóa đơn Google.
+
+Worker giữ mã lỗi và không ghi điểm khi nhận lỗi. 422 SYNTHETIC_SAMPLE_REQUIRED hoặc GEMINI_PROFILE_REQUIRED yêu cầu kiểm tra lại dữ liệu. 503 GEMINI_QUOTA_EXCEEDED, GEMINI_AUTH_ERROR, GEMINI_UNAVAILABLE và 504 PROVIDER_TIMEOUT phải được báo rõ. Không gửi lại cùng reservation. Nếu cần dự phòng, dừng tiến trình, chạy lại mục 7 với MODE=MOCK và cấp snapshot, binding, reservation mới. Ghi rõ kết quả mô phỏng.
+
+Test tại `tests/contract/test_assess.py` dùng bản sao schema trong thư mục tạm và HTTP giả lập. Đây là bằng chứng kiểm tra adapter, không xác nhận chất lượng model, trạng thái tài khoản Google hay nghiệm thu toàn bộ Worker.
+
+### Kiểm tra với adapter TV6 của PR #83
+
+Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` và `TV3_SNAPSHOT_VECTORS` như mục 7. Dùng Node 24 và bản checkout đã review có `apps/backend/src/integrations/ai-harness/ai-harness-adapter.ts` cùng dependency `tsx` đã cài. Có thể trỏ tới checkout khác để giữ nguyên nhánh đang làm.
+
+```powershell
+$env:TV6_BACKEND_DIR = Read-Host 'Duong dan tuyet doi den apps/backend cua TV6'
+& .\.venv\Scripts\python.exe -B -m pytest -q -s tests/contract/test_assess.py -k tv6_gemini_adapter
+```
+
+Hai ca này chạy adapter TypeScript qua HTTP tới Uvicorn trên loopback. Test thay thế các cuộc gọi Google bằng phản hồi giả trong bộ nhớ. Không cần khóa thật. Nếu thiếu `TV6_BACKEND_DIR`, pytest bỏ qua hai ca.
+
+- Ca thành công kiểm tra binding, ba hash evidence, điểm 5,50 và hai câu Viva.
+- Ca hết quota khi tạo Viva phải trả `503 GEMINI_QUOTA_EXCEEDED`. Worker không được lưu điểm dở dang hoặc tự chuyển sang Mock.
+- Trong cả hai ca, gửi lại cùng reservation phải trả `409 RESERVATION_REPLAY`.
+
+TV6 review phần nhận lỗi và giới hạn thời gian. TV2 cùng TV6 review hai schema ở mục 12 trước khi dùng chung. Kiểm thử này chưa chạy BullMQ, ghi DB hoặc thao tác trên web.
+
+Ngày 15/12/2026, dùng adapter TV6 tại `62b0b4c`, Node 24.14.1 và đủ ba biến đường dẫn trên. Lệnh `python -B -m pytest -p no:cacheprovider -q --tb=short` trả exit 0 với 261 test qua, 0 bỏ qua và một cảnh báo Starlette/httpx. CLI ở mục 11 trả exit 0 với `--mock`, từ chối `--live-free-tier` với exit 2. Không gọi Google.
