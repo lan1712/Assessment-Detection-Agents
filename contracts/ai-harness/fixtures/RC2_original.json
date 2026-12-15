@@ -1,0 +1,4533 @@
+{
+  "note": "Synthetic test data. Placeholder external/profile/receipt hashes are not proof of real calls, actual source and snapshot hash computed.",
+  "structural": [
+    {
+      "id": "positive-1",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-2",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "assignment_id": null,
+        "submission_id": null,
+        "sample_id": "synthetic-sample",
+        "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "replicate_no": 1,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": null,
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": null,
+        "static_evidence": null,
+        "similarity_evidence": null,
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-3",
+      "schema": "durable_ledger.schema.json",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-4",
+      "schema": "durable_ledger.schema.json",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 3,
+            "input_tokens": 2000,
+            "output_tokens": 500,
+            "repair_rounds": 1,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "SETTLED",
+              "settlement": {
+                "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "receipt_ids": [
+                  "synthetic-receipt"
+                ],
+                "actual": {
+                  "llm_calls": 3,
+                  "input_tokens": 2000,
+                  "output_tokens": 500,
+                  "repair_rounds": 1,
+                  "cost_micro_usd": null
+                },
+                "verified_at": "2026-12-05T00:01:00Z"
+              }
+            }
+          ]
+        },
+        "repair_rounds_used": 1,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-5",
+      "schema": "ai_assessment_request.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "request_id": "synthetic",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "binding": {
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "job_id": "00000000-0000-0000-0000-00000000000b",
+          "generation": 1,
+          "fencing_token": "1",
+          "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+          "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+        },
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "budget_reservation": {
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "granted": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "created_at": "2026-12-05T00:00:00Z",
+          "deadline_at": "2026-12-05T00:02:50Z"
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-6",
+      "schema": "ai_assessment_request.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "request_id": "synthetic",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "binding": {
+          "run_key": "research-A",
+          "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "job_id": null,
+          "generation": null,
+          "fencing_token": null,
+          "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+          "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+        },
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "RESEARCH",
+          "experiment_method": "A",
+          "assignment_id": null,
+          "submission_id": null,
+          "sample_id": "synthetic-sample",
+          "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "replicate_no": 1,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": null,
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": null,
+          "static_evidence": null,
+          "similarity_evidence": null,
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "budget_reservation": {
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "research-A",
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": null,
+            "generation": null,
+            "fencing_token": null,
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "granted": {
+            "llm_calls": 1,
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "created_at": "2026-12-05T00:00:00Z",
+          "deadline_at": "2026-12-05T00:02:50Z"
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-7",
+      "schema": "ai_assessment_response.schema.json",
+      "payload": {
+        "success": true,
+        "data": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "assessment": {
+            "criterion_scores": [
+              {
+                "criterion_key": "correctness",
+                "score": "2.50",
+                "reasoning": "Synthetic computed score",
+                "evidence_refs": [
+                  "sandbox.summary"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "DETERMINISTIC"
+              },
+              {
+                "criterion_key": "style",
+                "score": "4.00",
+                "reasoning": "Synthetic fixture",
+                "evidence_refs": [
+                  "source"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "AI"
+              }
+            ],
+            "total_score": "6.50",
+            "feedback_for_student": "Review the output requirements.",
+            "plagiarism_flag": true,
+            "viva_questions": [
+              {
+                "question_type": "CODE_UNDERSTANDING",
+                "question": "What does the return do?",
+                "expected_answer": "Returns an exit status.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              },
+              {
+                "question_type": "BEHAVIOR_CHANGE",
+                "question": "What changes if the return value changes?",
+                "expected_answer": "The exit status changes.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              }
+            ]
+          },
+          "validation": {
+            "status": "PASSED",
+            "tool_coverage": 3,
+            "repair_rounds_used": 1,
+            "validator_version": "fixture",
+            "tool_trace": [
+              {
+                "tool_name": "get_sandbox_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "527d3e6524f46224fd5ca06be88b3126f5a47d0c07aeb966633b13929cb4ea32",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_static_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "a94fa927c801975a5e316397fa51ae5a06b2112da37eeb540aa65ae5472d7836",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_similarity_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "e7367dac39d52ba81460b52855cab0403180db526a33bdb16ae20a543c08eb63",
+                "duration_ms": 1
+              }
+            ],
+            "first_pass_status": "FAILED",
+            "error_codes": [
+              "SCHEMA_VALIDATION_FAILED"
+            ]
+          },
+          "usage": {
+            "usage_complete": true,
+            "settlement": {
+              "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "receipt_ids": [
+                "synthetic-receipt"
+              ],
+              "actual": {
+                "llm_calls": 3,
+                "input_tokens": 2000,
+                "output_tokens": 500,
+                "repair_rounds": 1,
+                "cost_micro_usd": null
+              },
+              "verified_at": "2026-12-05T00:01:00Z"
+            }
+          }
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-8",
+      "schema": "ai_criterion_candidate.schema.json",
+      "payload": {
+        "status": "SCORED",
+        "criterion_key": "style",
+        "score": "4.00",
+        "reasoning": "Synthetic fixture",
+        "evidence_refs": [
+          "source"
+        ]
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-9",
+      "schema": "ai_criterion_candidate.schema.json",
+      "payload": {
+        "status": "INSUFFICIENT_EVIDENCE",
+        "criterion_key": "style",
+        "reasoning": "Missing evidence"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-10",
+      "schema": "ai_feedback_candidate.schema.json",
+      "payload": {
+        "feedback_for_student": "fixture"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-11",
+      "schema": "ai_viva_candidate.schema.json",
+      "payload": {
+        "question_type": "CODE_UNDERSTANDING",
+        "question": "What does the return do?",
+        "expected_answer": "Returns an exit status.",
+        "evidence_lines": [
+          {
+            "from_line": 2,
+            "to_line": 2
+          }
+        ]
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-12",
+      "schema": "ai_ab_candidate.schema.json",
+      "payload": {
+        "criterion_scores": [
+          {
+            "status": "SCORED",
+            "criterion_key": "style",
+            "score": "4.00",
+            "reasoning": "Synthetic fixture",
+            "evidence_refs": [
+              "source"
+            ]
+          }
+        ],
+        "total_score": "4.00",
+        "feedback_for_student": "fixture"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-13",
+      "schema": "ai_validated_output.schema.json",
+      "payload": {
+        "criterion_scores": [
+          {
+            "criterion_key": "correctness",
+            "score": "2.50",
+            "reasoning": "Synthetic computed score",
+            "evidence_refs": [
+              "sandbox.summary"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "DETERMINISTIC"
+          },
+          {
+            "criterion_key": "style",
+            "score": "4.00",
+            "reasoning": "Synthetic fixture",
+            "evidence_refs": [
+              "source"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "AI"
+          }
+        ],
+        "total_score": "6.50",
+        "feedback_for_student": "Review the output requirements.",
+        "plagiarism_flag": true,
+        "viva_questions": [
+          {
+            "question_type": "CODE_UNDERSTANDING",
+            "question": "What does the return do?",
+            "expected_answer": "Returns an exit status.",
+            "evidence_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ]
+          },
+          {
+            "question_type": "BEHAVIOR_CHANGE",
+            "question": "What changes if the return value changes?",
+            "expected_answer": "The exit status changes.",
+            "evidence_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ]
+          }
+        ]
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-14",
+      "schema": "ai_validated_output.schema.json",
+      "payload": {
+        "criterion_scores": [
+          {
+            "criterion_key": "correctness",
+            "score": "2.50",
+            "reasoning": "Synthetic computed score",
+            "evidence_refs": [
+              "source"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "AI"
+          },
+          {
+            "criterion_key": "style",
+            "score": "4.00",
+            "reasoning": "Synthetic fixture",
+            "evidence_refs": [
+              "source"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "AI"
+          }
+        ],
+        "total_score": "6.50",
+        "feedback_for_student": "Review the output requirements.",
+        "plagiarism_flag": null,
+        "viva_questions": []
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-15",
+      "schema": "research_journal_event.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "event_id": "00000000-0000-0000-0000-00000000000f",
+        "sequence": 1,
+        "previous_sha256": null,
+        "occurred_at": "2026-12-05T00:00:00Z",
+        "run_key": "research-A",
+        "event_type": "RUN_OPEN",
+        "payload": {
+          "identity": {
+            "run_key": "research-A",
+            "sample_id": "synthetic-sample",
+            "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "experiment_method": "A",
+            "replicate_no": 1,
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+          },
+          "limit": {
+            "schema_version": "1.1",
+            "run_key": "research-A",
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "source_mode": "MOCK",
+            "price_schedule_sha256": null,
+            "cap": {
+              "llm_calls": 1,
+              "input_tokens": 32000,
+              "output_tokens": 4000,
+              "repair_rounds": 0,
+              "cost_micro_usd": null
+            },
+            "scope_cost_cap_micro_usd": null
+          }
+        },
+        "event_sha256": "32223696e5678f051d131f9d0cf119f3459cd3861e1a3e75b3a3e682bfae6d6c"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-16",
+      "schema": "offvm_ai_intent.schema.json",
+      "payload": {
+        "intent": {
+          "schema_version": "1.1",
+          "intent_id": "00000000-0000-0000-0000-000000000010",
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "call_ordinal": 1,
+          "request_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "granted_call_input_tokens": 1000,
+          "granted_call_output_tokens": 100,
+          "created_at": "2026-12-05T00:00:00Z"
+        },
+        "ack": {
+          "intent_id": "00000000-0000-0000-0000-000000000010",
+          "intent_sha256": "9854fabd9efb6fe42b544ba2d80d6ef79da8e6f44f56d3ee85896be39ea964b4",
+          "receipt_id": "synthetic-ack",
+          "acknowledged_at": "2026-12-05T00:00:00Z"
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-17",
+      "schema": "ai_readiness.schema.json",
+      "payload": {
+        "status": "ready",
+        "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+        "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "positive-18",
+      "schema": "ai_error.schema.json",
+      "payload": {
+        "success": false,
+        "error": {
+          "code": "VALIDATION_EXHAUSTED",
+          "message": "Failed",
+          "retryable": false,
+          "request_id": "fixture"
+        },
+        "attempt": null
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "official missing evidence",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": null,
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "official missing row id",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": null,
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "high no ranges",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "A forbidden SIM",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "assignment_id": null,
+        "submission_id": null,
+        "sample_id": "synthetic-sample",
+        "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "replicate_no": 1,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": null,
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": null,
+        "static_evidence": null,
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "hidden test extra",
+      "schema": "t6_evidence_snapshot.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50",
+          "hidden_input": "secret"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "ledger attempts overflow",
+      "schema": "durable_ledger.schema.json",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 4,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "unknown proof invalid",
+      "schema": "durable_ledger.schema.json",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": {
+                "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "receipt_ids": [
+                  "synthetic-receipt"
+                ],
+                "actual": {
+                  "llm_calls": 3,
+                  "input_tokens": 2000,
+                  "output_tokens": 500,
+                  "repair_rounds": 1,
+                  "cost_micro_usd": null
+                },
+                "verified_at": "2026-12-05T00:01:00Z"
+              }
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "live missing price",
+      "schema": "durable_ledger.schema.json",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "LIVE",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "candidate above 10",
+      "schema": "ai_criterion_candidate.schema.json",
+      "payload": {
+        "status": "SCORED",
+        "criterion_key": "style",
+        "score": "10.99",
+        "reasoning": "Synthetic fixture",
+        "evidence_refs": [
+          "source"
+        ]
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "candidate LLM claims fixed",
+      "schema": "ai_criterion_candidate.schema.json",
+      "payload": {
+        "status": "SCORED",
+        "criterion_key": "style",
+        "score": "4.00",
+        "reasoning": "Synthetic fixture",
+        "evidence_refs": [
+          "source"
+        ],
+        "scoring_source": "DETERMINISTIC"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "viva zero line",
+      "schema": "ai_viva_candidate.schema.json",
+      "payload": {
+        "question_type": "CODE_UNDERSTANDING",
+        "question": "What does the return do?",
+        "expected_answer": "Returns an exit status.",
+        "evidence_lines": [
+          {
+            "from_line": 0,
+            "to_line": 2
+          }
+        ]
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "high no viva",
+      "schema": "ai_validated_output.schema.json",
+      "payload": {
+        "criterion_scores": [
+          {
+            "criterion_key": "correctness",
+            "score": "2.50",
+            "reasoning": "Synthetic computed score",
+            "evidence_refs": [
+              "sandbox.summary"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "DETERMINISTIC"
+          },
+          {
+            "criterion_key": "style",
+            "score": "4.00",
+            "reasoning": "Synthetic fixture",
+            "evidence_refs": [
+              "source"
+            ],
+            "max_score": "5.00",
+            "scoring_source": "AI"
+          }
+        ],
+        "total_score": "6.50",
+        "feedback_for_student": "Review the output requirements.",
+        "plagiarism_flag": true,
+        "viva_questions": []
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "A cannot have flag",
+      "schema": "ai_assessment_response.schema.json",
+      "payload": {
+        "success": true,
+        "data": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": "A",
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "assessment": {
+            "criterion_scores": [
+              {
+                "criterion_key": "correctness",
+                "score": "2.50",
+                "reasoning": "Synthetic computed score",
+                "evidence_refs": [
+                  "sandbox.summary"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "DETERMINISTIC"
+              },
+              {
+                "criterion_key": "style",
+                "score": "4.00",
+                "reasoning": "Synthetic fixture",
+                "evidence_refs": [
+                  "source"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "AI"
+              }
+            ],
+            "total_score": "6.50",
+            "feedback_for_student": "Review the output requirements.",
+            "plagiarism_flag": true,
+            "viva_questions": [
+              {
+                "question_type": "CODE_UNDERSTANDING",
+                "question": "What does the return do?",
+                "expected_answer": "Returns an exit status.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              },
+              {
+                "question_type": "BEHAVIOR_CHANGE",
+                "question": "What changes if the return value changes?",
+                "expected_answer": "The exit status changes.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              }
+            ]
+          },
+          "validation": {
+            "status": "PASSED",
+            "tool_coverage": 3,
+            "repair_rounds_used": 1,
+            "validator_version": "fixture",
+            "tool_trace": [
+              {
+                "tool_name": "get_sandbox_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "527d3e6524f46224fd5ca06be88b3126f5a47d0c07aeb966633b13929cb4ea32",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_static_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "a94fa927c801975a5e316397fa51ae5a06b2112da37eeb540aa65ae5472d7836",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_similarity_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "e7367dac39d52ba81460b52855cab0403180db526a33bdb16ae20a543c08eb63",
+                "duration_ms": 1
+              }
+            ],
+            "first_pass_status": "FAILED",
+            "error_codes": [
+              "SCHEMA_VALIDATION_FAILED"
+            ]
+          },
+          "usage": {
+            "usage_complete": true,
+            "settlement": {
+              "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "receipt_ids": [
+                "synthetic-receipt"
+              ],
+              "actual": {
+                "llm_calls": 3,
+                "input_tokens": 2000,
+                "output_tokens": 500,
+                "repair_rounds": 1,
+                "cost_micro_usd": null
+              },
+              "verified_at": "2026-12-05T00:01:00Z"
+            }
+          }
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "research no fake job",
+      "schema": "ai_assessment_request.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "request_id": "synthetic",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "binding": {
+          "run_key": "research-A",
+          "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "job_id": "00000000-0000-0000-0000-00000000000b",
+          "generation": null,
+          "fencing_token": null,
+          "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+          "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+        },
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "RESEARCH",
+          "experiment_method": "A",
+          "assignment_id": null,
+          "submission_id": null,
+          "sample_id": "synthetic-sample",
+          "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "replicate_no": 1,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": null,
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": null,
+          "static_evidence": null,
+          "similarity_evidence": null,
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "budget_reservation": {
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "research-A",
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": null,
+            "fencing_token": null,
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "granted": {
+            "llm_calls": 1,
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "created_at": "2026-12-05T00:00:00Z",
+          "deadline_at": "2026-12-05T00:02:50Z"
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "A one call",
+      "schema": "ai_assessment_request.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "request_id": "synthetic",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "binding": {
+          "run_key": "research-A",
+          "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "job_id": null,
+          "generation": null,
+          "fencing_token": null,
+          "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+          "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+        },
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "RESEARCH",
+          "experiment_method": "A",
+          "assignment_id": null,
+          "submission_id": null,
+          "sample_id": "synthetic-sample",
+          "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "replicate_no": 1,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": null,
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": null,
+          "static_evidence": null,
+          "similarity_evidence": null,
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "budget_reservation": {
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "research-A",
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": null,
+            "generation": null,
+            "fencing_token": null,
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "granted": {
+            "llm_calls": 2,
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "created_at": "2026-12-05T00:00:00Z",
+          "deadline_at": "2026-12-05T00:02:50Z"
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "official bad fence",
+      "schema": "ai_assessment_request.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "request_id": "synthetic",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "binding": {
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "job_id": "00000000-0000-0000-0000-00000000000b",
+          "generation": 1,
+          "fencing_token": 1,
+          "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+          "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+        },
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "budget_reservation": {
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": 1,
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "granted": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "created_at": "2026-12-05T00:00:00Z",
+          "deadline_at": "2026-12-05T00:02:50Z"
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "official coverage incomplete",
+      "schema": "ai_assessment_response.schema.json",
+      "payload": {
+        "success": true,
+        "data": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "assessment": {
+            "criterion_scores": [
+              {
+                "criterion_key": "correctness",
+                "score": "2.50",
+                "reasoning": "Synthetic computed score",
+                "evidence_refs": [
+                  "sandbox.summary"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "DETERMINISTIC"
+              },
+              {
+                "criterion_key": "style",
+                "score": "4.00",
+                "reasoning": "Synthetic fixture",
+                "evidence_refs": [
+                  "source"
+                ],
+                "max_score": "5.00",
+                "scoring_source": "AI"
+              }
+            ],
+            "total_score": "6.50",
+            "feedback_for_student": "Review the output requirements.",
+            "plagiarism_flag": true,
+            "viva_questions": [
+              {
+                "question_type": "CODE_UNDERSTANDING",
+                "question": "What does the return do?",
+                "expected_answer": "Returns an exit status.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              },
+              {
+                "question_type": "BEHAVIOR_CHANGE",
+                "question": "What changes if the return value changes?",
+                "expected_answer": "The exit status changes.",
+                "evidence_lines": [
+                  {
+                    "from_line": 2,
+                    "to_line": 2
+                  }
+                ]
+              }
+            ]
+          },
+          "validation": {
+            "status": "PASSED",
+            "tool_coverage": 2,
+            "repair_rounds_used": 1,
+            "validator_version": "fixture",
+            "tool_trace": [
+              {
+                "tool_name": "get_sandbox_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "527d3e6524f46224fd5ca06be88b3126f5a47d0c07aeb966633b13929cb4ea32",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_static_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "a94fa927c801975a5e316397fa51ae5a06b2112da37eeb540aa65ae5472d7836",
+                "duration_ms": 1
+              },
+              {
+                "tool_name": "get_similarity_evidence",
+                "status": "SUCCESS",
+                "result_sha256": "e7367dac39d52ba81460b52855cab0403180db526a33bdb16ae20a543c08eb63",
+                "duration_ms": 1
+              }
+            ],
+            "first_pass_status": "FAILED",
+            "error_codes": [
+              "SCHEMA_VALIDATION_FAILED"
+            ]
+          },
+          "usage": {
+            "usage_complete": true,
+            "settlement": {
+              "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+              "receipt_ids": [
+                "synthetic-receipt"
+              ],
+              "actual": {
+                "llm_calls": 3,
+                "input_tokens": 2000,
+                "output_tokens": 500,
+                "repair_rounds": 1,
+                "cost_micro_usd": null
+              },
+              "verified_at": "2026-12-05T00:01:00Z"
+            }
+          }
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "journal raw payload",
+      "schema": "research_journal_event.schema.json",
+      "payload": {
+        "schema_version": "1.1",
+        "event_id": "00000000-0000-0000-0000-00000000000f",
+        "sequence": 1,
+        "previous_sha256": null,
+        "occurred_at": "2026-12-05T00:00:00Z",
+        "run_key": "research-A",
+        "event_type": "RUN_OPEN",
+        "payload": {
+          "identity": {
+            "run_key": "research-A",
+            "sample_id": "synthetic-sample",
+            "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "experiment_method": "A",
+            "replicate_no": 1,
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+          },
+          "limit": {
+            "schema_version": "1.1",
+            "run_key": "research-A",
+            "snapshot_sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "source_mode": "MOCK",
+            "price_schedule_sha256": null,
+            "cap": {
+              "llm_calls": 1,
+              "input_tokens": 32000,
+              "output_tokens": 4000,
+              "repair_rounds": 0,
+              "cost_micro_usd": null
+            },
+            "scope_cost_cap_micro_usd": null
+          },
+          "raw_provider_response": "secret"
+        },
+        "event_sha256": "32223696e5678f051d131f9d0cf119f3459cd3861e1a3e75b3a3e682bfae6d6c"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "per-call tokens exceeded",
+      "schema": "offvm_ai_intent.schema.json",
+      "payload": {
+        "intent": {
+          "schema_version": "1.1",
+          "intent_id": "00000000-0000-0000-0000-000000000010",
+          "reservation_id": "00000000-0000-0000-0000-00000000000e",
+          "binding": {
+            "run_key": "mock-official-1",
+            "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+            "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+            "job_id": "00000000-0000-0000-0000-00000000000b",
+            "generation": 1,
+            "fencing_token": "1",
+            "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+            "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+          },
+          "call_ordinal": 1,
+          "request_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "granted_call_input_tokens": 32001,
+          "granted_call_output_tokens": 100,
+          "created_at": "2026-12-05T00:00:00Z"
+        },
+        "ack": {
+          "intent_id": "00000000-0000-0000-0000-000000000010",
+          "intent_sha256": "9854fabd9efb6fe42b544ba2d80d6ef79da8e6f44f56d3ee85896be39ea964b4",
+          "receipt_id": "synthetic-ack",
+          "acknowledged_at": "2026-12-05T00:00:00Z"
+        }
+      },
+      "expected_valid": false
+    }
+  ],
+  "semantic": [
+    {
+      "id": "snapshot semantics",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "research A semantics",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "assignment_id": null,
+        "submission_id": null,
+        "sample_id": "synthetic-sample",
+        "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "replicate_no": 1,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": null,
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": null,
+        "static_evidence": null,
+        "similarity_evidence": null,
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "unknown reservation counted",
+      "kind": "ledger",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "verified settlement",
+      "kind": "ledger",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 3,
+            "input_tokens": 2000,
+            "output_tokens": 500,
+            "repair_rounds": 1,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "SETTLED",
+              "settlement": {
+                "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "receipt_ids": [
+                  "synthetic-receipt"
+                ],
+                "actual": {
+                  "llm_calls": 3,
+                  "input_tokens": 2000,
+                  "output_tokens": 500,
+                  "repair_rounds": 1,
+                  "cost_micro_usd": null
+                },
+                "verified_at": "2026-12-05T00:01:00Z"
+              }
+            }
+          ]
+        },
+        "repair_rounds_used": 1,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "high result",
+      "kind": "result",
+      "payload": {
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "assessment": {
+          "criterion_scores": [
+            {
+              "criterion_key": "correctness",
+              "score": "2.50",
+              "reasoning": "Synthetic computed score",
+              "evidence_refs": [
+                "sandbox.summary"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "DETERMINISTIC"
+            },
+            {
+              "criterion_key": "style",
+              "score": "4.00",
+              "reasoning": "Synthetic fixture",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            }
+          ],
+          "total_score": "6.50",
+          "feedback_for_student": "Review the output requirements.",
+          "plagiarism_flag": true,
+          "viva_questions": [
+            {
+              "question_type": "CODE_UNDERSTANDING",
+              "question": "What does the return do?",
+              "expected_answer": "Returns an exit status.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            },
+            {
+              "question_type": "BEHAVIOR_CHANGE",
+              "question": "What changes if the return value changes?",
+              "expected_answer": "The exit status changes.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "A result",
+      "kind": "result",
+      "payload": {
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "RESEARCH",
+          "experiment_method": "A",
+          "assignment_id": null,
+          "submission_id": null,
+          "sample_id": "synthetic-sample",
+          "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "replicate_no": 1,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": null,
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": null,
+          "static_evidence": null,
+          "similarity_evidence": null,
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "assessment": {
+          "criterion_scores": [
+            {
+              "criterion_key": "correctness",
+              "score": "2.50",
+              "reasoning": "Synthetic computed score",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            },
+            {
+              "criterion_key": "style",
+              "score": "4.00",
+              "reasoning": "Synthetic fixture",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            }
+          ],
+          "total_score": "6.50",
+          "feedback_for_student": "Review the output requirements.",
+          "plagiarism_flag": null,
+          "viva_questions": []
+        }
+      },
+      "expected_valid": true
+    },
+    {
+      "id": "source wrong hash",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "incorrect score",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "5.00"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "out of range",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 99
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "wrong profile hash",
+      "kind": "snapshot",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "unknown not reserved",
+      "kind": "ledger",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "settlement exceeds grant",
+      "kind": "ledger",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 11,
+            "input_tokens": 2000,
+            "output_tokens": 500,
+            "repair_rounds": 1,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 2,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "SETTLED",
+              "settlement": {
+                "proof_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                "receipt_ids": [
+                  "synthetic-receipt"
+                ],
+                "actual": {
+                  "llm_calls": 11,
+                  "input_tokens": 2000,
+                  "output_tokens": 500,
+                  "repair_rounds": 1,
+                  "cost_micro_usd": null
+                },
+                "verified_at": "2026-12-05T00:01:00Z"
+              }
+            }
+          ]
+        },
+        "repair_rounds_used": 1,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "changed fence binding hash",
+      "kind": "ledger",
+      "payload": {
+        "budget_limit_json": {
+          "schema_version": "1.1",
+          "run_key": "mock-official-1",
+          "snapshot_sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27",
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+          "source_mode": "MOCK",
+          "price_schedule_sha256": null,
+          "cap": {
+            "llm_calls": 48,
+            "input_tokens": 240000,
+            "output_tokens": 48000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          },
+          "scope_cost_cap_micro_usd": null
+        },
+        "budget_usage_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "attempts_used": 1,
+          "settled": {
+            "llm_calls": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "repair_rounds": 0,
+            "cost_micro_usd": null
+          },
+          "outstanding": {
+            "llm_calls": 10,
+            "input_tokens": 20000,
+            "output_tokens": 10000,
+            "repair_rounds": 2,
+            "cost_micro_usd": null
+          }
+        },
+        "budget_reserved_json": {
+          "schema_version": "1.1",
+          "revision": 1,
+          "entries": [
+            {
+              "reservation": {
+                "reservation_id": "00000000-0000-0000-0000-00000000000e",
+                "binding": {
+                  "run_key": "mock-official-1",
+                  "snapshot_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+                  "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06",
+                  "job_id": "00000000-0000-0000-0000-00000000000b",
+                  "generation": 1,
+                  "fencing_token": "1",
+                  "deployment_epoch": "00000000-0000-0000-0000-00000000000c",
+                  "service_instance_id": "00000000-0000-0000-0000-00000000000d"
+                },
+                "granted": {
+                  "llm_calls": 10,
+                  "input_tokens": 20000,
+                  "output_tokens": 10000,
+                  "repair_rounds": 2,
+                  "cost_micro_usd": null
+                },
+                "created_at": "2026-12-05T00:00:00Z",
+                "deadline_at": "2026-12-05T00:02:50Z"
+              },
+              "state": "UNKNOWN",
+              "settlement": null
+            }
+          ]
+        },
+        "repair_rounds_used": 0,
+        "run_deadline_at": "2026-12-05T00:10:00Z"
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "wrong aggregate",
+      "kind": "result",
+      "payload": {
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "assessment": {
+          "criterion_scores": [
+            {
+              "criterion_key": "correctness",
+              "score": "2.50",
+              "reasoning": "Synthetic computed score",
+              "evidence_refs": [
+                "sandbox.summary"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "DETERMINISTIC"
+            },
+            {
+              "criterion_key": "style",
+              "score": "4.00",
+              "reasoning": "Synthetic fixture",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            }
+          ],
+          "total_score": "6.51",
+          "feedback_for_student": "Review the output requirements.",
+          "plagiarism_flag": true,
+          "viva_questions": [
+            {
+              "question_type": "CODE_UNDERSTANDING",
+              "question": "What does the return do?",
+              "expected_answer": "Returns an exit status.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            },
+            {
+              "question_type": "BEHAVIOR_CHANGE",
+              "question": "What changes if the return value changes?",
+              "expected_answer": "The exit status changes.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "viva outside match",
+      "kind": "result",
+      "payload": {
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "assessment": {
+          "criterion_scores": [
+            {
+              "criterion_key": "correctness",
+              "score": "2.50",
+              "reasoning": "Synthetic computed score",
+              "evidence_refs": [
+                "sandbox.summary"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "DETERMINISTIC"
+            },
+            {
+              "criterion_key": "style",
+              "score": "4.00",
+              "reasoning": "Synthetic fixture",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            }
+          ],
+          "total_score": "6.50",
+          "feedback_for_student": "Review the output requirements.",
+          "plagiarism_flag": true,
+          "viva_questions": [
+            {
+              "question_type": "CODE_UNDERSTANDING",
+              "question": "What does the return do?",
+              "expected_answer": "Returns an exit status.",
+              "evidence_lines": [
+                {
+                  "from_line": 1,
+                  "to_line": 2
+                }
+              ]
+            },
+            {
+              "question_type": "BEHAVIOR_CHANGE",
+              "question": "What changes if the return value changes?",
+              "expected_answer": "The exit status changes.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_valid": false
+    },
+    {
+      "id": "wrong fixed score",
+      "kind": "result",
+      "payload": {
+        "snapshot": {
+          "schema_version": "1.1",
+          "mode": "OFFICIAL",
+          "experiment_method": null,
+          "assignment_id": "00000000-0000-0000-0000-000000000001",
+          "submission_id": "00000000-0000-0000-0000-000000000002",
+          "sample_id": null,
+          "dataset_sha256": null,
+          "replicate_no": null,
+          "language": "cpp",
+          "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "problem_statement": "Synthetic structure only; no real student data.",
+          "rubric": {
+            "rubric_id": "00000000-0000-0000-0000-000000000003",
+            "version": 1,
+            "criteria": [
+              {
+                "criterion_key": "correctness",
+                "label": "Correctness",
+                "description": "Correct output",
+                "max_score": "5.00",
+                "ordinal": 1
+              },
+              {
+                "criterion_key": "style",
+                "label": "Style",
+                "description": "Readable",
+                "max_score": "5.00",
+                "ordinal": 2
+              }
+            ]
+          },
+          "sandbox_evidence": {
+            "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "judge_version": "fixture",
+            "resource_profile": "cpp-v1",
+            "verdict": "WA",
+            "passed_count": 1,
+            "total_count": 2,
+            "test_results": [
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000005",
+                "ordinal": 1,
+                "verdict": "AC",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              },
+              {
+                "test_case_id": "00000000-0000-0000-0000-000000000006",
+                "ordinal": 2,
+                "verdict": "WA",
+                "runtime_ms": 1,
+                "memory_kib": 10,
+                "weight": 1
+              }
+            ],
+            "correctness_score": "2.50"
+          },
+          "static_evidence": {
+            "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+            "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+            "parse_status": "PARTIAL",
+            "metrics": {
+              "loc": 2,
+              "function_count": 1,
+              "max_loop_depth": null
+            },
+            "style_issues": [],
+            "diagnostics": [],
+            "style_issues_truncated": false,
+            "diagnostics_truncated": false,
+            "analysis_version": "fixture",
+            "grammar_version": "fixture"
+          },
+          "similarity_evidence": {
+            "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+            "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+            "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+            "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "max_similarity": "90.00",
+            "risk_level": "high",
+            "matched_lines": [
+              {
+                "from_line": 2,
+                "to_line": 2
+              }
+            ],
+            "ai_explanation": null
+          },
+          "prompt_version": "v3",
+          "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "model_profile": {
+            "provider": "MOCK",
+            "model_id": "synthetic-only",
+            "sdk_version": "fixture",
+            "parameters": {
+              "temperature": null,
+              "top_p": null,
+              "seed": null,
+              "max_output_tokens": 4000
+            },
+            "renderer_version": "fixture",
+            "tool_version": "fixture",
+            "validator_version": "fixture",
+            "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "price_schedule_sha256": null
+          },
+          "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+        },
+        "assessment": {
+          "criterion_scores": [
+            {
+              "criterion_key": "correctness",
+              "score": "4.00",
+              "reasoning": "Synthetic computed score",
+              "evidence_refs": [
+                "sandbox.summary"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "DETERMINISTIC"
+            },
+            {
+              "criterion_key": "style",
+              "score": "4.00",
+              "reasoning": "Synthetic fixture",
+              "evidence_refs": [
+                "source"
+              ],
+              "max_score": "5.00",
+              "scoring_source": "AI"
+            }
+          ],
+          "total_score": "6.50",
+          "feedback_for_student": "Review the output requirements.",
+          "plagiarism_flag": true,
+          "viva_questions": [
+            {
+              "question_type": "CODE_UNDERSTANDING",
+              "question": "What does the return do?",
+              "expected_answer": "Returns an exit status.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            },
+            {
+              "question_type": "BEHAVIOR_CHANGE",
+              "question": "What changes if the return value changes?",
+              "expected_answer": "The exit status changes.",
+              "evidence_lines": [
+                {
+                  "from_line": 2,
+                  "to_line": 2
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected_valid": false
+    }
+  ],
+  "hash_vectors": [
+    {
+      "id": "full-t6",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "OFFICIAL",
+        "experiment_method": null,
+        "assignment_id": "00000000-0000-0000-0000-000000000001",
+        "submission_id": "00000000-0000-0000-0000-000000000002",
+        "sample_id": null,
+        "dataset_sha256": null,
+        "replicate_no": null,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": "00000000-0000-0000-0000-000000000003",
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": {
+          "sandbox_result_id": "00000000-0000-0000-0000-000000000004",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "test_set_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "judge_version": "fixture",
+          "resource_profile": "cpp-v1",
+          "verdict": "WA",
+          "passed_count": 1,
+          "total_count": 2,
+          "test_results": [
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000005",
+              "ordinal": 1,
+              "verdict": "AC",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            },
+            {
+              "test_case_id": "00000000-0000-0000-0000-000000000006",
+              "ordinal": 2,
+              "verdict": "WA",
+              "runtime_ms": 1,
+              "memory_kib": 10,
+              "weight": 1
+            }
+          ],
+          "correctness_score": "2.50"
+        },
+        "static_evidence": {
+          "code_metrics_id": "00000000-0000-0000-0000-000000000007",
+          "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+          "parse_status": "PARTIAL",
+          "metrics": {
+            "loc": 2,
+            "function_count": 1,
+            "max_loop_depth": null
+          },
+          "style_issues": [],
+          "diagnostics": [],
+          "style_issues_truncated": false,
+          "diagnostics_truncated": false,
+          "analysis_version": "fixture",
+          "grammar_version": "fixture"
+        },
+        "similarity_evidence": {
+          "similarity_result_id": "00000000-0000-0000-0000-000000000008",
+          "selected_attempt_id": "00000000-0000-0000-0000-000000000009",
+          "scan_batch_id": "00000000-0000-0000-0000-00000000000a",
+          "provider_profile_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "max_similarity": "90.00",
+          "risk_level": "high",
+          "matched_lines": [
+            {
+              "from_line": 2,
+              "to_line": 2
+            }
+          ],
+          "ai_explanation": null
+        },
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "sha256": "2e9f2cc6ee29fa4ef012cfa7e165f808ee52886a2b3081b102ce31a667934b27"
+    },
+    {
+      "id": "research-A",
+      "payload": {
+        "schema_version": "1.1",
+        "mode": "RESEARCH",
+        "experiment_method": "A",
+        "assignment_id": null,
+        "submission_id": null,
+        "sample_id": "synthetic-sample",
+        "dataset_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "replicate_no": 1,
+        "language": "cpp",
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n",
+        "source_sha256": "7c26b03a028ddd962750d4e38012523659da5f6e3f0a959bf63e59175eb10304",
+        "problem_statement": "Synthetic structure only; no real student data.",
+        "rubric": {
+          "rubric_id": null,
+          "version": 1,
+          "criteria": [
+            {
+              "criterion_key": "correctness",
+              "label": "Correctness",
+              "description": "Correct output",
+              "max_score": "5.00",
+              "ordinal": 1
+            },
+            {
+              "criterion_key": "style",
+              "label": "Style",
+              "description": "Readable",
+              "max_score": "5.00",
+              "ordinal": 2
+            }
+          ]
+        },
+        "sandbox_evidence": null,
+        "static_evidence": null,
+        "similarity_evidence": null,
+        "prompt_version": "v3",
+        "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "model_profile": {
+          "provider": "MOCK",
+          "model_id": "synthetic-only",
+          "sdk_version": "fixture",
+          "parameters": {
+            "temperature": null,
+            "top_p": null,
+            "seed": null,
+            "max_output_tokens": 4000
+          },
+          "renderer_version": "fixture",
+          "tool_version": "fixture",
+          "validator_version": "fixture",
+          "policy_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "price_schedule_sha256": null
+        },
+        "profile_sha256": "f6203d01a93c2254ea67b0fc3c3ba2010c955cca8fa6fbf5471b5d4fef3b8a06"
+      },
+      "sha256": "6d7a03ae47fc87ee9a62738fe543200a182e88b5dab99b15db1b8542710fcc34"
+    },
+    {
+      "id": "unicode-UTF16-sort",
+      "payload": {
+        "": 0,
+        "😀": 1,
+        "a": "Tiếng Việt\r\n",
+        "array": [
+          null,
+          "2.50",
+          true,
+          2
+        ]
+      },
+      "sha256": "70954f294256995f9b48eb61d8ab22613ec74cb2067dee1ddfd6752788574b2b"
+    },
+    {
+      "id": "source-lf",
+      "payload": {
+        "source_code": "// tiếng Việt\nint main() { return 0; }\n"
+      },
+      "sha256": "e1fcc077944eb8cf22ed6cfed88ed69e384d3199e5f921b388b2dae857de73c8"
+    },
+    {
+      "id": "source-crlf",
+      "payload": {
+        "source_code": "// tiếng Việt\r\nint main() { return 0; }\r\n"
+      },
+      "sha256": "9fac423550076563b03031322046c3c6122ef649dac2cad0a12dc504d151f5df"
+    }
+  ]
+}
