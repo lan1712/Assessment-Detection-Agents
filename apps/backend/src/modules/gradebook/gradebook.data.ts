@@ -76,11 +76,27 @@ export function lineRanges(value: Prisma.JsonValue): LineRange[] {
 }
 export function evidenceRefs(value: Prisma.JsonValue): EvidenceRef[] {
   if (!Array.isArray(value) || value.length > 10) throw new Error('Invalid evidence references');
-  return value.map(item => {
+  const result: EvidenceRef[] = [];
+  for (const item of value) {
+    // Worker stores evidence groups. Keep the group name, never invent line or test IDs.
+    if (typeof item === 'string') {
+      switch (item) {
+        case 'sandbox': result.push({ kind: 'SANDBOX_TEST', reference: item }); break;
+        case 'static': result.push({ kind: 'STATIC_METRIC', reference: item }); break;
+        case 'source': result.push({ kind: 'SOURCE_LINE', reference: item }); break;
+        case 'similarity': result.push({ kind: 'SIMILARITY_LINE', reference: item }); break;
+        // Prompt context has no public EvidenceRef kind.
+        case 'problem':
+        case 'rubric': break;
+        default: throw new Error('Invalid evidence references');
+      }
+      continue;
+    }
     if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.kind !== 'string' || !['SOURCE_LINE', 'SANDBOX_TEST', 'STATIC_METRIC', 'SIMILARITY_LINE'].includes(item.kind)
         || typeof item.reference !== 'string' || [...item.reference].length > 128) throw new Error('Invalid evidence references');
-    return { kind: item.kind, reference: item.reference };
-  });
+    result.push({ kind: item.kind, reference: item.reference });
+  }
+  return result;
 }
 export function jobSummary(job: ResultRecord['back_jobs_submission_id'][number]): JobSummary {
   const code = job.last_error_code;
