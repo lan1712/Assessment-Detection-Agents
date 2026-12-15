@@ -1,4 +1,4 @@
-# Backend — Authentication, Assignment và Submission PoC, issue #18/#24/#49/#50
+# Backend — Auth, Assignment, Submission và Gradebook/Review PoC
 
 
 PoC local dùng dữ liệu giả; G0 vẫn OPEN. TV2 phụ trách API/modules/middleware/Prisma; TV6 phụ trách worker/queue/integration. Vẫn một backend package, một root lockfile; worker chưa thay đổi. Extension TV2-05 thêm đăng ký Student và logout thu hồi token theo phạm vi người dùng duyệt, chưa thay thế baseline tài liệu seed-only. Issue #49 mở rộng Assignment DRAFT → OPEN và tham gia bằng mã. Schema, config dùng chung và DTO cần TV6/TV5 review trước adoption. Chưa có refresh, API đóng bài hoặc xử lý nộp/chấm bài trong thay đổi #49 này.
@@ -65,7 +65,7 @@ Chạy `npm run poc:redis --workspace=apps/backend` một lần để tạo Redi
 
 Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, refresh, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
 
-Postman dùng collection **Codentity | Auth & Assignment PoC**, hai folder Auth (4 request) và Assignment (10 request). Theo yêu cầu người dùng, collection đã bỏ variables/scripts: nhập trực tiếp URL và body, copy access_token sang Authorization → Bearer Token. Issue #49 đã thêm request 04–08: Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join. Issue #50 thêm 09 Submit File và 10 My Submission. Thay `DIEN_ID_BAI_TAP` trong URL bằng UUID từ Create, tự dán Bearer Token và nhập mã Join nhận từ Open. Các request có hướng dẫn tiếng Việt và dữ liệu synthetic, không lưu credential. Khi logout thành công, tự xóa JWT ở client.
+Postman dùng collection **Codentity | Auth & Assignment PoC**, gồm Auth (4 request), Assignment (8), Submission (2), Gradebook (3) và Review (1). Nhập trực tiếp URL/body và tự dán access_token vào Authorization → Bearer Token. Các request mới không có variables/scripts tự động; cấu hình người dùng đã nhập trong request cũ được giữ nguyên. Issue #49 có Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join; issue #50 có Submit File và My Submission ở nhóm Submission. Thay `DIEN_ID_BAI_TAP` bằng UUID từ Create, tự nhập mã Join nhận từ Open. Mỗi request có hướng dẫn tiếng Việt. Khi logout thành công, tự xóa JWT ở client.
 
 ## Xem DB bằng DBeaver
 
@@ -245,7 +245,7 @@ Cần tài khoản Student synthetic đã tham gia đề OPEN còn hạn. Seed t
 
 ### Thử bằng Postman và luồng trong code
 
-Collection hiện tại đã có hai request mới trong Assignment, không có variables/scripts:
+Hai request nằm trong nhóm **Submission** của collection; URL và cấu hình đã nhập được giữ nguyên khi tách nhóm:
 
 1. **09 — Submit File (Student)**: thay ID trên URL, dán JWT Student, mở Body → form-data. Key `file` đã chọn type **File**; bấm chọn đúng một file `.py` hoặc `.cpp` trên máy. Không nhập source bằng JSON, không gửi thêm student_id/language và không tự đặt Content-Type.
 2. **10 — My Submission (Student)**: cùng ID và JWT, bấm Send để xem trạng thái. Student khác không đọc được bài này. Khi 201 hoặc GET đã xác nhận submission thì không gửi lại để ghi đè; policy hiện tại một bài nộp/Student/assignment.
@@ -286,6 +286,99 @@ GET đi qua cùng auth/role rồi đọc snapshot DB ở isolation RepeatableRea
 
 Test MySQL riêng chạy bằng `node --import tsx --test apps/backend/tests/contract/submission.mysql.test.ts` từ root sau khi generate Prisma. Chỉ dùng DB test rỗng đã bootstrap theo schema được cấp quyền, MySQL loopback 127.0.0.1 trên cổng riêng ngoài 3306–3308, tên `submission_test_` kèm 12 ký tự hex thường. Đặt `APP_PROFILE=synthetic` và `SUBMISSION_TEST_URL` trong phiên local. Test tự tạo dữ liệu giả và để lại các bản ghi trong DB dùng một lần. Không dùng DB demo hoặc đưa URL chứa thông tin đăng nhập vào Git.
 
+
+## Issue #54 — Bảng điểm, review và công bố
+
+Nhánh `feature-mvp-tv2-07` thêm phần đọc kết quả và duyệt điểm. API dùng các bảng đã có, không thêm migration, queue hoặc dịch vụ. Việc tạo bằng chứng sandbox/static/similarity và đánh giá AI thuộc Worker; gọi GET hoặc Review không chạy pipeline này.
+
+### Bốn API mới
+
+URL gốc là `http://127.0.0.1:3000`. Các `{...}` dưới đây phải thay bằng UUID thật, không gửi nguyên placeholder.
+
+| Method và đường dẫn sau `/api/v1` | Người dùng | Chức năng |
+| --- | --- | --- |
+| `GET /assignments/{assignment_id}/gradebook?page=1&limit=20` | Lecturer sở hữu đề | Danh sách bài nộp, điểm OFFICIAL, mức rủi ro và trạng thái công bố; có phân trang |
+| `GET /assignments/{assignment_id}/submissions/{submission_id}` | Lecturer sở hữu đề | Chi tiết jobs, sandbox, static, similarity, đánh giá và Viva để duyệt |
+| `GET /assignments/{assignment_id}/submissions/{submission_id}/source` | Lecturer sở hữu đề hoặc Student sở hữu bài/còn membership | Đọc mã nguồn đã nộp dưới dạng JSON |
+| `POST /assignments/{assignment_id}/submissions/{submission_id}/review` | Lecturer sở hữu đề | Giữ/điều chỉnh điểm, lưu lịch sử và công bố trong cùng transaction |
+
+List nhận `page >= 1`, `limit` từ 1 đến 100, không nhận query khác. Detail/Source/Review không nhận query. Tất cả cần Bearer JWT. Source chỉ đọc mã, không thực thi. Detail chứa nội dung dành riêng giáo viên; frontend không dùng response này để dựng màn hình Student. API không tải hoặc proxy `report_url` từ nhà cung cấp.
+
+### Tự thử trên Postman
+
+1. Bật MySQL/Redis và chạy backend theo phần đầu README. Gradebook/Review không có biến bật riêng. Muốn nộp bài trước đó thì cần cấu hình Submission `DEPLOYMENT_EPOCH` và `SUBMISSION_CAPACITY` như phần #50. Giữ nguyên epoch đã dùng, không sinh lại mỗi lần chạy server.
+2. Lecturer tạo DRAFT → cấu hình test/rubric → Open. Student Join → Submit File. Copy `assignment_id` và `submission.id` từ response; ID bài nộp khác ID bài tập.
+3. Đăng nhập Lecturer, dán JWT vào ba request nhóm **Gradebook** và request nhóm **Review**. Điền các ID vào URL. Không cần thiết lập biến Postman hoặc script tự lấy token.
+4. GET Gradebook để lấy danh sách, GET Detail để xem bài cụ thể. `ai_score`/`evaluation` có thể là null khi Worker chưa ghi đánh giá OFFICIAL hợp lệ. Biên nhận ACCEPTED hoặc hai dòng jobs chưa đủ để review. Không tự tạo điểm bằng cách sửa bảng trong DBeaver để giả làm kết quả Worker.
+5. Khi Detail có `evaluation.publication_status=PENDING_REVIEW`, xem nguồn, kết quả, minh chứng và thực hiện xác nhận Viva. Lấy **`evaluation.evaluation_id`** cho JSON Review. `viva_confirmed=true` là xác nhận của giáo viên; API không tự thực hiện vấn đáp thay giáo viên.
+6. Gửi một trong hai body dưới đây. Sau 200, Student dùng JWT của mình gọi **Submission → My Submission** để xem điểm đã công bố.
+
+Giữ nguyên điểm AI:
+
+```json
+{
+  "evaluation_id": "DIEN_EVALUATION_ID_OFFICIAL",
+  "decision": "KEEP",
+  "viva_confirmed": true
+}
+```
+
+Điều chỉnh điểm:
+
+```json
+{
+  "evaluation_id": "DIEN_EVALUATION_ID_OFFICIAL",
+  "decision": "ADJUST",
+  "final_score": "8.00",
+  "reason": "Đã xem minh chứng và xác nhận Viva, điều chỉnh điểm.",
+  "viva_confirmed": true
+}
+```
+
+`final_score` là **chuỗi** decimal 0–10, tối đa hai chữ số thập phân; lý do không trắng, tối đa 1000 ký tự. KEEP không gửi `final_score` hoặc `reason`. Thành công trả `data.evaluation_id`, `ai_score`, `final_score`, `publication_status=PUBLISHED`, `published_at`. Không có API Publish riêng trong thay đổi này: review thành công là công bố luôn, FE cần thể hiện rõ trên nút xác nhận.
+
+### Điểm được ghi ở đâu và Student thấy gì?
+
+`evaluations` giữ điểm AI gốc và điểm cuối; `criterion_scores` giữ các điểm thành phần AI. Khi review, backend ghi một `review_events` cho evaluation, cập nhật `final_score`, `publication_status` và `published_at` trong cùng transaction. Không sửa điểm AI hoặc chia lại điểm thành phần khi ADJUST. Risk cao luôn cần giáo viên xem xét; GET không tự công bố hay thay trạng thái. Các endpoint review hiện đều yêu cầu xác nhận Viva, kể cả KEEP hoặc risk thấp.
+
+Trước PUBLISHED, endpoint Student `/submissions/me` tiếp tục che điểm và bằng chứng. Sau công bố hợp lệ, Student chỉ thấy điểm cuối, feedback và summary được phép; không thấy Viva/đáp án, similarity, raw snapshot hoặc từng hidden test. Với ADJUST, `criterion_scores=null` để tránh hiểu breakdown AI là breakdown của điểm giáo viên điều chỉnh. Đánh giá RESEARCH không được dùng làm điểm OFFICIAL hoặc đem công bố.
+
+### Luồng code và các file quan trọng
+
+```text
+FE/Postman + JWT
+ → app.ts: gắn router Gradebook/Review
+ → *.routes.ts: URL, auth/role, UUID, JSON parser
+ → *.controller.ts: kiểm tra input và trả HTTP/JSON
+ → *.service.ts: gọi repository, chuyển lỗi thành kết quả an toàn
+ → *.repository.ts → Prisma → MySQL
+```
+
+- `entrypoints/api.ts`: tạo repository từ PrismaClient và truyền vào app; vẫn dùng cùng backend và kết nối DB hiện tại.
+- `modules/gradebook/gradebook.repository.ts`: query bảng điểm/detail/source, giới hạn theo chủ đề/chủ bài nộp; list và detail đọc snapshot nhất quán.
+- `modules/gradebook/gradebook.data.ts`: chọn field được phép trả, kiểm tra liên kết bằng chứng/đánh giá OFFICIAL, lấy đúng similarity attempt được chọn; không trả nguyên bản ghi DB.
+- `modules/gradebook/gradebook.types.ts` và `gradebook.validation.ts`: DTO và quy tắc UUID/phân trang.
+- `modules/reviews/review.repository.ts`: khóa bản ghi, kiểm tra owner/đánh giá/bằng chứng/rubric, lưu audit và publish nguyên tử; đối soát sau lỗi commit thay vì ghi lại mù.
+- `modules/reviews/review.controller.ts` và `review.types.ts`: kiểm tra KEEP/ADJUST, điểm/lý do/Viva và định nghĩa dữ liệu vào/ra. Các file routes/service tương ứng giữ đúng vai trò ở sơ đồ trên.
+- `tests/integration/gradebook-review.test.ts`: kiểm tra HTTP/quyền/input với repository mock rõ ràng.
+- `tests/contract/gradebook.mysql.test.ts` và `tests/fixtures/results-db.ts`: test MySQL dùng dữ liệu tổng hợp do test tự tạo; bằng chứng Worker/AI là **MOCK**, không phải pipeline thật.
+
+### Lỗi, replay và giới hạn
+
+400 là UUID/query/JSON/decision/Viva/lý do không hợp lệ; 422 `INVALID_SCORE` là điểm sai định dạng/giới hạn; 413 body quá 8 KiB; 401/403 là token/role; 404 là tài nguyên không tồn tại hoặc không thuộc mình. 409 `REVIEW_CONFLICT`/`REVIEW_REQUIRED` là evaluation cũ/RESEARCH, quyết định khác sau công bố hoặc bằng chứng chưa phù hợp. Lỗi lưu trữ trả 503 an toàn, không trả SQL/stack/credential.
+
+Gửi lại cùng evaluation, người duyệt và nội dung quyết định đã thành công trả 200, không thêm audit. Quyết định khác sau publish trả 409. Hai review đồng thời chỉ một quyết định thắng. Nếu nhận 503 `COMMIT_UNKNOWN`, đọc Detail và `evaluation.review_event` để đối soát trước; không đổi body rồi gửi liên tục.
+
+Job DTO hiện trả `can_retry=false`, `retry_block_reason=RETRY_POLICY_PENDING`: chưa triển khai retry/recheck hoặc chốt policy với TV6. Không thêm API jobs, Worker, AI hay sandbox. Shared DTO và luồng FE cần owner/consumer review trước adoption; chưa có independent review hoặc FE/Worker E2E, không tuyên bố G0/G1 đã qua.
+
+Kiểm chứng local ngày 15/12/2026:
+
+- Backend unit/HTTP: **142 PASS, 0 FAIL**; typecheck và build exit0. Ca validation đã có RED trước khi sửa.
+- Contract MySQL trên DB/container dùng một lần cổng3311: **12 PASS, 0 FAIL**, exit0; gồm atomic rollback, review đồng thời, replay, commit-unknown, evidence/RESEARCH và quyền Student. Container tmpfs đã dọn; test này không dùng DB demo3308.
+- Smoke qua API đã build + MySQL3308/Redis6380 thật: **6 nhóm đạt**, exit0; KEEP/ADJUST, audit, replay, review đồng thời và Student trước/sau publish. Bằng chứng đánh giá là MOCK synthetic; dữ liệu thử và server riêng đã dọn.
+- `npx --offline ai-devkit lint`: exit1 `ENOTCACHED`; không tải/re-init công cụ để vượt lỗi.
+
+Chạy contract test từ root bằng `node --import tsx --test apps/backend/tests/contract/gradebook.mysql.test.ts`. Cần DB test rỗng, đã bootstrap schema được cấp quyền, loopback trên cổng riêng ngoài3306–3308, tên `gradebook_test_` kèm 12 ký tự hex thường; đặt `APP_PROFILE=synthetic` và `RESULTS_TEST_URL` trong phiên local. Test tạo dữ liệu tổng hợp và để lại trong DB dùng một lần; không trỏ vào DB đang dùng hoặc commit URL có mật khẩu. Log kiểm chứng chi tiết giữ local.
 
 ## Kiểm thử và build
 

@@ -6,6 +6,8 @@ import { assignmentRepository } from '../modules/assignments/assignment.reposito
 import { submissionRepository } from '../modules/submissions/submission.repository.js';
 import Redis from 'ioredis';
 import { redisRevocations } from '../modules/auth/auth.revocations.js';
+import { gradebookRepository } from '../modules/gradebook/gradebook.repository.js';
+import { reviewRepository } from '../modules/reviews/review.repository.js';
 
 async function main() {
   const config = loadConfig();
@@ -18,7 +20,7 @@ async function main() {
   redis.on('error', () => { /* Không log URL/password; request fail-closed qua middleware. */ });
   try { await db.$connect(); await redis.connect(); await redis.ping(); }
   catch { redis.disconnect(); await db.$disconnect(); throw new Error('Local storage unavailable'); }
-  const app = createApp(userRepository(db), { ...config, revocations: redisRevocations(redis) }, assignmentRepository(db), submissions);
+  const app = createApp(userRepository(db), { ...config, revocations: redisRevocations(redis) }, assignmentRepository(db), submissions, { gradebook: gradebookRepository(db), reviews: reviewRepository(db) });
   const server = app.listen(config.port, '127.0.0.1', () => {
     console.log(`Authentication PoC (synthetic) chạy tại http://127.0.0.1:${config.port}`);
     console.log(submissions ? 'Submission PoC đã bật.' : 'Submission PoC đang tắt. Cần DEPLOYMENT_EPOCH và SUBMISSION_CAPACITY.');
