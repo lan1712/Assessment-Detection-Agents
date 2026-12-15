@@ -6,7 +6,8 @@ import {
   queueFor,
   cents,
   correctness,
-  mockOrigin
+  mockOrigin,
+  serviceOrigin
 } from '../../src/processing/policy.js';
 
 test('Redis receives only immutable job coordinates, never source or credentials', () => {
@@ -31,4 +32,11 @@ test('only explicit HTTP mock origins on local ports', () => {
   for (const url of ['https://example.org', 'http://127.0.0.1:99/x', 'http://user@127.0.0.1:99']) {
     assert.throws(() => mockOrigin(url));
   }
+});
+test('serviceOrigin enforces local HTTP in MOCK mode and allows internal/WSL endpoints in SANDBOX mode', () => {
+  assert.equal(serviceOrigin('http://127.0.0.1:8011', true), 'http://127.0.0.1:8011');
+  assert.throws(() => serviceOrigin('http://172.25.16.1:8011', true));
+  assert.equal(serviceOrigin('http://172.25.16.1:8011', false), 'http://172.25.16.1:8011');
+  assert.equal(serviceOrigin('https://judge.internal.local', false), 'https://judge.internal.local');
+  assert.throws(() => serviceOrigin('http://172.25.16.1:8011/v1', false));
 });

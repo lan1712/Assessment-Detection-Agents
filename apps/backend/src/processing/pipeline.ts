@@ -9,7 +9,16 @@ import { assess, prepare } from '../workers/assessment.js';
 import { judge } from '../workers/judge.js';
 import { freeze, similarity } from '../workers/similarity.js';
 import { clock, processDelivery, recover, type Handler } from './jobs.js';
-import { delivery, deliveryId, ensure, mockOrigin, queueFor, type Delivery } from './policy.js';
+import {
+  delivery,
+  deliveryId,
+  ensure,
+  mockOrigin,
+  queueFor,
+  serviceOrigin,
+  type Delivery,
+  type WorkerMode
+} from './policy.js';
 
 function required(name: string) {
   const value = process.env[name];
@@ -17,7 +26,12 @@ function required(name: string) {
   return value;
 }
 export async function startPipeline() {
-  ensure(required('APP_PROFILE') === 'synthetic' && required('WORKER_MODE') === 'MOCK', 'MOCK_ONLY');
+  const rawMode = required('WORKER_MODE');
+  ensure(rawMode === 'MOCK' || rawMode === 'SANDBOX', 'INVALID_WORKER_MODE');
+  const mode: WorkerMode = rawMode;
+  if (mode === 'MOCK') {
+    ensure(required('APP_PROFILE') === 'synthetic', 'MOCK_ONLY');
+  }
   const epoch = required('DEPLOYMENT_EPOCH');
   ensure(UUID_RE.test(epoch));
   const mysql = new URL(required('DATABASE_URL')),
@@ -33,12 +47,28 @@ export async function startPipeline() {
       ['', '/', '/0'].includes(redis.pathname) &&
       !mysql.searchParams.has('socket')
   );
-  const judgeUrl = mockOrigin(required('JUDGE_MOCK_URL'));
-  const judgeKey = required('JUDGE_MOCK_KEY'),
+  const judgeUrl =
+    mode === 'MOCK'
+      ? mockOrigin(required('JUDGE_MOCK_URL'))
+      : serviceOrigin(process.env.JUDGE_URL ?? required('JUDGE_MOCK_URL'), false);
+  const judgeKey =
+      mode === 'MOCK'
+        ? required('JUDGE_MOCK_KEY')
+        : (process.env.JUDGE_API_KEY ?? required('JUDGE_MOCK_KEY')),
     aiKey = required('AI_HARNESS_LOCAL_KEY');
   ensure(judgeKey !== aiKey);
-  const judgeClient = new JudgeAdapter({ baseUrl: judgeUrl, apiKey: judgeKey, timeoutMs: 120000 });
-  const staticClient = new JudgeAdapter({ baseUrl: judgeUrl, apiKey: judgeKey, timeoutMs: 30000 });
+  const judgeClient = new JudgeAdapter({
+    baseUrl: judgeUrl,
+    apiKey: judgeKey,
+    timeoutMs: 120000,
+    allowNonLocal: mode === 'SANDBOX'
+  });
+  const staticClient = new JudgeAdapter({
+    baseUrl: judgeUrl,
+    apiKey: judgeKey,
+    timeoutMs: 30000,
+    allowNonLocal: mode === 'SANDBOX'
+  });
   const ai = new AiHarnessAdapter({
     baseUrl: mockOrigin(required('AI_MOCK_URL')),
     apiKey: aiKey,
@@ -75,9 +105,9 @@ export async function startPipeline() {
       case 'ASSESS':
         return assess(db, ai, job, hash);
       case 'JUDGE':
-        return judge(db, judgeClient, job);
+        return judge(db, judgeClient, job, mode);
       case 'STATIC':
-        return judge(db, staticClient, job);
+        return judge(db, staticClient, job, mode);
     }
   };
   const names = [...new Set(Object.values(queueFor))];

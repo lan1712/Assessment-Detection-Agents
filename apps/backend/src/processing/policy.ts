@@ -1,6 +1,8 @@
 import type { Jobs, JobsStage } from '@prisma/client';
 import { digest } from '../integrations/shared/internal-http.js';
 
+export type WorkerMode = 'MOCK' | 'SANDBOX';
+
 export const queueFor: Record<JobsStage, string> = {
   JUDGE: 'w23-q1-judge',
   STATIC: 'w23-q2-static',
@@ -37,6 +39,16 @@ export function mockOrigin(url: string) {
   ensure(
     value.protocol === 'http:' && value.hostname === '127.0.0.1' && value.port && value.origin === url,
     'LOCAL_MOCK_REQUIRED'
+  );
+  return value.origin;
+}
+export function serviceOrigin(url: string, localOnly: boolean) {
+  const value = new URL(url);
+  ensure(
+    (value.protocol === 'http:' || (!localOnly && value.protocol === 'https:')) &&
+      value.origin === url &&
+      (!localOnly || (value.protocol === 'http:' && value.hostname === '127.0.0.1' && Boolean(value.port))),
+    localOnly ? 'LOCAL_MOCK_REQUIRED' : 'INVALID_SERVICE_URL'
   );
   return value.origin;
 }

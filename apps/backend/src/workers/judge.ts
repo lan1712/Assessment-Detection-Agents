@@ -3,7 +3,7 @@ import type { Jobs, PrismaClient, SandboxTestResultsStatus, SandboxResultsVerdic
 import { JudgeAdapter } from '../integrations/judge/judge-adapter.js';
 import { digest, isObj, sha256Hex } from '../integrations/shared/internal-http.js';
 import { clock, type Save, type Tx } from '../processing/jobs.js';
-import { correctness, ensure } from '../processing/policy.js';
+import { correctness, ensure, type WorkerMode } from '../processing/policy.js';
 
 export async function cases(tx: Tx, assignment_id: string) {
   const rows = await tx.testCases.findMany({ where: { assignment_id }, orderBy: { ordinal: 'asc' } });
@@ -20,12 +20,20 @@ function metric(value: unknown): number | null {
   ensure(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
   return value;
 }
-export async function judge(db: PrismaClient, api: JudgeAdapter, job: Jobs): Promise<Save> {
+export async function judge(
+  db: PrismaClient,
+  api: JudgeAdapter,
+  job: Jobs,
+  mode: WorkerMode = 'MOCK'
+): Promise<Save> {
   const sub = await db.submissions.findUniqueOrThrow({ where: { id: job.submission_id! } });
   const { language, source_code, source_sha256, assignment_id } = sub;
   ensure(sha256Hex(source_code) === source_sha256);
   const ready = await api.ready();
-  ensure(ready.status === 200 && isObj(ready.body) && ready.body.status === 'ready', 'MOCK_NOT_READY');
+  ensure(
+    ready.status === 200 && isObj(ready.body) && ready.body.status === 'ready',
+    mode === 'MOCK' ? 'MOCK_NOT_READY' : 'JUDGE_NOT_READY'
+  );
   const common = { language, source_code, source_sha256 };
   if (job.stage === 'STATIC') {
     const { data: d } = await api.static(job, common);
@@ -90,10 +98,13 @@ export async function judge(db: PrismaClient, api: JudgeAdapter, job: Jobs): Pro
     resource_profile: language + '-v1'
   });
   const { test_results, judge_version, overall_verdict, limits_json } = d;
+  const validVersion =
+    typeof judge_version === 'string' &&
+    judge_version.trim().length > 0 &&
+    (mode === 'MOCK' ? judge_version.startsWith('mock-') : !judge_version.startsWith('mock-'));
   ensure(
     Array.isArray(test_results) &&
-      typeof judge_version === 'string' &&
-      judge_version.startsWith('mock-') &&
+      validVersion &&
       isObj(limits_json) &&
       typeof overall_verdict === 'string'
   );
