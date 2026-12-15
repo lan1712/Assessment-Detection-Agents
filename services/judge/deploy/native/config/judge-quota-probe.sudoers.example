@@ -1,0 +1,2 @@
+Defaults:judge-runner env_reset, !setenv
+judge-runner ALL=(root) NOPASSWD: sha256:65e19da2a673c2ece0bcbf2716db9f7331c03b3d58712be4e331244dc7aa3641 /usr/local/libexec/judge-quota-state-probe ""
