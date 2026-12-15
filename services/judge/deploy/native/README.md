@@ -126,3 +126,32 @@ Stop the service and verify runtime cleanup afterward.
 These files are deployment references, not a portable
 production installer. Machine-specific paths, quotas,
 permissions and version pins require review.
+
+## Worker integration status
+
+Synthetic Worker SANDBOX integration was verified on 2026-12-15.
+
+- Worker PR #85 includes a dedicated SANDBOX E2E harness.
+- C++17 and Python direct adapter verdict matrix: 14/14 PASS.
+- Full Worker Pipeline: 8/8 jobs SUCCEEDED, reported by TV6.
+- Both Native Judge results were AC and both Static results were OK.
+- AI assessment and similarity remained synthetic/mock.
+- Canonical UTF-8 hash interoperability: 12/12 synthetic vectors.
+- Native response identity verification: 9/9 PASS.
+
+Native Judge does not independently recompute test_set_hash.
+The normative contract requirement remains pending confirmation.
+
+Submission deadline enforcement remains checkpoint-based.
+Operational crash recovery remains unverified.
+A planned restart does not establish crash recovery.
+
+Temporary Worker SSH access was revoked and the shared test API
+key was rotated after E2E. Runtime cleanup was verified and the
+dedicated test VM was shut down.
+
+See EVIDENCE.md for detailed observations, attribution and
+remaining limitations.
+
+Independent security review and formal Security Gate approval
+remain required before accepting real submissions.
