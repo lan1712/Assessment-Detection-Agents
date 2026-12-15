@@ -6,27 +6,12 @@ import { clock, intent, renew, type Save, type Tx } from '../processing/jobs.js'
 import { cents, correctness, ensure } from '../processing/policy.js';
 import { cases } from './judge.js';
 
-const profile = {
-  provider: 'MOCK',
-  model_id: 'synthetic-only',
-  sdk_version: 'mock-v1',
-  renderer_version: 'v3',
-  tool_version: 'v1',
-  validator_version: 'v1',
-  price_schedule_sha256: null,
-  policy_sha256: digest('synthetic-only'),
-  parameters: { temperature: null, top_p: null, seed: null, max_output_tokens: 4000 }
-};
-const grant = {
-  llm_calls: 10,
-  input_tokens: 20000,
-  output_tokens: 10000,
-  repair_rounds: 2,
-  cost_micro_usd: null
-};
+import type { AssessmentConfig } from './assessment-config.js';
+
 const json = (v: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(v));
 
-async function evidence(tx: Tx, submission_id: string, epoch: string, promptHash: string) {
+async function evidence(tx: Tx, submission_id: string, epoch: string, promptHash: string, config: AssessmentConfig) {
+  const { profile } = config;
   const sub = await tx.submissions.findUniqueOrThrow({
     where: { id: submission_id },
     include: { rel_assignment_id: true }
@@ -169,12 +154,13 @@ async function evidence(tx: Tx, submission_id: string, epoch: string, promptHash
   return { snapshot, criteria, promptId: prompt.id };
 }
 
-export async function prepare(db: PrismaClient, submission_id: string, epoch: string, hash: string) {
+export async function prepare(db: PrismaClient, submission_id: string, epoch: string, hash: string, config: AssessmentConfig) {
+  const { grant } = config;
   await db.$transaction(async (tx) => {
     const sub = await tx.$queryRaw`SELECT id FROM submissions WHERE id=${submission_id} FOR UPDATE`;
     ensure(Array.isArray(sub) && sub.length);
     if (await tx.jobs.count({ where: { submission_id, stage: 'ASSESS' } })) return;
-    const { snapshot } = await evidence(tx, submission_id, epoch, hash);
+    const { snapshot } = await evidence(tx, submission_id, epoch, hash, config);
     await tx.jobs.create({
       data: {
         ...intent('ASSESS', submission_id, epoch, await clock(tx)),
@@ -193,14 +179,17 @@ export async function assess(
   db: PrismaClient,
   api: AiHarnessAdapter,
   job: Jobs,
-  promptHash: string
+  promptHash: string,
+  config: AssessmentConfig
 ): Promise<Save> {
+  const { profile, grant } = config;
   const submission_id = job.submission_id!;
   const { snapshot, criteria, promptId } = await evidence(
     db,
     submission_id,
     job.execution_epoch!,
-    promptHash
+    promptHash,
+    config
   );
   ensure(
     digest(snapshot) === job.input_snapshot_sha256 &&
@@ -341,7 +330,7 @@ export async function assess(
     const validated_at = await clock(tx);
     ensure(
       validated_at < deadline &&
-        digest((await evidence(tx, submission_id, job.execution_epoch!, promptHash)).snapshot) ===
+        digest((await evidence(tx, submission_id, job.execution_epoch!, promptHash, config)).snapshot) ===
           job.input_snapshot_sha256
     );
     await tx.evaluations.create({

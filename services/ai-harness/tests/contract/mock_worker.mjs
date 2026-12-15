@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const port = Number(process.env.AI_HARNESS_TEST_PORT);
 assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
@@ -35,6 +36,8 @@ const request = vectors.structural.find(c => c.expected_valid &&
   c.schema === "ai_assessment_request.schema.json" && c.payload.mode === "OFFICIAL").payload;
 const { snapshot, binding, budget_reservation: reservation } = request;
 assert.equal(sha(canonical(snapshot)), binding.snapshot_sha256);
+snapshot.prompt_version = "v3";
+snapshot.prompt_sha256 = sha(readFileSync(resolve(process.env.TV3_SCHEMA_DIR, "../prompts/v3.effective.md")));
 const example = read(new URL("../fixtures/scoring/input.json", import.meta.url));
 Object.assign(snapshot, { language: "python", problem_statement: example.problem, source_code: example.source });
 for (const item of [snapshot, snapshot.sandbox_evidence, snapshot.static_evidence]) {
