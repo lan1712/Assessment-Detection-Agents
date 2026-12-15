@@ -132,6 +132,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .student-submit-review .button{justify-self:start;margin-top:4px}
 .submission-status-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
 .submission-status-heading>span{color:var(--text-soft);font-size:10px}
+.submission-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.submission-preview-grid>div{display:grid;gap:5px;padding:12px;border:1px solid var(--border);border-radius:7px;background:var(--surface-muted)}
+.submission-preview-grid>div>span{color:var(--text-soft);font-size:10px}
+.submission-preview-grid>div>strong{font-size:11px;overflow-wrap:anywhere}
+.submission-preview-note{margin:12px 0}
 .student-published-result{display:grid;gap:8px;margin:14px 0;padding:15px;border:1px solid var(--border);border-radius:8px;background:var(--surface-muted)}
 .student-published-result>span{color:var(--green);font-size:10px;text-transform:uppercase}
 .student-published-result>strong{font-size:32px}

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { SubmissionPreviewPanel } from './components/SubmissionPreviewPanel.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { listAssignments } from '../assignments/assignment.api.ts'
 import type { StudentAssignmentSummary } from '../assignments/assignment.types.ts'
@@ -18,6 +18,7 @@ type StudentResultRow = { assignment: StudentAssignmentSummary; submission: Stud
 export function MyResultsPage() {
   const { mode, accessToken } = useAuth()
   const [rows, setRows] = useState<StudentResultRow[]>([])
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -41,6 +42,7 @@ export function MyResultsPage() {
         }))))
       }
       setRows(resultRows)
+      setSelectedAssignmentId(resultRows.find(row => row.submission)?.assignment.id ?? resultRows[0]?.assignment.id ?? null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your results.')
     } finally {
@@ -61,8 +63,9 @@ export function MyResultsPage() {
       ? <StatusBadge tone={submissionStatusTone(row.submission.processing_status)}>{submissionStatusLabel(row.submission.processing_status)}</StatusBadge>
       : <StatusBadge tone="neutral">Not submitted</StatusBadge> },
     { key: 'score', label: 'Final score', render: row => row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
-    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={row.submission ? `/student/submit/${row.assignment.id}` : `/student/assignments/${row.assignment.id}`}>{row.submission ? 'View status' : 'View assignment'} <span aria-hidden="true">→</span></Link> },
+    { key: 'action', label: '', className: 'table-action', render: row => <button aria-pressed={selectedAssignmentId === row.assignment.id} className="text-link" onClick={() => setSelectedAssignmentId(row.assignment.id)} type="button">Preview</button> },
   ]
+  const selectedRow = rows.find(row => row.assignment.id === selectedAssignmentId) ?? null
 
   if (mode !== 'api' || !accessToken) return <><PageHeader eyebrow="Student workspace" title="My result" /><FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API." /></>
   if (loading) return <><PageHeader eyebrow="Student workspace" title="My result" /><FeedbackState kind="loading" title="Loading your results" message="Checking submission status for your joined assignments." /></>
@@ -74,5 +77,6 @@ export function MyResultsPage() {
     <Panel title="My submissions and results" description="Results appear after the lecturer publishes them.">
       <DataTable columns={columns} emptyTitle="No joined assignments" emptyMessage="Join an assignment to see its submission status and result here." getRowKey={row => row.assignment.id} rows={rows} />
     </Panel>
+    <SubmissionPreviewPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} />
   </>
 }

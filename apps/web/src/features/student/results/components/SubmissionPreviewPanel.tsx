@@ -1,0 +1,30 @@
+import { Link } from 'react-router'
+import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
+import { Panel } from '../../../../shared/components/Panel.tsx'
+import { StatusBadge } from '../../../../shared/components/StatusBadge.tsx'
+import type { StudentAssignmentSummary } from '../../assignments/assignment.types.ts'
+import { submissionStatusLabel, submissionStatusTone } from '../../submissions/submissionPresentation.ts'
+import type { StudentSubmissionView } from '../../submissions/submission.types.ts'
+
+export function SubmissionPreviewPanel({ assignment, submission }: {
+  assignment: StudentAssignmentSummary | null
+  submission: StudentSubmissionView | null
+}) {
+  if (!assignment) return <Panel title="Submission preview" description="Select an assignment in the table above."><FeedbackState kind="empty" title="No assignment selected" message="Choose an assignment to check its submission receipt." /></Panel>
+
+  return <Panel title="Submission preview" description={assignment.title}>
+    {!submission ? <>
+      <FeedbackState kind="empty" title="No submission found" message="The backend has no accepted submission for this assignment and your Student account." />
+      <Link className="button button-secondary" to={`/student/assignments/${assignment.id}`}>Open assignment</Link>
+    </> : <>
+      <div className="submission-preview-grid">
+        <div><span>Assignment</span><strong>{assignment.title}</strong></div>
+        <div><span>Uploaded file</span><strong>{submission.submission.original_filename}</strong></div>
+        <div><span>Received</span><strong>{new Date(submission.submission.accepted_at).toLocaleString()}</strong></div>
+        <div><span>Status</span><strong><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge></strong></div>
+      </div>
+      <p className="body-copy submission-preview-note">This confirms which assignment and filename the backend accepted. Source code is not returned by the Student submission API.</p>
+      <Link className="button button-secondary" to={`/student/submit/${assignment.id}`}>View submission status</Link>
+    </>}
+  </Panel>
+}
