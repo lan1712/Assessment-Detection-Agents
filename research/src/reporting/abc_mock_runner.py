@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Iterable
 
 from research.src.metrics.offline_metrics import (
+    EXPECTED_REPLICATES,
     metric_mae,
     stability_status,
     summarize_run_statuses,
@@ -21,24 +22,39 @@ def map_validated_fixture_records(records: Iterable[dict]) -> list[dict]:
         method = r.get("method")
         if method not in VALID_METHODS:
             continue
+        raw_status = r.get("status")
+        if raw_status is not None and raw_status != "VALID":
+            status = str(raw_status)
+        else:
+            status = "VALID"
+
         output = r.get("output") or {}
-        criterion_scores = {
-            item["criterion_key"]: item["score"]
-            for item in (output.get("criterion_scores") or [])
-            if "criterion_key" in item and "score" in item
-        }
-        viva_questions = output.get("viva_questions") or []
+        if status != "VALID":
+            criterion_scores = None
+            total_score = None
+            viva_count = 0
+        else:
+            criterion_scores = {
+                item["criterion_key"]: item["score"]
+                for item in (output.get("criterion_scores") or [])
+                if "criterion_key" in item and "score" in item
+            }
+            total_score = output.get("total_score")
+            viva_count = len(output.get("viva_questions") or [])
+
+        rep_no = int(r.get("replicate_no", 1))
         mapped.append(
             {
                 "sample_id": str(r.get("sample_id", "")),
-                "replicate_no": int(r.get("replicate_no", 1)),
+                "replicate_no": rep_no,
                 "method": method,
                 "source_mode": str(r.get("source_mode", "MOCK")),
                 "repair_rounds": int(r.get("repair_rounds", 0)),
-                "status": "VALID",
+                "status": status,
                 "scores": criterion_scores,
-                "score": output.get("total_score"),
-                "viva_count": len(viva_questions),
+                "score": total_score,
+                "viva_count": viva_count,
+                "error_code": r.get("error_code"),
             }
         )
     return mapped
@@ -66,7 +82,9 @@ def evaluate_method_mock(
 
     gt_map = {k: Decimal(str(v)) for k, v in (gt_by_sample or {}).items()}
     mae_pairs: list[tuple[Decimal, Decimal]] = []
-    scores_by_sample: dict[str, list[tuple[int, Decimal | None]]] = defaultdict(list)
+    # Lưu theo sample_id -> dict[replicate_no, Decimal | None] để phát hiện replicate trùng hoặc thiếu
+    rep_map_by_sample: dict[str, dict[int, Decimal | None]] = defaultdict(dict)
+    duplicate_replicates = 0
 
     for r in run_list:
         sample_id = str(r.get("sample_id", ""))
@@ -74,18 +92,28 @@ def evaluate_method_mock(
         status = r.get("status")
         raw_score = r.get("score")
 
+        if rep_no in rep_map_by_sample[sample_id]:
+            duplicate_replicates += 1
+
+        # Chỉ khi status == "VALID" và có score hợp lệ mới được tính điểm / MAE / replicate hợp lệ
         if status == "VALID" and raw_score is not None:
             score_dec = Decimal(str(raw_score))
-            scores_by_sample[sample_id].append((rep_no, score_dec))
+            if rep_no not in rep_map_by_sample[sample_id]:
+                rep_map_by_sample[sample_id][rep_no] = score_dec
             if sample_id in gt_map:
                 mae_pairs.append((score_dec, gt_map[sample_id]))
         else:
-            scores_by_sample[sample_id].append((rep_no, None))
+            if rep_no not in rep_map_by_sample[sample_id]:
+                rep_map_by_sample[sample_id][rep_no] = None
 
     stability_counts = {"PASS": 0, "FAIL": 0, "INCOMPLETE": 0}
-    for _sid, items in scores_by_sample.items():
-        ordered = [val for _rep, val in sorted(items, key=lambda item: item[0])]
-        st = stability_status(ordered)
+    for _sid, rep_scores in rep_map_by_sample.items():
+        # Chỉ tính ổn định khi có đủ 5 replicate phân biệt 1..5 và không có replicate trùng
+        has_exact_five = set(rep_scores.keys()) == set(EXPECTED_REPLICATES) and len(rep_scores) == 5
+        if not has_exact_five:
+            stability_counts["INCOMPLETE"] += 1
+            continue
+        st = stability_status(rep_scores)
         stability_counts[st] = stability_counts.get(st, 0) + 1
 
     mae_value = metric_mae(mae_pairs) if mae_pairs else "PENDING"
@@ -97,10 +125,53 @@ def evaluate_method_mock(
         "mae": mae_value if mae_value is not None else "PENDING",
         "stability": stability_counts,
         "mae_pairs_count": len(mae_pairs),
+        "duplicate_replicates": duplicate_replicates,
     }
 
 
-def render_abc_mock_markdown(method_reports: dict[str, dict], title_suffix: str = "W23-TV4 / #26") -> str:
+def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path) -> str:
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return "SKIPPED_NO_MATPLOTLIB"
+
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+
+    methods = ["A", "B", "C"]
+    values = [float(method_scores.get(m, 0.0)) for m in methods]
+    colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
+
+    fig, ax = plt.subplots(figsize=(6.5, 3.8), dpi=150)
+    bars = ax.bar(methods, values, color=colors, edgecolor="#334155", linewidth=0.8)
+    ax.set_ylim(0, max(10.0, *(v + 1.0 for v in values)))
+    ax.set_title("Smoke Mock A/B/C Scores (tv3_sum_01) [SOURCE_MODE: MOCK]", fontsize=10, fontweight="bold")
+    ax.set_xlabel("Method")
+    ax.set_ylabel("Total Score (MOCK)")
+    ax.grid(axis="y", linestyle="--", alpha=0.4)
+
+    for bar, val in zip(bars, values):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            val + 0.15,
+            f"{val:.2f}",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+        )
+
+    fig.tight_layout()
+    fig.savefig(out_file)
+    plt.close(fig)
+    return str(out_file)
+
+
+def render_abc_mock_markdown(
+    method_reports: dict[str, dict],
+    title_suffix: str = "W23-TV4 / #26",
+    chart_rel_path: str | None = None,
+) -> str:
     lines = [
         f"# Báo cáo tổng hợp thực nghiệm Mock A/B/C ({title_suffix})",
         "",
@@ -119,20 +190,23 @@ def render_abc_mock_markdown(method_reports: dict[str, dict], title_suffix: str 
     rows = [
         ("Source mode", lambda r: r["source_mode"], "Bắt buộc MOCK"),
         ("Planned runs", lambda r: r["statuses"]["planned"], "Số lượt dự kiến"),
-        ("Valid runs", lambda r: r["statuses"]["valid"], "status == VALID"),
+        ("Valid runs", lambda r: r["statuses"]["valid"], "status == VALID & score != None"),
         ("Invalid runs", lambda r: r["statuses"]["invalid"], "Không quy về 0"),
         ("Technical errors", lambda r: r["statuses"]["technical_error"], "Lỗi kỹ thuật / timeout"),
         ("Missing runs", lambda r: r["statuses"]["missing"], "planned - len(runs)"),
         ("MAE (pairs)", lambda r: f"{r['mae']} ({r['mae_pairs_count']})", "Cần GT consensus độc lập"),
-        ("Stability PASS", lambda r: r["stability"]["PASS"], "5 replicate, max-min <= 0.50"),
-        ("Stability FAIL", lambda r: r["stability"]["FAIL"], "5 replicate, max-min > 0.50"),
-        ("Stability INCOMPLETE", lambda r: r["stability"]["INCOMPLETE"], "Thiếu replicate hoặc None"),
+        ("Stability PASS", lambda r: r["stability"]["PASS"], "5 replicate phân biệt 1..5, spread <= 0.50"),
+        ("Stability FAIL", lambda r: r["stability"]["FAIL"], "5 replicate phân biệt 1..5, spread > 0.50"),
+        ("Stability INCOMPLETE", lambda r: r["stability"]["INCOMPLETE"], "Thiếu/trùng replicate hoặc None"),
     ]
 
     for label, extractor, note in rows:
         lines.append(
             f"| **{label}** | {cell('A', extractor)} | {cell('B', extractor)} | {cell('C', extractor)} | {note} |"
         )
+
+    if chart_rel_path:
+        lines.extend(["", f"![Biểu đồ Mock A/B/C]({chart_rel_path})"])
 
     lines.append("")
     return "\n".join(lines)

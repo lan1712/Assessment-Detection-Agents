@@ -6,11 +6,11 @@
 | :--- | :---: | :---: | :---: | :--- |
 | **Source mode** | MOCK | MOCK | MOCK | Bắt buộc MOCK |
 | **Planned runs** | 1 | 1 | 1 | Số lượt dự kiến |
-| **Valid runs** | 1 | 1 | 1 | status == VALID |
+| **Valid runs** | 1 | 1 | 1 | status == VALID & score != None |
 | **Invalid runs** | 0 | 0 | 0 | Không quy về 0 |
 | **Technical errors** | 0 | 0 | 0 | Lỗi kỹ thuật / timeout |
 | **Missing runs** | 0 | 0 | 0 | planned - len(runs) |
 | **MAE (pairs)** | PENDING (0) | PENDING (0) | PENDING (0) | Cần GT consensus độc lập |
-| **Stability PASS** | 0 | 0 | 0 | 5 replicate, max-min <= 0.50 |
-| **Stability FAIL** | 0 | 0 | 0 | 5 replicate, max-min > 0.50 |
-| **Stability INCOMPLETE** | 1 | 1 | 1 | Thiếu replicate hoặc None |
+| **Stability PASS** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread <= 0.50 |
+| **Stability FAIL** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread > 0.50 |
+| **Stability INCOMPLETE** | 1 | 1 | 1 | Thiếu/trùng replicate hoặc None |
