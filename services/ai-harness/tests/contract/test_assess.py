@@ -1,4 +1,4 @@
-"""Worker HTTP boundary. All RC2 documents stay external to the repository."""
+"""Worker HTTP boundary. Use the shared schemas without patching successful requests."""
 import hashlib
 import json
 import os
@@ -356,36 +356,28 @@ def test_each_required_evidence_rejected(worker, field):
     rebind(payload)
     assert client.post(URL, json=payload, headers=headers).status_code == 422
 
-# Candidate profile for TV6 review. Keep the private RC2 originals untouched.
-def set_gemini_support(folder, name, *, enabled):
-    path = folder / f"{name}.schema.json"
-    doc = load(path)
+
+def model_providers(doc, name):
     props = doc["properties"]
     if name == "ai_assessment_request":
         props = props["snapshot"]["properties"]
-    providers = props["model_profile"]["properties"]["provider"]["enum"]
-    if enabled and "GEMINI" not in providers:
-        providers.append("GEMINI")
-    elif not enabled:
-        providers.remove("GEMINI")
-    path.write_text(json.dumps(doc), encoding="utf-8")
+    return props["model_profile"]["properties"]["provider"]["enum"]
+
+
+@pytest.mark.parametrize("name", ["ai_assessment_request", "t6_evidence_snapshot"])
+def test_repo_model_providers(name):
+    schemas = Path(__file__).resolve().parents[4] / "contracts/ai-harness/schemas"
+    providers = model_providers(load(schemas / f"{name}.schema.json"), name)
+    assert set(providers) == {"OPENAI", "ANTHROPIC", "MOCK", "GEMINI"}
 
 
 @pytest.fixture
-def gemini_worker(local, tmp_path, monkeypatch):
-    import shutil
+def gemini_worker(local, monkeypatch):
     import httpx
     from src.providers.gemini import MODEL
     from src.providers.gemini_worker import sample_digest
 
     folder, payload = local
-    candidate = tmp_path / "schemas"
-    shutil.copytree(folder, candidate)
-    for sub in ("config", "prompts"):
-        shutil.copytree(folder.parent / sub, tmp_path / sub)
-    for name in ("ai_assessment_request", "t6_evidence_snapshot"):
-        set_gemini_support(candidate, name, enabled=True)
-
     snap = payload["snapshot"]
     snap["model_profile"].update(provider="GEMINI", model_id=MODEL)
     snap["profile_sha256"] = digest(snap["model_profile"])
@@ -393,7 +385,7 @@ def gemini_worker(local, tmp_path, monkeypatch):
     payload["budget_reservation"]["granted"]["cost_micro_usd"] = "0"
     env = {
         "AI_HARNESS_LOCAL_KEY": uuid4().hex, "AI_HARNESS_LOCAL_EPOCH": str(uuid4()),
-        "AI_HARNESS_MODE": "GEMINI", "TV3_SCHEMA_DIR": str(candidate),
+        "AI_HARNESS_MODE": "GEMINI", "TV3_SCHEMA_DIR": str(folder),
         "GEMINI_API_KEY": "synthetic-key", "GEMINI_VERIFY_TOKEN": "synthetic-token",
         "GEMINI_PROJECT_NUMBER": "123456789012", "GEMINI_KEY_ID": "demo-key",
         "AI_HARNESS_SYNTHETIC_SHA256": sample_digest(snap),
@@ -459,7 +451,7 @@ def gemini_worker(local, tmp_path, monkeypatch):
                 via_adapter(client.app, env["AI_HARNESS_LOCAL_KEY"], payload, scenario)
                 return hosts
             response = client.post(URL, json=payload, headers=headers)
-            verify(candidate, "assessment_response" if response.status_code == 200 else "error", response)
+            verify(folder, "assessment_response" if response.status_code == 200 else "error", response)
             return response, hosts
     return send
 
@@ -524,9 +516,19 @@ def test_gemini_unapproved_input(local, gemini_worker):
 
 
 @pytest.mark.parametrize("name", ["ai_assessment_request", "t6_evidence_snapshot"])
-def test_gemini_needs_reviewed_schema(gemini_worker, tmp_path, name):
-    # Remove support in only one temporary document, even after the toolkit is updated.
-    set_gemini_support(tmp_path / "schemas", name, enabled=False)
+def test_gemini_needs_reviewed_schema(gemini_worker, local, tmp_path, monkeypatch, name):
+    import shutil
+
+    # Simulate one outdated schema without modifying the shared kit.
+    folder, _ = local
+    for sub in ("config", "prompts"):
+        shutil.copytree(folder.parent / sub, tmp_path / sub)
+    schemas = shutil.copytree(folder, tmp_path / "schemas")
+    path = schemas / f"{name}.schema.json"
+    doc = load(path)
+    model_providers(doc, name).remove("GEMINI")
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    monkeypatch.setenv("TV3_SCHEMA_DIR", str(schemas))
     with pytest.raises(ValueError, match="GEMINI_SCHEMA_REQUIRED"):
         create_app()
 

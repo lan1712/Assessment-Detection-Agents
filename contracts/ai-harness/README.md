@@ -1,10 +1,10 @@
 # AI Harness · Kiểm thử offline nội bộ
 
-Dùng bộ RC2 này trong repo Private. Trước khi công khai repo, rà soát cả lịch sử Git và các nhánh. Giữ nguyên byte của prompt để khớp SHA-256. Bộ này dành cho test offline, không cấp quyền gọi Gemini thật.
+Bộ RC2 trong repo private hỗ trợ thêm `GEMINI` ở `model_profile.provider` của `ai_assessment_request` và `t6_evidence_snapshot`. Worker và Harness mặc định vẫn dùng `MOCK`. Trước khi công khai repo, rà soát cả lịch sử Git và các nhánh. Giữ nguyên byte của prompt để khớp SHA-256. Bộ này dành cho test offline, không cấp quyền gọi Gemini thật.
 
 ## PowerShell từ thư mục gốc repo
 
-Cần Python 3.12, Node 24, dependencies backend và môi trường Python theo README trong services/ai-harness. Với PR #88, dùng phiên bản đã tích hợp thư mục này hoặc trỏ $kit đến thư mục contracts/ai-harness của bản checkout main.
+Cần Python 3.12, Node 24, dependencies backend và môi trường Python theo README trong services/ai-harness. Dùng cùng một bản checkout cho Worker, Harness và thư mục này. Xem [README AI Harness, mục 12](../../services/ai-harness/README.md#12-53--gemini-qua-worker-cho-demo-mvp) để biết các điều kiện chạy demo.
 
 ~~~powershell
 $kit = (Resolve-Path ./contracts/ai-harness).Path

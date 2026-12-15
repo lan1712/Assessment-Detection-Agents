@@ -28,7 +28,7 @@ python -m pip show fastapi pydantic uvicorn jsonschema pytest httpx
 python -m pip check
 ```
 
-Không ghi credentials hoặc venv vào Git. Lite Pack, schema RC2 và offline toolkit giữ ở ngoài repo.
+Giữ thông tin đăng nhập, venv và Lite Pack gốc ngoài Git. Repo private đã có [bộ schema, prompt và dữ liệu kiểm thử](../../contracts/ai-harness/README.md). Chạy PowerShell từ `services/ai-harness` để dùng bộ này. Harness đọc biến môi trường của tiến trình và không tự nạp `.env`.
 
 ## 2. Kiểm thử và demo Mock Provider
 
@@ -70,7 +70,7 @@ unset AI_HARNESS_LOCAL_KEY AI_HARNESS_LOCAL_EPOCH AI_HARNESS_MODE
 
 ## 4. Phạm vi và bàn giao
 
-`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider Mock không gọi mạng. Schema và mẫu RC2 được cấp riêng, giữ ngoài Git.
+`src/providers/` chứa Mock Provider đọc phản hồi có sẵn. `src/api/` xử lý health và assessment. `src/config.py` kiểm tra cấu hình local. Provider Mock không gọi mạng. Dùng schema và mẫu RC2 tại `contracts/ai-harness` trong cùng bản checkout.
 
 PoC scoring #19 và hướng dẫn bàn giao nằm ở mục 6. Task #25 phụ trách sinh câu hỏi Viva. Reviewer của PoC local là TV4 và TV6.
 
@@ -108,9 +108,10 @@ validation để TV4 đánh giá A/B/C thuộc bước TV3-03 (#19).
 
 ## 6. TV3-03 — Kiểm tra điểm và bàn giao mẫu offline (#19)
 
-Chạy từ thư mục module, trong venv có `jsonschema`. Đặt `TV3_SCHEMA_DIR` thành đường dẫn tới `Offline_Toolkit/schemas` được cấp riêng. Từ #53, cần cả registry và ba bản prompt cùng bộ như mục 8. Các lệnh dưới dùng PowerShell.
+Chạy PowerShell từ `services/ai-harness` trong venv có `jsonschema`. Giữ nguyên vị trí tương đối của `schemas`, `config` và `prompts` trong bộ thư mục chung.
 
 ```powershell
+$env:TV3_SCHEMA_DIR = (Resolve-Path '../../contracts/ai-harness/schemas').Path
 $f = 'tests/fixtures/scoring'
 python -B -m pytest -q -p no:cacheprovider
 foreach ($m in 'A','B','C','OFFICIAL') {
@@ -154,16 +155,16 @@ Fixture scan ở PR #45 dùng dòng 12–34. Source hai dòng của demo này th
 
 ### Kiểm tra bằng Node và Uvicorn
 
-Từ `services/ai-harness`, dùng Python 3.12 trong venv và Node 24. Nhập đường dẫn tới thư mục Offline_Toolkit đã được cấp riêng khi PowerShell hỏi.
+Từ `services/ai-harness`, dùng Python 3.12 trong venv và Node 24. Dùng bộ dữ liệu trong chính repo để kiểm tra HTTP.
 
 ```powershell
-$toolkit = Read-Host 'Đường dẫn Offline_Toolkit'
+$toolkit = (Resolve-Path '../../contracts/ai-harness').Path
 $env:TV3_SCHEMA_DIR = Join-Path $toolkit 'schemas'
 $env:TV3_SNAPSHOT_VECTORS = Join-Path $toolkit 'fixtures/RC2_original.json'
 & .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q -s tests/contract/test_worker_http.py
 ```
 
-`$toolkit` là đường dẫn tuyệt đối tới thư mục Offline_Toolkit. Test tự khởi động Uvicorn trên loopback với key tạm, chạy Node gọi HTTP, sau đó tắt server. Dòng kết quả mong đợi chứa `ready 200 | assess 200 | 3 evidence hashes OK | score 5.50 | 2 Viva | replay 409`. Nếu pytest báo skipped, kiểm tra Node và hai biến đường dẫn. Chạy toàn bộ bằng `& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q`.
+Test tự khởi động Uvicorn trên loopback với key tạm, chạy Node gọi HTTP, sau đó tắt server. Dòng kết quả mong đợi chứa `ready 200 | assess 200 | 3 evidence hashes OK | score 5.50 | 2 Viva | replay 409`. Nếu pytest báo skipped, kiểm tra Node và hai biến đường dẫn. Chạy toàn bộ bằng `& .\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -q`.
 
 ### Ghép Worker local
 
@@ -179,7 +180,7 @@ $env:AI_HARNESS_MOCK_SCRIPT = (Resolve-Path 'tests/fixtures/scoring/scripts.json
 
 - Trong phiên tích hợp, Worker và Harness dùng chung key nội bộ và epoch đã thống nhất. Không in key, gửi qua chat hay dùng key của nhóm 1.1. Chỉ tạo epoch mới cho phiên thử độc lập.
 - Gọi `GET /health/ready` với `X-Internal-API-Key`. Chỉ gửi khi nhận 200, kiểm tra epoch và lấy instance hiện hành. Sau restart phải lấy lại instance.
-- Gửi `POST /internal/v1/assess` theo schema RC2 riêng qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Trong chế độ mặc định chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
+- Gửi `POST /internal/v1/assess` theo schema chung qua JSON, thêm `X-Request-ID` khớp body. Giới hạn request 4 MiB, response 1 MiB. Trong chế độ mặc định chỉ nhận luồng OFFICIAL với profile MOCK, dữ liệu synthetic và đủ ba evidence. A/B/C tiếp tục chạy offline ở mục 6.
 - Worker kiểm lại binding, reservation, kết quả, version và quyền ghi trước T7. Mỗi reservation chỉ dùng một lần. Không tự gửi lại khi mất phản hồi. 401 kiểm tra key, 409 kiểm tra binding hoặc replay, 413 kiểm tra kích thước, 422 kiểm tra input và hạn mức, 503 kiểm tra readiness hoặc lượt đang chạy, 504 kiểm tra deadline.
 - Mock dùng phản hồi có sẵn và giới hạn byte bảo thủ để thử ngân sách. Không có hóa đơn hay bằng chứng sử dụng token thật. `usage_complete=false` và `settlement=null` nên Worker không được tự hoàn ngân sách. Chống phát lại chỉ trong bộ nhớ của một instance. Bộ test không xác nhận Worker thật, lưu điểm, LLM thật hoặc G0.
 
@@ -193,10 +194,10 @@ Smoke HTTP nằm trong 150 test trên. Khi chạy riêng, Node nhận 200 từ r
 
 ## 8. Demo chấm điểm, tự kiểm tra và Viva (#53)
 
-Chạy trong PowerShell tại `services/ai-harness`. Dùng bộ Offline_Toolkit riêng của TV3. Chương trình chỉ đọc dữ liệu synthetic và các phản hồi có sẵn. Không thực thi bài nộp.
+Chạy trong PowerShell tại `services/ai-harness`. Chương trình chỉ đọc dữ liệu synthetic và các phản hồi có sẵn. Không thực thi bài nộp.
 
 ```powershell
-$toolkit = Read-Host 'Đường dẫn tuyệt đối tới Offline_Toolkit'
+$toolkit = (Resolve-Path '../../contracts/ai-harness').Path
 $env:TV3_SCHEMA_DIR = Join-Path $toolkit 'schemas'
 $env:TV3_SNAPSHOT_VECTORS = Join-Path $toolkit 'fixtures/RC2_original.json'
 & .\.venv\Scripts\python.exe -B -m src.viva.demo $env:TV3_SCHEMA_DIR --method OFFICIAL --risk high --simulate-repair
@@ -271,7 +272,7 @@ CLI kiểm tra SHA-256 của bài cộng hai số và dùng kịch bản synthet
 
 ### Điều kiện trước khi bật
 
-1. TV2, TV6 và các bên dùng chung cần review profile GEMINI cho `ai_assessment_request` và `t6_evidence_snapshot`. RC2 ban đầu thiếu giá trị này, Harness sẽ dừng với `GEMINI_SCHEMA_REQUIRED`. Không sửa schema gốc, không gửi profile MOCK thay cho GEMINI. Trỏ `TV3_SCHEMA_DIR` đến bộ tương thích được duyệt, giữ cấu trúc config và prompts như mục 7.
+1. Dùng `TV3_SCHEMA_DIR` ở mục 7. Cả `ai_assessment_request` và `t6_evidence_snapshot` trong `contracts/ai-harness/schemas` đã hỗ trợ `GEMINI`. Nếu gặp `GEMINI_SCHEMA_REQUIRED`, kiểm tra nhánh và đường dẫn, rồi khởi động lại Harness với đúng bộ schema. Giữ nguyên provider thực tế khi gửi yêu cầu.
 2. TV6 gửi OFFICIAL, provider GEMINI, model_id `gemini-3.1-flash-lite`, temperature/top_p/seed và price_schedule_sha256 bằng null, cost_micro_usd trong granted là chuỗi `"0"`. Tính lại profile_sha256, snapshot_sha256 và cả hai binding. Dùng epoch chung, đọc instance từ readiness và cấp reservation mới. Điều chỉnh timeout của adapter theo deadline vì có nhiều lượt gọi. Readiness kiểm tra cấu hình cục bộ, không gọi Google.
 3. Duyệt thủ công từng bài synthetic và profile Mock Similarity trước khi đưa vào danh sách cho phép. Không dùng dữ liệu thật, nội dung nội bộ hoặc tự động duyệt bài vừa nộp. Với JSON snapshot thuần của mẫu đã kiểm tra, chạy tại `services/ai-harness` để lấy mã duyệt.
 
@@ -308,14 +309,14 @@ Trước từng lượt sinh, Harness yêu cầu billingEnabled=false, không c�
 
 Worker giữ mã lỗi và không ghi điểm khi nhận lỗi. 422 SYNTHETIC_SAMPLE_REQUIRED hoặc GEMINI_PROFILE_REQUIRED yêu cầu kiểm tra lại dữ liệu. 503 GEMINI_QUOTA_EXCEEDED, GEMINI_AUTH_ERROR, GEMINI_UNAVAILABLE và 504 PROVIDER_TIMEOUT phải được báo rõ. Không gửi lại cùng reservation. Nếu cần dự phòng, dừng tiến trình, chạy lại mục 7 với MODE=MOCK và cấp snapshot, binding, reservation mới. Ghi rõ kết quả mô phỏng.
 
-Test tại `tests/contract/test_assess.py` dùng bản sao schema trong thư mục tạm và HTTP giả lập. Đây là bằng chứng kiểm tra adapter, không xác nhận chất lượng model, trạng thái tài khoản Google hay nghiệm thu toàn bộ Worker.
+Test tại `tests/contract/test_assess.py` đọc trực tiếp bộ schema đã cấu hình và giả lập HTTP tới Google. Chỉ ca kiểm tra lỗi `GEMINI_SCHEMA_REQUIRED` mới loại `GEMINI` khỏi bản sao tạm của từng schema. Đây là bằng chứng kiểm tra adapter, không xác nhận chất lượng model, trạng thái tài khoản Google hay nghiệm thu toàn bộ Worker.
 
-### Kiểm tra với adapter TV6 của PR #83
+### Kiểm tra với adapter TV6 trong repo
 
 Từ `services/ai-harness`, đặt `TV3_SCHEMA_DIR` và `TV3_SNAPSHOT_VECTORS` như mục 7. Dùng Node 24 và bản checkout đã review có `apps/backend/src/integrations/ai-harness/ai-harness-adapter.ts` cùng dependency `tsx` đã cài. Có thể trỏ tới checkout khác để giữ nguyên nhánh đang làm.
 
 ```powershell
-$env:TV6_BACKEND_DIR = Read-Host 'Duong dan tuyet doi den apps/backend cua TV6'
+$env:TV6_BACKEND_DIR = (Resolve-Path '../../apps/backend').Path
 & .\.venv\Scripts\python.exe -B -m pytest -q -s tests/contract/test_assess.py -k tv6_gemini_adapter
 ```
 
@@ -325,6 +326,6 @@ Hai ca này chạy adapter TypeScript qua HTTP tới Uvicorn trên loopback. Tes
 - Ca hết quota khi tạo Viva phải trả `503 GEMINI_QUOTA_EXCEEDED`. Worker không được lưu điểm dở dang hoặc tự chuyển sang Mock.
 - Trong cả hai ca, gửi lại cùng reservation phải trả `409 RESERVATION_REPLAY`.
 
-TV6 review phần nhận lỗi và giới hạn thời gian. TV2 cùng TV6 review hai schema ở mục 12 trước khi dùng chung. Kiểm thử này chưa chạy BullMQ, ghi DB hoặc thao tác trên web.
+Khi thay đổi schema dùng chung, TV2 và TV6 cần đối chiếu lại cả hai file. TV6 kiểm tra mã lỗi và giới hạn thời gian. Kiểm thử này chưa chạy BullMQ, ghi DB hoặc thao tác trên web.
 
 Ngày 15/12/2026, dùng adapter TV6 tại `62b0b4c`, Node 24.14.1 và đủ ba biến đường dẫn trên. Lệnh `python -B -m pytest -p no:cacheprovider -q --tb=short` trả exit 0 với 261 test qua, 0 bỏ qua và một cảnh báo Starlette/httpx. CLI ở mục 11 trả exit 0 với `--mock`, từ chối `--live-free-tier` với exit 2. Không gọi Google.
