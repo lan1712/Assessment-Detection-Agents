@@ -1,4 +1,6 @@
-import { createContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ApiError } from '../../shared/api/errors.ts'
+import { onSessionExpired } from '../../shared/api/client.ts'
 import { loginWithApi, logoutWithApi, registerWithApi } from './auth.api.ts'
 import { loginWithMock, registerWithMock } from '../../mocks/handlers/auth.ts'
 import type { AuthMode, AuthSession, AuthUser } from './auth.types.ts'
@@ -27,6 +29,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (mode !== 'api' || !session?.accessToken) return
+    return onSessionExpired(session.accessToken, () => {
+      setSession(null)
+      setStatusMessage(null)
+      setError('Your session has expired. Please sign in again.')
+    })
+  }, [session])
 
   async function runAuth(action: () => Promise<AuthSession>) {
     setLoading(true)
@@ -73,7 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(true)
         try {
           await logoutWithApi(accessToken)
-        } catch {
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.status === 401) return
           setError('Local session cleared, but the server could not confirm token revocation.')
         } finally {
           setLoading(false)

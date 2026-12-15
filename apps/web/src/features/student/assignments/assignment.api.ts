@@ -32,3 +32,13 @@ export async function getAssignment(token: string, assignmentId: string): Promis
   const response = await apiRequest<ApiResponse<StudentAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
   return unwrap(response)
 }
+
+export async function listAllAssignments(token: string): Promise<StudentAssignmentSummary[]> {
+  const first = await listAssignments(token, 1, 100)
+  const rows = [...first.assignments]
+  for (let page = 2; page <= first.pagination.total_pages; page++) {
+    const next = await listAssignments(token, page, 100)
+    rows.push(...next.assignments)
+  }
+  return rows
+}

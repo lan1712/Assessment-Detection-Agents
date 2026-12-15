@@ -6,7 +6,7 @@ import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
-import { getAssignment, listAssignments } from '../assignments/assignment.api.ts'
+import { getAssignment, listAllAssignments } from '../assignments/assignment.api.ts'
 import type { StudentAssignmentDetail, StudentAssignmentSummary } from '../assignments/assignment.types.ts'
 import { getMySubmission, submitSolution } from './submission.api.ts'
 import { submissionStatusLabel, submissionStatusTone } from './submissionPresentation.ts'
@@ -86,8 +86,8 @@ export function SubmitSolutionPage() {
         if (!cancelled) setLoading(false)
       })
     } else {
-      void listAssignments(accessToken).then(result => {
-        if (!cancelled) setAssignments(result.assignments)
+      void listAllAssignments(accessToken).then(rows => {
+        if (!cancelled) setAssignments(rows)
       }).catch(cause => {
         if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load assignment data.')
       }).finally(() => {

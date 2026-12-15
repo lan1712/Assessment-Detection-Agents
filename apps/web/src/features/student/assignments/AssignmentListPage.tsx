@@ -7,7 +7,7 @@ import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
-import { listAssignments } from './assignment.api.ts'
+import { listAllAssignments } from './assignment.api.ts'
 import type { AssignmentStatus, StudentAssignmentSummary } from './assignment.types.ts'
 import { assignmentTone } from './assignmentPresentation.ts'
 
@@ -38,8 +38,8 @@ export function AssignmentListPage() {
     setLoading(true)
     setError(null)
     try {
-      const response = await listAssignments(token)
-      setAssignments(response.assignments)
+      const rows = await listAllAssignments(token)
+      setAssignments(rows)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load assignments.')
     } finally {
