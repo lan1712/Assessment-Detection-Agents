@@ -4,10 +4,12 @@ import { ApiError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
+import { SourceDrop } from '../../../shared/components/SourceDrop.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { getAssignment, listAllAssignments } from '../assignments/assignment.api.ts'
 import type { StudentAssignmentDetail, StudentAssignmentSummary } from '../assignments/assignment.types.ts'
+import { SourcePreview } from './SourcePreview.tsx'
 import { getMySubmission, submitSolution } from './submission.api.ts'
 import { submissionStatusLabel, submissionStatusTone } from './submissionPresentation.ts'
 import type { SubmissionReceipt, StudentSubmissionView } from './submission.types.ts'
@@ -21,6 +23,10 @@ function uncertainSubmissionKey(userId: string, assignmentId: string): string {
 
 function sourceExtension(language: StudentAssignmentSummary['language']): string {
   return language === 'cpp' ? '.cpp' : '.py'
+}
+
+function fileSize(bytes: number) {
+  return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KiB'
 }
 
 function acceptedView(submission: SubmissionReceipt): StudentSubmissionView {
@@ -54,6 +60,9 @@ export function SubmitSolutionPage() {
     let cancelled = false
     setLoading(true)
     setError(null)
+    setFile(null)
+    setReviewed(false)
+    setFileError(null)
     setDetail(null)
     setSubmission(null)
     setAssignments([])
@@ -195,10 +204,16 @@ export function SubmitSolutionPage() {
   const { assignment } = detail
   if (assignment.status !== 'OPEN' && !submission && !statusLoading && !statusError && !submissionUncertain) return <><PageHeader eyebrow="Student workspace" title="Submit your solution" description={assignment.title} /><FeedbackState kind="empty" title="Submission is unavailable" message="This assignment is not open for submissions." action={{ label: 'Back to assignment', onClick: () => navigate(`/student/assignments/${assignment.id}`) }} /></>
   const extension = sourceExtension(assignment.language)
-  function selectFile(candidate: File | undefined) {
+  function selectFiles(files: File[]) {
+    const [candidate] = files
     setReviewed(false)
     setFileError(null)
     setSubmitError(null)
+    if (files.length > 1) {
+      setFile(null)
+      setFileError('Choose only one source file.')
+      return
+    }
     if (!candidate) { setFile(null); return }
     if (!candidate.name.endsWith(extension)) {
       setFile(null)
@@ -228,13 +243,27 @@ export function SubmitSolutionPage() {
       <div className="form-actions"><button className="button button-secondary" disabled={statusLoading} onClick={() => void refreshSubmission()} type="button">Refresh status</button><Link className="button button-secondary" to="/student/results">My Result</Link></div>
     </Panel>}
     {!submission && !statusLoading && !statusError && !submissionUncertain && <Panel title="Source file" description={`Choose one ${extension} file, up to 256 KiB.`} className="submit-panel">
-      <label className={`file-drop${file ? ' has-file' : ''}`} htmlFor="source-file"><span aria-hidden="true" className="upload-icon">↑</span><strong>{file ? file.name : 'Choose a source file'}</strong><span>{file ? `${(file.size / 1024).toFixed(1)} KiB · ready to submit` : `Select a ${extension} file from your device`}</span><input accept={extension} id="source-file" key={file?.name ?? 'empty'} onChange={event => selectFile(event.target.files?.[0])} type="file" /></label>
+      <SourceDrop
+        id="source-file" accept={extension} disabled={submitting} onFiles={selectFiles}
+        title={file?.name ?? 'Drop your source file here or click to select'}
+        hint={file ? 'Drop or select another file to replace it' : 'One file only, up to 256 KiB'}
+      />
       {fileError && <p className="field-error" role="alert">{fileError}</p>}
-      {file && <div className="file-row"><span className="file-type">FILE</span><span>{file.name}</span><button aria-label="Remove selected file" className="icon-button" onClick={() => selectFile(undefined)} type="button">×</button></div>}
+      {file && (
+        <>
+          <div className="file-row">
+            <span className="file-type">FILE</span>
+            <span>{file.name} ({fileSize(file.size)})</span>
+            <button aria-label="Remove selected file" className="icon-button" disabled={submitting}
+              onClick={() => selectFiles([])} type="button">&times;</button>
+          </div>
+          <SourcePreview file={file} />
+        </>
+      )}
       {submitError && <p className="field-error" role="alert">{submitError}</p>}
       {submitMessage && <p className="inline-note" role="status">{submitMessage}</p>}
       <div className="form-actions"><button className="button button-secondary" onClick={() => navigate(`/student/assignments/${assignment.id}`)} type="button">Cancel</button><button className="button button-primary" disabled={!file || statusLoading || submitting} onClick={() => setReviewed(true)} type="button">Review submission <span aria-hidden="true">→</span></button></div>
-      {reviewed && file && <div className="student-submit-review"><strong>Review: {assignment.title}</strong><span>{file.name} · {(file.size / 1024).toFixed(1)} KiB</span><p>After submission, this assignment cannot be submitted again by your account.</p><button className="button button-primary" disabled={submitting} onClick={() => void confirmSubmission()} type="button">{submitting ? 'Submitting…' : 'Submit file'}</button></div>}
+      {reviewed && file && <div className="student-submit-review"><strong>Review: {assignment.title}</strong><span>{file.name} · {fileSize(file.size)}</span><p>After submission, this assignment cannot be submitted again by your account.</p><button className="button button-primary" disabled={submitting} onClick={() => void confirmSubmission()} type="button">{submitting ? 'Submitting…' : 'Submit file'}</button></div>}
     </Panel>}
   </>
 }

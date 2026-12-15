@@ -1,6 +1,6 @@
 ﻿# Codentity web
 
-One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. Gradebook, submission review, similarity, Viva, review publication and job monitoring use explicit synthetic data. Publishing in the preview changes only in-memory mock state. It never updates Student results. Batch upload is a prototype.
+One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. Gradebook, submission review, similarity, Viva, review publication and job monitoring use explicit synthetic data. Publishing in the preview changes only in-memory mock state. It never updates Student results. Batch upload is a browser-only mapping preview.
 
 ## Run locally
 
@@ -24,7 +24,8 @@ Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-depend
 ## Workflows
 
 - Lecturer can create or resume a draft, save public and hidden tests, save a rubric totaling 10 points and open the assignment with a future deadline. Save the one-time join code privately when it appears.
-- Student can join, browse all assignment pages, view public examples, select one matching source file up to 256 KiB, review it and confirm upload. The browser sends the file as multipart form data. The preview shows file metadata.
+- Student can join, browse all assignment pages, view public examples, and select or drop one .cpp or .py file up to 256 KiB matching the assignment language. The read-only preview decodes UTF-8 locally, displays line numbers and treats all source as plain text. Replacing the file clears the review confirmation. Only the final Submit file action sends the original file as multipart form data.
+- Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.
 - My Result shows the submission status and published feedback with rubric labels. A manually adjusted score can have no criterion breakdown. The backend must omit unpublished results, hidden tests, Viva answers and internal diagnostics from Student responses.
 - Lecturer mock review supports filtering, similarity evidence, Viva questions and a local review workflow. Similarity is a review signal. At `/lecturer/jobs`, use `?scenario=empty` or `?scenario=error` to inspect mock states. View and Recover are disabled.
 

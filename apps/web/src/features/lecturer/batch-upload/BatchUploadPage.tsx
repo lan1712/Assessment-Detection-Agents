@@ -1,12 +1,47 @@
-import { useState } from 'react'
-import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
+﻿import { useState } from 'react'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { MapStudents } from './components/MapStudents.tsx'
 import { SelectFiles } from './components/SelectFiles.tsx'
 import { UploadResults } from './components/UploadResults.tsx'
 
+const steps = ['Select files', 'Map students', 'Results']
+
 export function BatchUploadPage() {
+  const [step, setStep] = useState(0)
   const [files, setFiles] = useState<string[]>([])
-  return <><PageHeader eyebrow="Lecturer workspace" title="Batch upload" description="Preview multi-file mapping. Files remain in the browser." /><Panel title="Select source files" description="Explicit mock · filenames only; file contents are not read."><SelectFiles files={files} onSelect={setFiles} />{files.length ? <MapStudents files={files} /> : <FeedbackState kind="empty" title="No files selected" message="Choose files to preview the mapping step." />}<UploadResults files={files} /></Panel></>
+  const [codes, setCodes] = useState<string[]>([])
+
+  function select(names: string[]) {
+    setFiles(names)
+    setCodes(names.map(() => ''))
+  }
+
+  return (
+    <>
+      <PageHeader eyebrow="Mock data" title="Batch upload"
+        description="Use synthetic files and student codes. Only filenames are read. Nothing is sent to the server." />
+      <ol className="stepper batch-steps" aria-label="Batch upload progress">
+        {steps.map((label, index) => (
+          <li key={label} aria-current={step === index ? 'step' : undefined}
+            className={step === index ? 'step-item is-current' : 'step-item'}>
+            <span>{index + 1}</span>{label}
+          </li>
+        ))}
+      </ol>
+      <Panel title={steps[step]} className="batch-panel">
+        {step === 0 && <SelectFiles files={files} onSelect={select} onNext={() => setStep(1)} />}
+        {step === 1 && (
+          <MapStudents files={files} codes={codes} onChange={setCodes}
+            onBack={() => setStep(0)} onNext={() => setStep(2)} />
+        )}
+        {step === 2 && (
+          <UploadResults files={files} codes={codes} onReset={() => {
+            select([])
+            setStep(0)
+          }} />
+        )}
+      </Panel>
+    </>
+  )
 }
