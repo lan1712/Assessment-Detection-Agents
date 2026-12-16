@@ -6,14 +6,14 @@ import { useTheme } from '../shared/hooks/useTheme.ts'
 
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const { user, signOut, mode } = useAuth()
+  const { user, signOut, mode, loading } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   if (!user) return null
   const role: UserRole = user.role
   const groups = role === 'student' ? studentNavigation : lecturerNavigation
 
-  const handleLogout = () => {
-    signOut()
+  const handleLogout = async () => {
+    await signOut()
     navigate('/login', { replace: true })
   }
 
@@ -24,7 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="topbar-tools">
           <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : 'Auth PoC API'}</span>
           <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button"><span aria-hidden="true">{isDark ? '☀' : '◐'}</span><span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span></button>
-          <button className="button button-secondary logout-button" onClick={handleLogout} type="button">Log out</button>
+          <button className="button button-secondary logout-button" disabled={loading} onClick={handleLogout} type="button">Log out</button>
         </div>
       </header>
       <div className="workspace-layout">

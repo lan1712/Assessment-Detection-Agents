@@ -1,43 +1,48 @@
-# Frontend — REVIEW
+﻿# Codentity web
 
-One React SPA with Student and Lecturer layouts. The current UI is a local presentation prototype built from reusable components and explicit demo data; it does not connect to a backend or persist changes.
+One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. Gradebook, submission review, similarity, Viva, review publication and job monitoring use explicit synthetic data. Publishing in the preview changes only in-memory mock state. It never updates Student results. Batch upload is a browser-only mapping preview.
 
-## Structure
+## Run locally
 
-- `src/layouts/`: shared role-aware application shell and navigation.
-- `src/shared/components/`: reusable page header, panel, status badge, metric card, table, and feedback states.
-- `src/features/auth/`: Auth provider, API adapter, login/register page, and auth session types.
-- `src/features/student/`: assignment pages and submission page, split by feature.
-- `src/features/lecturer/`: dashboard, assignment, gradebook, submission review, batch upload, and job components.
-- `src/shared/api/`: shared HTTP client and API errors. `src/shared/guards/` protects route access in the UI.
-- `src/mocks/fixtures/` and `src/mocks/handlers/`: synthetic preview data and explicit mock auth behavior. These are not API contract fixtures.
-
-Run from the repository root with Node 24 after the shared root lockfile has been coordinated and updated:
-
-```bash
-npm run dev --workspace apps/web
-```
-
-Do not use the local demo values as API fixtures or contract examples. Use approved synthetic HTTP fixtures when backend integration is authorized. Never show unpublished scores or internal job metadata in Student views. The file selection preview only displays filename and size; it does not read or upload source contents.
-
-## Auth integration status
-
-Set `VITE_AUTH_MODE=mock` for local synthetic login and registration; no credentials are sent or persisted. To use the Auth PoC adapter, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL` in an ignored local env file. The adapter calls `POST /api/v1/auth/login` and `GET /api/v1/auth/me`; registration remains mock-only because the PoC has no registration route. The UI keeps the bearer token in memory and logout clears that local session; it does not revoke a server token.
-
-For local API mode, set `VITE_AUTH_MODE=api` and `VITE_API_BASE_URL=/` in `apps/web/.env.local` and restart Vite. The development proxy forwards auth requests to the local backend at `http://127.0.0.1:3000`. Use synthetic accounts only. The adapter reads `data.access_token` from login, `data` from the profile and `error.message` on failure. Run `node --test apps/web/tests/auth-api.test.mjs` from the repository root to check the mapping offline.
-
-The assigned W23 issue and private Lite Pack remain the source for approved behavior. Keep P0 before P1, record actual verification output, and request independent review. G0 remains OPEN.
-
-## W23 Login and Viva checks (#27)
-
-Run from the repository root after installing the existing locked dependencies with Node 24.
+Use Node 24 and the repository's locked dependencies. Run commands from the repository root. A clean checkout needs `npm ci` first.
 
 ```sh
-node --test apps/web/tests/*.test.mjs
-npm run typecheck --workspace=apps/web
-npm run build --workspace=apps/web
+npm run dev --workspace=apps/web
 ```
 
-The integration test runs the current web adapter against the backend Auth router on a temporary loopback port. Users and token revocation checks are synthetic and in memory. It needs no database, Redis or local credentials.
+For API mode, set the following values in the untracked `apps/web/.env.local` and restart Vite.
 
-The rendering test checks the current lecturer review and student assignment detail with synthetic prompts. It does not verify risk-dependent question selection, evidence lines or live grading. Track that integration in #56.
+```dotenv
+VITE_AUTH_MODE=api
+VITE_API_BASE_URL=/
+```
+
+Vite proxies Auth and Assignment requests, including nested submission routes, to `http://127.0.0.1:3000`. Follow the [backend PoC setup](../backend/README.md) for local MySQL, Redis and synthetic accounts. Submission intake also requires a valid deployment epoch and capacity configured on the backend. Never put backend secrets in Vite variables.
+
+Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. Sessions are in memory. A 401 for the active token clears the session and returns the user to login.
+
+## Workflows
+
+- Lecturer can create or resume a draft, save public and hidden tests, save a rubric totaling 10 points and open the assignment with a future deadline. Save the one-time join code privately when it appears.
+- Student can join, browse all assignment pages, view public examples, and select or drop one .cpp or .py file up to 256 KiB matching the assignment language. The read-only preview decodes UTF-8 locally, displays line numbers and treats all source as plain text. Replacing the file clears the review confirmation. Only the final Submit file action sends the original file as multipart form data.
+- Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.
+- My Result shows the submission status and published feedback with rubric labels. A manually adjusted score can have no criterion breakdown. The backend must omit unpublished results, hidden tests, Viva answers and internal diagnostics from Student responses.
+- Lecturer mock review supports filtering, similarity evidence, Viva questions and a local review workflow. Similarity is a review signal. At `/lecturer/jobs`, use `?scenario=empty` or `?scenario=error` to inspect mock states. View and Recover are disabled.
+
+## Verification
+
+```sh
+npm run typecheck --workspace=apps/web
+npm run build --workspace=apps/web
+node --test --test-concurrency=1 apps/web/tests/*.test.mjs
+```
+
+Serial execution avoids Vite server conflicts. The tests cover route guards, Student projection, multipart submission, status mapping, assignment workflows and mock review. The local Auth router test uses synthetic in-memory users. It does not exercise the database.
+
+## Step 6 browser evidence
+
+On 2026-12-15, headless Chrome used the built SPA and a dedicated loopback API connected to PoC MySQL and Redis. Both synthetic roles signed in and logged out successfully. Lecturer created a Python draft (201), saved tests and rubric (200 each) and opened the assignment (200). Student joined (200). The initial submission lookup returned 404 as expected. Uploading a comment-only `echo.py` returned 201 and reading the receipt returned 200. The check ended at intake. It did not run a worker, evaluate code or verify live grading.
+
+Local screenshots are kept under `apps/web/evidence/step6/` outside the commit. Login, wizard, Student list, detail, upload and receipt used the PoC API. Files ending in `-mock.png` show synthetic Gradebook, Review, Jobs and a published My Result example. The last example used a separate synthetic HTTP server. No production publishing was exercised.
+
+Keep screenshots and role materials private. G0 remains open.

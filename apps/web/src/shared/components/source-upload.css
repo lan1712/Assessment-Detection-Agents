@@ -1,0 +1,83 @@
+﻿.stepper.batch-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.batch-panel, .submit-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.batch-panel .check-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.batch-panel .mapping-row input[aria-invalid=true] {
+  border-color: var(--amber);
+}
+
+.file-drop.is-dragging, .file-drop:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  background: var(--primary-soft);
+}
+
+.submit-panel .file-drop > span:not(.upload-icon),
+.batch-panel .file-drop > span:not(.upload-icon) {
+  color: var(--text-soft);
+  font-size: 0.85rem;
+}
+
+.submit-panel .file-row > :is(.file-type, button) { flex: none; }
+.submit-panel .file-row > span:nth-child(2) { min-width: 0; }
+
+.preview-section { margin-top: 1.25rem; }
+.preview-section h3 { font-size: 1rem; font-weight: 600; }
+
+.source-preview {
+  display: flex;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 1rem;
+  margin: 0.6rem 0 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #151c31;
+  color: #edf1ff;
+  font: 0.875rem/1.7 Consolas, monospace;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.source-preview span {
+  user-select: none;
+  text-align: right;
+  padding-right: 1rem;
+  color: #abb6d5;
+}
+
+.source-preview code { font: inherit; }
+.app-root[data-theme=dark] .batch-steps .is-current > span,
+.app-root[data-theme=dark] :is(.batch-panel, .submit-panel) .button-primary {
+  color: #101324;
+}
+
+@media (max-width: 600px) {
+  .batch-steps .step-item {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    padding: 8px 3px;
+    gap: 5px;
+  }
+  .batch-panel .mapping-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .batch-panel .mapping-row > span:first-child { grid-column: 1 / -1; }
+  .batch-panel .mapping-row input { font-size: 16px; }
+  .submit-panel .form-actions, .batch-panel .form-actions { flex-wrap: wrap; }
+}
