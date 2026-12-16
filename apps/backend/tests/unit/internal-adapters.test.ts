@@ -28,10 +28,10 @@ for (const stage of ['JUDGE', 'STATIC'] as const) {
       sent = JSON.parse(body);
       send(res, 200, response);
     });
-    const adapter = new JudgeAdapter({baseUrl, apiKey: KEY});
+    const adapter = new JudgeAdapter({ baseUrl, apiKey: KEY });
     const stale = { ...inputFrom(request), generation: 1, fencing_token: '1' };
     await assert.rejects(stage === 'JUDGE' ? adapter.judge(job, stale) : adapter.static(job, stale),
-      {code: 'IDENTITY_MISMATCH'});
+      { code: 'IDENTITY_MISMATCH' });
     assert.equal(sent.generation, 2);
     assert.equal(sent.fencing_token, '8');
   });
@@ -78,10 +78,26 @@ describe('Judge: Job DTO -> request tái tạo ĐÚNG fixture RC1; response fixt
       let seen: Record<string, unknown> = {};
       let seenKey: string | undefined;
       const baseUrl = await stub((req, body, res) => { seen = JSON.parse(body); seenKey = req.headers['x-internal-api-key'] as string; send(res, 200, response); });
-      const out = await new JudgeAdapter({ baseUrl, apiKey: KEY }).judge(jobFrom(request), inputFrom(request));
+      const adapter = new JudgeAdapter({ baseUrl, apiKey: KEY });
+      const out = await adapter.judge(jobFrom(request), inputFrom(request));
       assert.deepEqual(seen, request); // request sinh từ Job DTO trùng fixture
       assert.equal(seenKey, KEY);
       assert.deepEqual(out.data, response.data);
+
+      // Regression: input có chứa generation/fencing_token khác cũng không được ghi đè identity từ Job DTO
+      const poisoned = {
+        ...inputFrom(request),
+        job_id: '99999999-9999-4999-8999-999999999999',
+        generation: 99,
+        fencing_token: '999',
+        submission_id: '88888888-8888-4888-8888-888888888888',
+        deployment_epoch: '77777777-7777-4777-8777-777777777777',
+        schema_version: '0.9',
+      } as unknown as JudgeInput;
+      const outRetry = await adapter.judge(jobFrom(request), poisoned);
+      assert.deepEqual(seen, request);
+      assert.equal(outRetry.requestSent.generation, request.generation);
+      assert.equal(outRetry.requestSent.fencing_token, request.fencing_token);
     });
   }
 
@@ -163,6 +179,23 @@ describe('Judge/Static: ánh xạ lỗi và kiểm identity (stub)', () => {
     const out = await adapter.static(jobFrom(request, 'STATIC'), { source_sha256: request.source_sha256, language: 'cpp', source_code: request.source_code });
     assert.deepEqual(seen, { schema_version: '1.1', ...id, language: 'cpp', source_code: request.source_code });
     assert.equal(out.data.parse_status, 'OK');
+
+    // Regression: input có chứa generation/fencing_token khác cũng không được ghi đè identity từ Job DTO
+    const poisonedStatic = {
+      source_sha256: request.source_sha256,
+      language: 'cpp' as const,
+      source_code: request.source_code,
+      job_id: '99999999-9999-4999-8999-999999999999',
+      generation: 99,
+      fencing_token: '999',
+      submission_id: '88888888-8888-4888-8888-888888888888',
+      deployment_epoch: '77777777-7777-4777-8777-777777777777',
+      schema_version: '0.9',
+    };
+    const outRetry = await adapter.static(jobFrom(request, 'STATIC'), poisonedStatic);
+    assert.deepEqual(seen, { schema_version: '1.1', ...id, language: 'cpp', source_code: request.source_code });
+    assert.equal(outRetry.requestSent.generation, 1);
+    assert.equal(outRetry.requestSent.fencing_token, '1');
   });
 });
 
