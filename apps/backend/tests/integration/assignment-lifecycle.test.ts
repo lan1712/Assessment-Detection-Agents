@@ -41,6 +41,15 @@ test('Assignment MVP HTTP — repository mock synthetic, không phải DB integr
     await t.test('PUT rubric trả decimal string chuẩn hai số', async () => {
       const r = await request(path + '/rubric', 'PUT', { criteria: validRubric }); assert.equal(r.status, 200); assert.deepEqual((await r.json()).data.criteria, validRubric); assert.deepEqual(criteria, validRubric);
     });
+    for (const criterion_key of ['style', 'Correctness', 'CORRECTNESS']) {
+      await t.test(`Rubric tổng 10 thiếu key chính xác correctness bị từ chối: ${criterion_key}`, async () => {
+        const before = structuredClone(criteria);
+        const r = await request(path + '/rubric', 'PUT', { criteria: [{ ...validRubric[0], criterion_key, max_score: '10.00' }] });
+        assert.equal(r.status, 422);
+        assert.equal((await r.json()).error.code, 'INVALID_RUBRIC');
+        assert.deepEqual(criteria, before, 'Rubric không hợp lệ không được ghi đè dữ liệu cũ');
+      });
+    }
     for (const body of [{}, { title: ' ' }, { owner: lecturer.id }, { status: 'OPEN' }, { language: 'js' }, { deadline_at: '2026-02-30T00:00:00Z' }, { template_code: 1 }]) {
       await t.test('PATCH malformed/privilege fields bị chặn', async () => { const r = await request(path, 'PATCH', body); assert.ok([400, 422].includes(r.status)); });
     }
@@ -51,7 +60,7 @@ test('Assignment MVP HTTP — repository mock synthetic, không phải DB integr
       await t.test('Rubric sai decimal/tổng/key trùng/count bị chặn', async () => { assert.equal((await request(path + '/rubric', 'PUT', { criteria: input })).status, 422); });
     }
     await t.test('Rubric key phân biệt hoa/thường như cột utf8mb4_bin', async () => {
-      const r = await request(path + '/rubric', 'PUT', { criteria: [{ ...validRubric[0], criterion_key: 'a' }, { ...validRubric[1], criterion_key: 'A' }] }); assert.equal(r.status, 200);
+      const r = await request(path + '/rubric', 'PUT', { criteria: [{ ...validRubric[0], max_score: '5.00' }, { ...validRubric[1], criterion_key: 'a' }, { ...validRubric[1], criterion_key: 'A' }] }); assert.equal(r.status, 200);
     });
     await t.test('Chặn role và thiếu token trên các mutation', async () => {
       for (const [suffix, method, body] of [[path, 'PATCH', {}], [path + '/test-cases', 'PUT', {}], [path + '/rubric', 'PUT', {}], [path + '/open', 'POST', undefined]] as const) {
