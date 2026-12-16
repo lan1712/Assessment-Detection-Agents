@@ -24,6 +24,6 @@ export async function registerWithApi(input: AuthRegistrationRequest): Promise<A
 }
 
 export async function logoutWithApi(accessToken: string): Promise<void> {
-  const response = await apiRequest<AuthResponse<{ logged_out: boolean }>>('/api/v1/auth/logout', { method: 'POST', token: accessToken })
+  const response = await apiRequest<AuthResponse<{ logged_out: boolean }>>('/api/v1/auth/logout', { method: 'POST', token: accessToken, headers: { 'X-Auth-Request': '1' } })
   if (!response?.success || response.data?.logged_out !== true) throw new Error('Logout could not be confirmed by the server.')
 }

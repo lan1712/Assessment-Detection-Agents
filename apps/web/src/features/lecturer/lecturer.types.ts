@@ -1,9 +1,10 @@
 export type LecturerAssignment = { id: string; title: string; language: string; dueLabel: string; status: 'Open' | 'Grading' | 'Draft' | 'Completed'; submissions: number }
 export type GradebookRow = {
   id: string
+  mockEvidence?: boolean
   assignmentTitle: string
   learner: string
-  verdict: 'Accepted' | 'Wrong answer' | 'Pending'
+  verdict: string
   tests: string
   risk: 'Low' | 'Medium' | 'High' | 'None'
   aiScore: string | null

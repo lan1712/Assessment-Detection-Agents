@@ -9,6 +9,7 @@ import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { getAssignment, listAllAssignments } from '../assignments/assignment.api.ts'
 import type { StudentAssignmentDetail, StudentAssignmentSummary } from '../assignments/assignment.types.ts'
+import { SubmittedSource } from './SubmittedSource.tsx'
 import { SourcePreview } from './SourcePreview.tsx'
 import { getMySubmission, submitSolution } from './submission.api.ts'
 import { submissionStatusLabel, submissionStatusTone } from './submissionPresentation.ts'
@@ -238,6 +239,7 @@ export function SubmitSolutionPage() {
       <div className="submission-status-heading"><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge><span>Received {new Date(submission.submission.accepted_at).toLocaleString()}</span></div>
       <p className="body-copy">Submission ID: <code>{submission.submission.id}</code></p>
       {submission.processing_status === 'PROCESSING_ERROR' && <p className="assignment-review-note">Processing did not complete. Contact your lecturer for help; internal diagnostics are not shown here.</p>}
+      <SubmittedSource key={submission.submission.id} assignment={assignment.id} submission={submission.submission.id} />
       {submission.result && <div className="student-published-result"><span>Published final score</span><strong>{submission.result.final_score} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">The lecturer adjusted the final score; criterion-level scores are not available.</p>}<Link className="text-link" to="/student/results">Open My Result <span aria-hidden="true">→</span></Link></div>}
       {submission.sandbox && <div className="detail-pair"><span>Public test cases</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} passed · {submission.sandbox.verdict}</strong></div>}
       <div className="form-actions"><button className="button button-secondary" disabled={statusLoading} onClick={() => void refreshSubmission()} type="button">Refresh status</button><Link className="button button-secondary" to="/student/results">My Result</Link></div>

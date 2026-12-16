@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
-import { createDraft, getAssignment, openAssignment, replaceRubric, replaceTestCases, updateDraft } from './assignment.api.ts'
+import { createDraft, getAssignment, hasCorrectness, openAssignment, replaceRubric, replaceTestCases, updateDraft } from './assignment.api.ts'
 import { assignmentDraftResumeStep, invalidateWizardProgress } from './assignmentWizardProgress.ts'
 import type { AssignmentDraftInput, AssignmentRubricCriterion, AssignmentSummary, AssignmentTestCase } from './assignment.types.ts'
 
@@ -59,7 +59,7 @@ export function CreateAssignmentPage() {
       setTemplateCode(detail.template_code)
       setTestCases(detail.test_cases)
       setCriteria(detail.rubric)
-      const resumeStep = assignmentDraftResumeStep(detail.test_cases.length, detail.rubric.length)
+      const resumeStep = assignmentDraftResumeStep(detail.test_cases.length, hasCorrectness(detail.rubric) ? detail.rubric.length : 0)
       setStep(resumeStep)
       setHighestStep(resumeStep)
     }).catch(cause => {
@@ -81,7 +81,7 @@ export function CreateAssignmentPage() {
   const apiToken = accessToken
 
   const rubricTotal = criteria.reduce((total, item) => total + (rubricScoreCents(item.max_score) ?? 0), 0)
-  const rubricIsValid = criteria.length >= 1
+  const rubricIsValid = hasCorrectness(criteria)
     && criteria.length <= 10
     && criteria.every(item => item.criterion_key.trim() && item.criterion_key === item.criterion_key.trim() && item.label.trim() && rubricScoreCents(item.max_score) !== null && (rubricScoreCents(item.max_score) ?? 0) > 0)
     && new Set(criteria.map(item => item.criterion_key)).size === criteria.length
@@ -128,7 +128,7 @@ export function CreateAssignmentPage() {
       }
 
       if (step === 2) {
-        if (!rubricIsValid) throw new Error('Rubric must have 1–10 unique criteria, positive scores, and a total of exactly 10 points.')
+        if (!rubricIsValid) throw new Error('Rubric must include correctness and have 1–10 unique criteria, positive scores, and a total of exactly 10 points.')
         await replaceRubric(apiToken, draft.id, criteria)
         setHighestStep(current => Math.max(current, 3))
         setStep(3)
@@ -203,6 +203,7 @@ export function CreateAssignmentPage() {
       </div>}
 
       {!joinCode && step === 2 && <div className="assignment-form-list">
+        <p className="body-copy">Include the exact key <code>correctness</code>. All criteria must total 10 points.</p>
         {criteria.map((item, index) => <fieldset className="assignment-form-card rubric-form-card" key={index}>
           <legend>Criterion {index + 1}</legend>
           <label className="field">Key<input maxLength={64} onChange={event => updateCriterion(index, 'criterion_key', event.target.value)} value={item.criterion_key} /></label>
@@ -211,7 +212,7 @@ export function CreateAssignmentPage() {
           <label className="field">Points<input inputMode="decimal" onChange={event => updateCriterion(index, 'max_score', event.target.value)} value={item.max_score} /></label>
           <button className="button button-secondary button-small" onClick={() => { setCriteria(current => current.filter((_, itemIndex) => itemIndex !== index)); setHighestStep(current => Math.min(current, 2)) }} type="button">Remove criterion</button>
         </fieldset>)}
-        <button className="button button-secondary" disabled={criteria.length >= 10} onClick={() => { setCriteria(current => [...current, { criterion_key: '', label: '', description: '', max_score: '' }]); setHighestStep(current => Math.min(current, 2)) }} type="button">+ Add criterion</button>
+        <button className="button button-secondary" disabled={criteria.length >= 10} onClick={() => { setCriteria(current => [...current, { criterion_key: hasCorrectness(current) ? '' : 'correctness', label: hasCorrectness(current) ? '' : 'Correctness', description: '', max_score: '' }]); setHighestStep(current => Math.min(current, 2)) }} type="button">+ Add criterion</button>
         <p className={`rubric-total${rubricTotal === 1000 ? ' is-valid' : ''}`}>Total: {(rubricTotal / 100).toFixed(2)} / 10.00 points</p>
       </div>}
 

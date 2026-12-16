@@ -23,7 +23,7 @@ import { FeedbackState } from './shared/components/FeedbackState.tsx'
 const SubmissionReviewPage = lazy(() => import('./features/lecturer/submissions/SubmissionReviewPage.tsx').then(module => ({ default: module.SubmissionReviewPage })))
 
 function WorkspaceRoutes() {
-  const { user } = useAuth()
+  const { user, mode } = useAuth()
   if (!user) return null
 
   return <AppShell>
@@ -41,9 +41,16 @@ function WorkspaceRoutes() {
         <Route path="/lecturer/assignments/:assignmentId/edit" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/new" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
         <Route path="/lecturer/gradebook" element={<RoleGuard role="lecturer"><GradebookPage /></RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId" element={
+          <RoleGuard role="lecturer">
+            <Suspense fallback={<FeedbackState kind="loading" title="Loading review" message="Fetching review tools." />}>
+              <SubmissionReviewPage />
+            </Suspense>
+          </RoleGuard>
+        } />
         <Route path="/lecturer/submissions/:submissionId" element={<RoleGuard role="lecturer"><Suspense fallback={<FeedbackState kind="loading" title="Loading review tools" message="Preparing the Lecturer-only review workspace." />}><SubmissionReviewPage /></Suspense></RoleGuard>} />
         <Route path="/lecturer/batch-upload" element={<RoleGuard role="lecturer"><BatchUploadPage /></RoleGuard>} />
-        <Route path="/lecturer/jobs" element={<RoleGuard role="lecturer"><JobMonitoringPage /></RoleGuard>} />
+        <Route path="/lecturer/jobs" element={<RoleGuard role="lecturer">{mode === 'mock' ? <JobMonitoringPage /> : <GradebookPage jobs />}</RoleGuard>} />
         <Route path="*" element={<Navigate replace to={user.role === 'lecturer' ? '/lecturer' : '/student/assignments'} />} />
     </Routes>
   </AppShell>

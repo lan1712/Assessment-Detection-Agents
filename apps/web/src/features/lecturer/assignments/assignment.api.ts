@@ -45,7 +45,12 @@ export async function replaceTestCases(token: string, assignmentId: string, test
   return unwrap(response).test_cases
 }
 
+export function hasCorrectness(criteria: AssignmentRubricCriterion[]) {
+  return criteria.some(item => item.criterion_key === 'correctness')
+}
+
 export async function replaceRubric(token: string, assignmentId: string, criteria: AssignmentRubricCriterion[]): Promise<AssignmentRubricCriterion[]> {
+  if (!hasCorrectness(criteria)) throw new Error('The rubric requires the exact key correctness.')
   const response = await apiRequest<AssignmentApiResponse<{ criteria: AssignmentRubricCriterion[] }>>(`${assignmentsPath}/${assignmentId}/rubric`, {
     method: 'PUT',
     token,
