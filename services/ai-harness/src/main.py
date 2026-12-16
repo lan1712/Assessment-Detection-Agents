@@ -1,4 +1,4 @@
-"""FastAPI app factory for the local, single-process Mock AI Harness."""
+"""FastAPI app factory for the local, single-process AI Harness."""
 from uuid import uuid4
 
 from fastapi import FastAPI

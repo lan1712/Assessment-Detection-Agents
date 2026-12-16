@@ -5,3 +5,6 @@
 apps/backend/prisma/schema_bootstrap_REVIEW.sql text eol=lf
 contracts/fixtures/** -text
 research/datasets/** -text
+
+# Preserve native deployment checksums across platforms
+services/judge/deploy/native/** text eol=lf

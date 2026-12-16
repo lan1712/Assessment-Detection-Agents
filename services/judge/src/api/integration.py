@@ -117,6 +117,10 @@ STATIC_REQUEST_FIELDS = frozenset(
 class JudgeTechnicalError(RuntimeError):
     """Judge is unavailable without accepted evidence."""
 
+    def __init__(self, message, *, retryable=False):
+        super().__init__(message)
+        self.retryable = retryable is True
+
 
 class StaticTechnicalError(RuntimeError):
     """Static analysis failed without accepted evidence."""

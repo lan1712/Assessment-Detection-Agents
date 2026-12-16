@@ -1,0 +1,2086 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.1"
+    },
+    "mode": {
+      "enum": [
+        "OFFICIAL",
+        "RESEARCH"
+      ]
+    },
+    "experiment_method": {
+      "enum": [
+        null,
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "assignment_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "submission_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sample_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dataset_sha256": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "replicate_no": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "language": {
+      "enum": [
+        "cpp",
+        "python"
+      ]
+    },
+    "source_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 262144
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "problem_statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65535
+    },
+    "rubric": {
+      "type": "object",
+      "properties": {
+        "rubric_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "criterion_key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "description": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 65535
+              },
+              "max_score": {
+                "type": "string",
+                "pattern": "^(?:[0-9]\\.[0-9]{2}|10\\.00)$"
+              },
+              "ordinal": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              }
+            },
+            "required": [
+              "criterion_key",
+              "label",
+              "description",
+              "max_score",
+              "ordinal"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "rubric_id",
+        "version",
+        "criteria"
+      ],
+      "additionalProperties": false
+    },
+    "sandbox_evidence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sandbox_result_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "test_set_hash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "judge_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "resource_profile": {
+              "enum": [
+                "cpp-v1",
+                "python-v1"
+              ]
+            },
+            "verdict": {
+              "enum": [
+                "AC",
+                "WA",
+                "TLE",
+                "MLE",
+                "CE",
+                "RE",
+                "OLE"
+              ]
+            },
+            "passed_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30
+            },
+            "total_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            "test_results": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "test_case_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "ordinal": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "verdict": {
+                    "enum": [
+                      "AC",
+                      "WA",
+                      "TLE",
+                      "MLE",
+                      "RE",
+                      "OLE",
+                      "NOT_RUN"
+                    ]
+                  },
+                  "runtime_ms": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "memory_kib": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "weight": {
+                    "const": 1
+                  }
+                },
+                "required": [
+                  "test_case_id",
+                  "ordinal",
+                  "verdict",
+                  "runtime_ms",
+                  "memory_kib",
+                  "weight"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 30
+            },
+            "correctness_score": {
+              "type": "string",
+              "pattern": "^(?:[0-9]\\.[0-9]{2}|10\\.00)$"
+            }
+          },
+          "required": [
+            "sandbox_result_id",
+            "source_sha256",
+            "test_set_hash",
+            "judge_version",
+            "resource_profile",
+            "verdict",
+            "passed_count",
+            "total_count",
+            "test_results",
+            "correctness_score"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "static_evidence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code_metrics_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "parse_status": {
+              "type": "string",
+              "enum": [
+                "OK",
+                "PARTIAL"
+              ]
+            },
+            "metrics": {
+              "type": "object",
+              "properties": {
+                "loc": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "function_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "max_loop_depth": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "loc",
+                "function_count",
+                "max_loop_depth"
+              ],
+              "additionalProperties": false
+            },
+            "style_issues": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "rule_id": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "error"
+                    ]
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "column": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "rule_id",
+                  "severity",
+                  "line",
+                  "column",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 100
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "rule_id": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "info",
+                      "warning",
+                      "error"
+                    ]
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "column": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "required": [
+                  "rule_id",
+                  "severity",
+                  "line",
+                  "column",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 100
+            },
+            "style_issues_truncated": {
+              "type": "boolean"
+            },
+            "diagnostics_truncated": {
+              "type": "boolean"
+            },
+            "analysis_version": {
+              "type": "string"
+            },
+            "grammar_version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code_metrics_id",
+            "source_sha256",
+            "parse_status",
+            "metrics",
+            "style_issues",
+            "diagnostics",
+            "style_issues_truncated",
+            "diagnostics_truncated",
+            "analysis_version",
+            "grammar_version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "similarity_evidence": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "similarity_result_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "selected_attempt_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "scan_batch_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "provider_profile_sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "max_similarity": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{1,2}\\.[0-9]{2}|100\\.00)$"
+            },
+            "risk_level": {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "matched_lines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 262144
+                  },
+                  "to_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 262144
+                  }
+                },
+                "required": [
+                  "from_line",
+                  "to_line"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 262144
+            },
+            "ai_explanation": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "similarity_result_id",
+            "selected_attempt_id",
+            "scan_batch_id",
+            "provider_profile_sha256",
+            "max_similarity",
+            "risk_level",
+            "matched_lines",
+            "ai_explanation"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "risk_level": {
+                    "const": "high"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "matched_lines": {
+                    "minItems": 1
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prompt_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "prompt_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "model_profile": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "enum": [
+            "OPENAI",
+            "ANTHROPIC",
+            "MOCK",
+            "GEMINI"
+          ]
+        },
+        "model_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sdk_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "temperature": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "top_p": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+(?:\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seed": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_output_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4000
+            }
+          },
+          "required": [
+            "temperature",
+            "top_p",
+            "seed",
+            "max_output_tokens"
+          ],
+          "additionalProperties": false
+        },
+        "renderer_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "tool_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "validator_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "policy_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "price_schedule_sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "provider",
+        "model_id",
+        "sdk_version",
+        "parameters",
+        "renderer_version",
+        "tool_version",
+        "validator_version",
+        "policy_sha256",
+        "price_schedule_sha256"
+      ],
+      "additionalProperties": false
+    },
+    "profile_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "mode",
+    "experiment_method",
+    "assignment_id",
+    "submission_id",
+    "sample_id",
+    "dataset_sha256",
+    "replicate_no",
+    "language",
+    "source_code",
+    "source_sha256",
+    "problem_statement",
+    "rubric",
+    "sandbox_evidence",
+    "static_evidence",
+    "similarity_evidence",
+    "prompt_version",
+    "prompt_sha256",
+    "model_profile",
+    "profile_sha256"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "OFFICIAL"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "experiment_method": {
+            "type": "null"
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submission_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sample_id": {
+            "type": "null"
+          },
+          "dataset_sha256": {
+            "type": "null"
+          },
+          "replicate_no": {
+            "type": "null"
+          },
+          "sandbox_evidence": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sandbox_result_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "test_set_hash": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "judge_version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "resource_profile": {
+                    "enum": [
+                      "cpp-v1",
+                      "python-v1"
+                    ]
+                  },
+                  "verdict": {
+                    "enum": [
+                      "AC",
+                      "WA",
+                      "TLE",
+                      "MLE",
+                      "CE",
+                      "RE",
+                      "OLE"
+                    ]
+                  },
+                  "passed_count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30
+                  },
+                  "total_count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  },
+                  "test_results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "test_case_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "ordinal": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 30
+                        },
+                        "verdict": {
+                          "enum": [
+                            "AC",
+                            "WA",
+                            "TLE",
+                            "MLE",
+                            "RE",
+                            "OLE",
+                            "NOT_RUN"
+                          ]
+                        },
+                        "runtime_ms": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "memory_kib": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "weight": {
+                          "const": 1
+                        }
+                      },
+                      "required": [
+                        "test_case_id",
+                        "ordinal",
+                        "verdict",
+                        "runtime_ms",
+                        "memory_kib",
+                        "weight"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 30
+                  },
+                  "correctness_score": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]\\.[0-9]{2}|10\\.00)$"
+                  }
+                },
+                "required": [
+                  "sandbox_result_id",
+                  "source_sha256",
+                  "test_set_hash",
+                  "judge_version",
+                  "resource_profile",
+                  "verdict",
+                  "passed_count",
+                  "total_count",
+                  "test_results",
+                  "correctness_score"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "properties": {
+                  "sandbox_result_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ]
+          },
+          "static_evidence": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code_metrics_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "parse_status": {
+                    "type": "string",
+                    "enum": [
+                      "OK",
+                      "PARTIAL"
+                    ]
+                  },
+                  "metrics": {
+                    "type": "object",
+                    "properties": {
+                      "loc": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "function_count": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "max_loop_depth": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "loc",
+                      "function_count",
+                      "max_loop_depth"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "style_issues": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rule_id": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string",
+                          "enum": [
+                            "info",
+                            "warning",
+                            "error"
+                          ]
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "column": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "message": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "required": [
+                        "rule_id",
+                        "severity",
+                        "line",
+                        "column",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 100
+                  },
+                  "diagnostics": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rule_id": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string",
+                          "enum": [
+                            "info",
+                            "warning",
+                            "error"
+                          ]
+                        },
+                        "line": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "column": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "message": {
+                          "type": "string",
+                          "maxLength": 512
+                        }
+                      },
+                      "required": [
+                        "rule_id",
+                        "severity",
+                        "line",
+                        "column",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 100
+                  },
+                  "style_issues_truncated": {
+                    "type": "boolean"
+                  },
+                  "diagnostics_truncated": {
+                    "type": "boolean"
+                  },
+                  "analysis_version": {
+                    "type": "string"
+                  },
+                  "grammar_version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code_metrics_id",
+                  "source_sha256",
+                  "parse_status",
+                  "metrics",
+                  "style_issues",
+                  "diagnostics",
+                  "style_issues_truncated",
+                  "diagnostics_truncated",
+                  "analysis_version",
+                  "grammar_version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "properties": {
+                  "code_metrics_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ]
+          },
+          "similarity_evidence": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "similarity_result_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "selected_attempt_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "scan_batch_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "provider_profile_sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "max_similarity": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{1,2}\\.[0-9]{2}|100\\.00)$"
+                  },
+                  "risk_level": {
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high"
+                    ]
+                  },
+                  "matched_lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from_line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 262144
+                        },
+                        "to_line": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 262144
+                        }
+                      },
+                      "required": [
+                        "from_line",
+                        "to_line"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 262144
+                  },
+                  "ai_explanation": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "similarity_result_id",
+                  "selected_attempt_id",
+                  "scan_batch_id",
+                  "provider_profile_sha256",
+                  "max_similarity",
+                  "risk_level",
+                  "matched_lines",
+                  "ai_explanation"
+                ],
+                "additionalProperties": false,
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "risk_level": {
+                          "const": "high"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "matched_lines": {
+                          "minItems": 1
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "properties": {
+                  "similarity_result_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "selected_attempt_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "scan_batch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ]
+          },
+          "rubric": {
+            "properties": {
+              "rubric_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "experiment_method": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "sample_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "dataset_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "replicate_no": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "experiment_method": {
+            "const": "A"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sandbox_evidence": {
+            "type": "null"
+          },
+          "static_evidence": {
+            "type": "null"
+          },
+          "similarity_evidence": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "experiment_method": {
+            "const": "B"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sandbox_evidence": {
+            "type": "object",
+            "properties": {
+              "sandbox_result_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "test_set_hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "judge_version": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "resource_profile": {
+                "enum": [
+                  "cpp-v1",
+                  "python-v1"
+                ]
+              },
+              "verdict": {
+                "enum": [
+                  "AC",
+                  "WA",
+                  "TLE",
+                  "MLE",
+                  "CE",
+                  "RE",
+                  "OLE"
+                ]
+              },
+              "passed_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "total_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "test_results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "test_case_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "ordinal": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 30
+                    },
+                    "verdict": {
+                      "enum": [
+                        "AC",
+                        "WA",
+                        "TLE",
+                        "MLE",
+                        "RE",
+                        "OLE",
+                        "NOT_RUN"
+                      ]
+                    },
+                    "runtime_ms": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "memory_kib": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "weight": {
+                      "const": 1
+                    }
+                  },
+                  "required": [
+                    "test_case_id",
+                    "ordinal",
+                    "verdict",
+                    "runtime_ms",
+                    "memory_kib",
+                    "weight"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 30
+              },
+              "correctness_score": {
+                "type": "string",
+                "pattern": "^(?:[0-9]\\.[0-9]{2}|10\\.00)$"
+              }
+            },
+            "required": [
+              "sandbox_result_id",
+              "source_sha256",
+              "test_set_hash",
+              "judge_version",
+              "resource_profile",
+              "verdict",
+              "passed_count",
+              "total_count",
+              "test_results",
+              "correctness_score"
+            ],
+            "additionalProperties": false
+          },
+          "static_evidence": {
+            "type": "object",
+            "properties": {
+              "code_metrics_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "parse_status": {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "PARTIAL"
+                ]
+              },
+              "metrics": {
+                "type": "object",
+                "properties": {
+                  "loc": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "function_count": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "max_loop_depth": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "loc",
+                  "function_count",
+                  "max_loop_depth"
+                ],
+                "additionalProperties": false
+              },
+              "style_issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule_id": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warning",
+                        "error"
+                      ]
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "rule_id",
+                    "severity",
+                    "line",
+                    "column",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 100
+              },
+              "diagnostics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule_id": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warning",
+                        "error"
+                      ]
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "rule_id",
+                    "severity",
+                    "line",
+                    "column",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 100
+              },
+              "style_issues_truncated": {
+                "type": "boolean"
+              },
+              "diagnostics_truncated": {
+                "type": "boolean"
+              },
+              "analysis_version": {
+                "type": "string"
+              },
+              "grammar_version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code_metrics_id",
+              "source_sha256",
+              "parse_status",
+              "metrics",
+              "style_issues",
+              "diagnostics",
+              "style_issues_truncated",
+              "diagnostics_truncated",
+              "analysis_version",
+              "grammar_version"
+            ],
+            "additionalProperties": false
+          },
+          "similarity_evidence": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "experiment_method": {
+            "const": "C"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sandbox_evidence": {
+            "type": "object",
+            "properties": {
+              "sandbox_result_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "test_set_hash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "judge_version": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "resource_profile": {
+                "enum": [
+                  "cpp-v1",
+                  "python-v1"
+                ]
+              },
+              "verdict": {
+                "enum": [
+                  "AC",
+                  "WA",
+                  "TLE",
+                  "MLE",
+                  "CE",
+                  "RE",
+                  "OLE"
+                ]
+              },
+              "passed_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "total_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "test_results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "test_case_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "ordinal": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 30
+                    },
+                    "verdict": {
+                      "enum": [
+                        "AC",
+                        "WA",
+                        "TLE",
+                        "MLE",
+                        "RE",
+                        "OLE",
+                        "NOT_RUN"
+                      ]
+                    },
+                    "runtime_ms": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "memory_kib": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "weight": {
+                      "const": 1
+                    }
+                  },
+                  "required": [
+                    "test_case_id",
+                    "ordinal",
+                    "verdict",
+                    "runtime_ms",
+                    "memory_kib",
+                    "weight"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 30
+              },
+              "correctness_score": {
+                "type": "string",
+                "pattern": "^(?:[0-9]\\.[0-9]{2}|10\\.00)$"
+              }
+            },
+            "required": [
+              "sandbox_result_id",
+              "source_sha256",
+              "test_set_hash",
+              "judge_version",
+              "resource_profile",
+              "verdict",
+              "passed_count",
+              "total_count",
+              "test_results",
+              "correctness_score"
+            ],
+            "additionalProperties": false
+          },
+          "static_evidence": {
+            "type": "object",
+            "properties": {
+              "code_metrics_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "parse_status": {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "PARTIAL"
+                ]
+              },
+              "metrics": {
+                "type": "object",
+                "properties": {
+                  "loc": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "function_count": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "max_loop_depth": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "loc",
+                  "function_count",
+                  "max_loop_depth"
+                ],
+                "additionalProperties": false
+              },
+              "style_issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule_id": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warning",
+                        "error"
+                      ]
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "rule_id",
+                    "severity",
+                    "line",
+                    "column",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 100
+              },
+              "diagnostics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rule_id": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "info",
+                        "warning",
+                        "error"
+                      ]
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "column": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "rule_id",
+                    "severity",
+                    "line",
+                    "column",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 100
+              },
+              "style_issues_truncated": {
+                "type": "boolean"
+              },
+              "diagnostics_truncated": {
+                "type": "boolean"
+              },
+              "analysis_version": {
+                "type": "string"
+              },
+              "grammar_version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code_metrics_id",
+              "source_sha256",
+              "parse_status",
+              "metrics",
+              "style_issues",
+              "diagnostics",
+              "style_issues_truncated",
+              "diagnostics_truncated",
+              "analysis_version",
+              "grammar_version"
+            ],
+            "additionalProperties": false
+          },
+          "similarity_evidence": {
+            "type": "object",
+            "properties": {
+              "similarity_result_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "selected_attempt_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scan_batch_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "provider_profile_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "max_similarity": {
+                "type": "string",
+                "pattern": "^(?:[0-9]{1,2}\\.[0-9]{2}|100\\.00)$"
+              },
+              "risk_level": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "matched_lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from_line": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 262144
+                    },
+                    "to_line": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 262144
+                    }
+                  },
+                  "required": [
+                    "from_line",
+                    "to_line"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 262144
+              },
+              "ai_explanation": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "similarity_result_id",
+              "selected_attempt_id",
+              "scan_batch_id",
+              "provider_profile_sha256",
+              "max_similarity",
+              "risk_level",
+              "matched_lines",
+              "ai_explanation"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "risk_level": {
+                      "const": "high"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "matched_lines": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
