@@ -19,7 +19,50 @@ VITE_API_BASE_URL=/
 
 Vite proxies Auth and Assignment requests, including nested submission routes, to `http://127.0.0.1:3000`. Follow the [backend PoC setup](../backend/README.md) for local MySQL, Redis and synthetic accounts. Submission intake also requires a valid deployment epoch and capacity configured on the backend. Never put backend secrets in Vite variables.
 
-Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. Sessions are in memory. A 401 for the active token clears the session and returns the user to login.
+Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. Access tokens stay in memory; API mode restores the session from the backend's HttpOnly refresh cookie after reload. See the refresh flow below.
+
+## Giữ đăng nhập khi F5 và refresh token
+
+Nhánh `codex/feature-web-refresh-token` nối FE với backend refresh đã có trên main (#90), không sửa backend, schema hoặc dependency. Cookie và thời hạn tối đa7ngày do backend quản lý; frontend không lưu token vào localStorage/sessionStorage.
+
+Luồng chạy:
+
+```text
+Login → nhận access token và refresh cookie HttpOnly
+F5/mở tab → POST /auth/refresh → GET /auth/me → khôi phục user/role
+Gọi API → token gần hết hạn thì refresh trước khi gửi
+Logout → chờ backend thu hồi phiên và xóa cookie → về Login
+```
+
+Các đường dẫn trên nằm dưới `/api/v1`. Login/Refresh/Logout dùng `credentials: include`; Refresh và Logout gửi header `X-Auth-Request: 1`. JavaScript không đọc hoặc sao chép refresh cookie. Login, refresh và logout được xếp hàng; Web Locks đồng bộ các thao tác cookie giữa các tab trên trình duyệt hỗ trợ API này.
+
+Khi tải trang, UI hiển thị trạng thái khôi phục trước khi chạy route guard, nên giữ được đường dẫn đang mở thay vì chuyển về Login quá sớm. Refresh trả401 thì yêu cầu login;503/lỗi mạng thì hiện lỗi và nút Try again, không tự xóa phiên. Logout503 cũng giữ trạng thái đăng nhập và thông báo để thử lại.
+
+Shared HTTP client dùng access token mới nhất của phiên. Nếu JWT còn dưới30giây, client refresh trước khi gửi, áp dụng cả FormData. Khi nhận401 TOKEN_EXPIRED, các request dùng chung một refresh; GET/HEAD chỉ gửi lại tối đa1lần. Phản hồi401 đến chậm dùng token vừa được request khác làm mới. Thao tác ghi đã gửi như Submit/Review không tự gửi lại: token được gia hạn cho lần thao tác tiếp theo; đọc biên nhận/trạng thái để đối soát trước khi thử lại. Token bị thu hồi/TOKEN_INVALID không kích hoạt refresh lặp vô hạn. Kết quả cũ đến sau logout/đổi tài khoản bị bỏ qua để tránh cập nhật nhầm màn hình.
+
+Nếu trình duyệt không có Web Locks, chỉ đảm bảo xếp hàng trong một tab. Tránh refresh đồng thời nhiều tab trên môi trường đó: backend sẽ thu hồi family khi phát hiện dùng lại refresh token cũ. Chưa có logout-all, cookie production/CORS hoặc luồng refresh với dịch vụ ngoài máy trong thay đổi này.
+
+### Tự chạy và test
+
+1. Bật Docker/MySQL/Redis và backend có `/api/v1/auth/refresh`, theo README backend. Không chạy Worker/AI để thử Auth.
+2. Tạo `apps/web/.env.local` từ `.env.example`, dùng `VITE_AUTH_MODE=api` và `VITE_API_BASE_URL=/`, rồi chạy `npm run dev --workspace=apps/web`. Restart Vite sau khi sửa env. Dùng cùng host, ví dụ `http://127.0.0.1:5173`; proxy hiện có chuyển API tới backend3000. Nếu dùng cổng khác, cấu hình đúng AUTH_TRUSTED_ORIGINS ở backend.
+3. Login bằng tài khoản synthetic có trong DB local. Mở một trang được bảo vệ, F5: vẫn đúng tài khoản/role và đường dẫn. Mở thêm tab cùng host: phiên được khôi phục qua cookie.
+4. Trong Network, lúc F5 sẽ có POST Refresh rồi GET Me. Refresh dùng cookie và custom header; không cần Bearer token đã hết hạn. Không chụp hoặc công khai cookie/JWT.
+5. Logout rồi F5: phải ở Login. Tab khác sau khi gọi API hoặc F5 cũng phải nhận biết phiên đã bị thu hồi.
+6. Nếu backend/Redis ngừng hoạt động, Refresh/Logout phải hiển thị lỗi để thử lại; không kết luận logout thành công hoặc chuyển sang mock.
+
+### Các file chính
+
+- `features/auth/auth.api.ts`: Login/Register/Logout, refresh/me, single-flight và Web Locks.
+- `features/auth/AuthProvider.tsx`: trạng thái khôi phục, user/token trong bộ nhớ, kiểm tra phiên thay đổi và xử lý lỗi logout.
+- `shared/api/client.ts`: gửi cookie, refresh trước hạn, xử lý401, chống replay mutation và kết quả cũ.
+- `layouts/AppShell.tsx`: chỉ chuyển Login khi logout đã xác nhận; hiển thị lỗi nếu chưa thu hồi được phiên.
+- `features/auth/pages/AuthPage.tsx`: mô tả đúng việc có thể khôi phục phiên.
+- `tests/auth-refresh.test.mjs`: HTTP synthetic tests về bootstrap, song song,401 đến chậm, lỗi503, multipart và đổi tài khoản. Những test này mock ranh giới HTTP; smoke trình duyệt kiểm riêng với backend/MySQL/Redis thật.
+
+Smoke local đã dùng bản build FE5176/API3126 và2user synthetic riêng. Đã kiểm tra Student/Lecturer F5, giữ đường dẫn, hai tab reload đồng thời, logout rồi F5,503 khi restore/logout và Try again. TOKEN_EXPIRED/503 trong các ca lỗi được giả lập rõ ràng ở proxy test; không chờ60phút thật và không gọi AI/Worker. Dữ liệu/tiến trình thử được dọn sau kiểm tra. Cần TV5/TV2 review trước adoption; không tuyên bố G0/G1passed hoặc production readiness.
+
+Kiểm tra cuối:50test FE đạt,0lỗi; typecheck/build và git diff --check exit0. Test refresh gồm ca phản hồi cũ bị loại sau đổi tài khoản; đã kiểm tra lại login/F5/logout trên bản build cuối với backend/MySQL/Redis thật. AI DevKit lint offline chưa chạy được (ENOTCACHED); không tự tải hoặc re-init công cụ.
 
 ## Workflows
 
