@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.ts'
+import { ApiReview } from './ApiReview.tsx'
 import { useParams } from 'react-router'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
@@ -12,6 +14,16 @@ import { getMockReviewState, getMockSimilarityReport, getMockSubmissionDetail, g
 import type { LecturerSubmissionDetail, MockReviewState, MockSimilarityReport, MockVivaQuestion } from './submissionReview.types.ts'
 
 export function SubmissionReviewPage() {
+  const { mode, accessToken } = useAuth()
+  const { assignmentId, submissionId } = useParams()
+  if (mode === 'mock') return <MockReview />
+  if (!assignmentId || !submissionId || !accessToken) {
+    return <FeedbackState kind="error" title="Assignment required" message="Open this submission from the assignment gradebook." />
+  }
+  return <ApiReview key={assignmentId + submissionId} assignment={assignmentId} submission={submissionId} token={accessToken} />
+}
+
+function MockReview() {
   const { submissionId = '' } = useParams()
   const [detail, setDetail] = useState<LecturerSubmissionDetail | null>(null)
   const [similarity, setSimilarity] = useState<MockSimilarityReport | null>(null)
