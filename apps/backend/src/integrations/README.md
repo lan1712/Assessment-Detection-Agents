@@ -23,5 +23,4 @@ AI_HARNESS_PYTHON=<python có fastapi> node --import tsx --test tests/unit/inter
 RUN_HTTP_INTEGRATION=1 JUDGE_RC1_SCHEMA=<openapi RC1> STATIC_RC1_FIXTURES=<zip Static> TV1_HTTP_PYTHON=<python> \
 AI_HARNESS_PYTHON=<python> TV3_SCHEMA_DIR=<AI_RC2> [TV3_SNAPSHOT_VECTORS=<RC2_original.json>] \
 node --import tsx --test tests/integration/internal-services.http.test.ts
-```
 Python cần các gói của `services/judge/requirements-http-dev.txt` và `services/ai-harness/requirements.txt`. Test nhánh `assess 200 + replay 409` bị bỏ qua nếu thiếu `TV3_SNAPSHOT_VECTORS`.
