@@ -53,7 +53,7 @@ API mặc định ở **http://127.0.0.1:3000**, chỉ bind loopback. Nhấn Ctr
 3. Gửi **GET** `http://127.0.0.1:3000/api/v1/auth/me`, chọn Authorization → Bearer Token → dán token vừa nhận. Kết quả trả user hiện tại. Thử lại với `w23_lecturer` để thấy role LECTURER.
 4. Thử password sai (401), bỏ token (401), token lỗi/hết hạn (401). Với tài khoản synthetic bị tắt sau login, `/me` trả 403. Khi sửa dữ liệu bằng DBeaver, chỉ sửa hai user PoC của chính bạn.
 
-JWT hết hạn sau 60 phút, không refresh. Mỗi lần login có jti riêng để tách phiên ngay cả khi đăng nhập trong cùng giây. Middleware kiểm token đã thu hồi qua Redis rồi đọc lại active/role từ DB trên mỗi protected request, áp dụng cả Auth Me và Assignment. `/auth/me` cho phép cả hai role; không có endpoint debug/RBAC demo trong API thật.
+Access JWT hết hạn sau 60 phút; phiên refresh tối đa 7 ngày theo phần Refresh bên dưới. Mỗi lần login có jti riêng để tách phiên ngay cả khi đăng nhập trong cùng giây. Middleware kiểm token đã thu hồi và phiên refresh qua Redis rồi đọc lại active/role từ DB trên mỗi protected request, áp dụng cả Auth Me và Assignment. `/auth/me` cho phép cả hai role; không có endpoint debug/RBAC demo trong API thật.
 
 ## Extension TV2-05 — Register và Logout
 
@@ -63,7 +63,87 @@ Chạy `npm run poc:redis --workspace=apps/backend` một lần để tạo Redi
 
 `POST /api/v1/auth/logout` cần Bearer token, không cần body. Thành công200 trả `{"success":true,"data":{"logged_out":true}}`. Chỉ thu hồi token hiện tại; phiên khác của cùng user vẫn hoạt động. Token cũ sau logout gọi Me/Assignment hoặc logout lại nhận401. Không khóa tài khoản bằng is_active=false. Nếu không thể lưu revocation, trả503 và chưa được coi là logout thành công.
 
-Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, refresh, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
+Redis chỉ lưu SHA-256 token với namespace auth riêng, không lưu JWT plaintext. Smoke trước đây đã xác minh thu hồi còn hiệu lực sau restart Redis/AOF; không tuyên bố chống mất dữ liệu khi volume bị xóa/restore sai hoặc production HA. Không chạy Redis flushall/reset để sửa lỗi; giữ volume. Chưa có logout-all, verify email hoặc public Lecturer registration. Các policy/DTO mới cần owner review.
+
+## Refresh token — phần backend
+
+Phạm vi nhánh `codex/feature-auth-refresh-token` chỉ thay backend. Frontend hiện tại chưa được nối cơ chế này; người phụ trách FE dùng contract dưới đây để triển khai khôi phục phiên khi F5 và gia hạn sau 60 phút.
+
+### API và dữ liệu phiên
+
+- `POST /api/v1/auth/login`: giữ JSON username/password và response access_token/expires_in/user. Khi đăng nhập thành công, backend đặt thêm cookie `codentity_refresh`, thuộc tính HttpOnly, SameSite=Strict, Path=/api/v1/auth. Refresh token không xuất hiện trong JSON.
+- `POST /api/v1/auth/refresh`: không cần Bearer, không gửi username/password hoặc refresh token trong body. Trình duyệt/Postman gửi cookie đã nhận; cần header `X-Auth-Request: 1`. Có thể bỏ body hoặc gửi JSON `{}`; không nhận query. Thành công200 trả access_token mới, expires_in=3600 và user, đồng thời đổi cookie refresh.
+- `POST /api/v1/auth/logout`: khi có cookie refresh, cần `X-Auth-Request: 1`; thu hồi phiên và xóa cookie, kể cả access token đã hết hạn hoặc không gửi Bearer. Client chỉ có Bearer vẫn dùng đường logout cũ và thu hồi phiên liên quan nếu JWT có sid.
+- `GET /api/v1/auth/me`: tiếp tục dùng Bearer access token để lấy user. Sau logout hoặc phát hiện dùng lại refresh token cũ, access token thuộc phiên đó cũng bị từ chối.
+
+Phiên lưu trong Redis auth cổng6380, namespace `codentity:auth:poc:refresh:<sid>`, không có bảng MySQL mới. Mỗi family lưu user_id, hash token hiện tại, hash các token đã sử dụng, trạng thái thu hồi và mốc hết hạn tuyệt đối. Cookie chứa token ngẫu nhiên; Redis chỉ giữ SHA-256. User/role/is_active vẫn đọc từ MySQL khi refresh và khi gọi protected API.
+
+Mặc định phiên tồn tại tối đa604800giây (7ngày) tính từ login. Refresh không kéo dài mốc này; cookie mới chỉ giữ thời gian còn lại. Lua kiểm tra/đổi hash nguyên tử. Nếu dùng lại token đã đổi, cả family bị thu hồi; đăng nhập khác của cùng user vẫn hoạt động. Nếu nhận503 sau sự cố mạng khi rotation, kết quả có thể chưa chắc chắn; không có cơ chế replay refresh token cũ. Đăng nhập lại nếu phiên bị thu hồi trong lúc đối soát.
+
+### Cấu hình local
+
+Không cần thêm secret hoặc migration. Khởi động MySQL, Redis và backend như phần đầu README. Có thể đặt trong `.env` local:
+
+```dotenv
+REFRESH_TOKEN_TTL_SECONDS=604800
+AUTH_TRUSTED_ORIGINS=http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:3000,http://localhost:3000
+```
+
+TTL phải là số nguyên60–604800giây. Origin là danh sách HTTP loopback chính xác, không wildcard, userinfo, path hoặc host ngoài máy. Nếu FE dùng cổng khác, bổ sung đúng Origin rồi restart backend. Request có Origin không được phép hoặc Sec-Fetch-Site=cross-site bị từ chối403; refresh và cookie logout luôn yêu cầu custom header để chặn form CSRF. Backend chưa bật CORS cho FE gọi trực tiếp khác origin; local nên dùng dev proxy để trình duyệt gọi cùng origin.
+
+Cookie hiện Secure=false vì cấu hình chỉ cho phép HTTP synthetic loopback. Đây chưa phải cấu hình triển khai HTTPS/production; policy cookie, Origin, thời hạn phiên và contract cần TV2/TV6/TV5 review trước adoption.
+
+### Test bằng Postman
+
+1. Dùng cùng host `127.0.0.1` cho mọi request, không đổi qua localhost giữa chừng. Login tài khoản synthetic. Mở Cookies, kiểm tra cookie codentity_refresh được lưu; không chụp/copy token lên tài liệu công khai.
+2. Tạo request POST `http://127.0.0.1:3000/api/v1/auth/refresh`, Authorization=No Auth, Body=none, header `X-Auth-Request: 1`. Postman cookie jar tự gửi cookie.
+3. Send →200, lấy data.access_token mới gọi GET `/api/v1/auth/me`. Mỗi lần refresh thành công cookie sẽ đổi. Gọi refresh không có cookie →401 REFRESH_INVALID; thiếu custom header hoặc Origin sai →403.
+4. Logout bằng POST `/api/v1/auth/logout` với header trên và cookie jar hiện tại; không bắt buộc Bearer. Sau200 cookie bị xóa, refresh →401; access token cũ gọi Me cũng →401.
+5. Không cố tình replay cookie cũ khi đang dùng phiên cần giữ: backend thu hồi toàn bộ family khi phát hiện reuse. Lỗi Redis/MySQL trả503 và không tự chuyển sang kho RAM hoặc clear cookie; client giữ trạng thái lỗi để thử lại có kiểm soát.
+
+### Bàn giao cho frontend
+
+FE cần tự thực hiện các bước sau; nhánh này không sửa `apps/web`:
+
+1. Login/Refresh/Logout gọi fetch với `credentials: 'include'` để nhận/gửi cookie HttpOnly. Access token giữ trong bộ nhớ; JavaScript không đọc refresh cookie.
+2. Khi tải trang/F5, gọi Refresh trước rồi Me; chờ khôi phục xong mới quyết định chuyển về Login. Lỗi401 thì yêu cầu đăng nhập; lỗi503/mất mạng thì hiển thị lỗi/thử lại, không tự kết luận đã logout.
+3. Khi access token gần hết hạn, gọi Refresh rồi dùng token mới. Chỉ có một refresh đang chạy trong mỗi tab; giữa các tab cần đồng bộ (ví dụ Web Locks) để tránh cùng dùng cookie cũ. Không refresh lặp vô hạn khi401.
+4. Không gửi lại mù các thao tác có ghi dữ liệu sau mất kết nối. Với Submit/Review, nên refresh trước khi gửi nếu access token sắp hết hạn; nếu chưa rõ kết quả ghi thì đọc API đối soát tương ứng.
+5. Logout phải gọi backend và đợi xác nhận thu hồi rồi mới xóa trạng thái UI; lỗi503 chưa được coi là logout thành công.
+
+Ví dụ contract để FE tham khảo (đặt trong code FE của người phụ trách):
+
+```ts
+const response = await fetch('/api/v1/auth/refresh', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'X-Auth-Request': '1' },
+});
+// Khi response.ok: lấy (await response.json()).data.access_token.
+// Dùng Bearer token này gọi /api/v1/auth/me hoặc API cần xác thực.
+```
+
+### Các file backend chính
+
+- `auth.sessions.ts`: interface kho phiên, token ngẫu nhiên/hash, thao tác Redis Lua cho rotation/reuse/logout/TTL.
+- `auth.cookies.ts`: đọc/đặt/xóa cookie và kiểm tra Origin/custom header.
+- `auth.service.ts`: login tạo phiên, refresh đọc lại user và đổi token, logout thu hồi phiên.
+- `auth.controller.ts`, `auth.routes.ts`: HTTP input/response, cookie và endpoint `/refresh`.
+- `auth.middleware.ts`: ngoài JWT/revocation, kiểm tra sid còn hoạt động trước protected API.
+- `config/env.ts`: kiểm tra TTL và Origin; `entrypoints/api.ts`: inject kho phiên Redis hiện có.
+
+JWT cũ không có sid vẫn đi đường revocation cũ đến hết hạn; cần login lại để nhận refresh cookie. Test HTTP dùng kho phiên mock rõ ràng; contract Redis dùng key test ngẫu nhiên riêng và dọn sau test, không FLUSH/restart Redis. Chạy từ root:
+
+```powershell
+node --import tsx --test apps/backend/tests/integration/auth-refresh.test.ts
+$env:RUN_REFRESH_REDIS='1'
+node --env-file=apps/backend/.env --import tsx --test apps/backend/tests/contract/auth-refresh.redis.test.ts
+Remove-Item Env:RUN_REFRESH_REDIS
+```
+
+Kiểm chứng local16/12/2026: backend188 PASS/0 FAIL/1 SKIP (189tests); Redis contract6 PASS/0 FAIL; typecheck/build exit0; smoke API đã build với MySQL/Redis thật3 nhóm đạt (access hết hạn → refresh → Me, cookie logout thu hồi family, reuse thu hồi family), exit0. Server/user/key thử đã dọn. Lint AI DevKit offline vẫn exit1 ENOTCACHED. Owner/consumer/independent review còn pending; thay đổi này chỉ gồm backend, FE cần nối contract riêng.
+
+Postman hiện có thêm **Auth → 05 — Refresh Token (Cookie)**, Authorization=No Auth, Body=none, header X-Auth-Request:1. Login/Logout có hướng dẫn tiếng Việt và Logout đã thêm header này; giữ nguyên body/token người dùng đã nhập. Không thêm variables hoặc script tự động.
 
 Postman dùng collection **Codentity | Auth & Assignment PoC**, gồm Auth (4 request), Assignment (8), Submission (2), Gradebook (3) và Review (1). Nhập trực tiếp URL/body và tự dán access_token vào Authorization → Bearer Token. Các request mới không có variables/scripts tự động; cấu hình người dùng đã nhập trong request cũ được giữ nguyên. Issue #49 có Update DRAFT, Replace Test Cases, Replace Rubric, Open, Join; issue #50 có Submit File và My Submission ở nhóm Submission. Thay `DIEN_ID_BAI_TAP` bằng UUID từ Create, tự nhập mã Join nhận từ Open. Mỗi request có hướng dẫn tiếng Việt. Khi logout thành công, tự xóa JWT ở client.
 
