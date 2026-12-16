@@ -18,6 +18,25 @@ const FX = path.join(ROOT, 'services/judge/tests/contract/fixtures/v1.1');
 const fx = (name: string) => JSON.parse(fs.readFileSync(path.join(FX, name), 'utf8').replace(/^\uFEFF/, '')) as Record<string, any>;
 const KEY = 'unit-test-key';
 
+for (const stage of ['JUDGE', 'STATIC'] as const) {
+  test(stage + ': stale fixture cannot replace the current generation or fencing token', async () => {
+    const request = fx('judge_request.json');
+    const response = fx('judge_response_ac.json');
+    const job = { ...jobFrom(request, stage), generation: 2, fencing_token: 8n };
+    let sent: Record<string, unknown> = {};
+    const baseUrl = await stub((_req, body, res) => {
+      sent = JSON.parse(body);
+      send(res, 200, response);
+    });
+    const adapter = new JudgeAdapter({ baseUrl, apiKey: KEY });
+    const stale = { ...inputFrom(request), generation: 1, fencing_token: '1' };
+    await assert.rejects(stage === 'JUDGE' ? adapter.judge(job, stale) : adapter.static(job, stale),
+      { code: 'IDENTITY_MISMATCH' });
+    assert.equal(sent.generation, 2);
+    assert.equal(sent.fencing_token, '8');
+  });
+}
+
 type Handler = (req: IncomingMessage, body: string, res: ServerResponse) => void;
 const servers: http.Server[] = [];
 async function stub(handler: Handler): Promise<string> {

@@ -2,13 +2,23 @@ import { ApiError } from './errors.ts'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
 
+const expiryListeners = new Set<(token: string) => void>()
+
+export function onSessionExpired(token: string, expire: () => void) {
+  function listener(rejectedToken: string) {
+    if (rejectedToken === token) expire()
+  }
+  expiryListeners.add(listener)
+  return () => { expiryListeners.delete(listener) }
+}
+
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | Record<string, unknown> | null
   token?: string
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  if (!apiBaseUrl) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
+  if (!apiBaseUrl?.trim()) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
 
   const { token, body, headers: requestHeaders, ...requestOptions } = options
   const headers = new Headers(requestHeaders)
@@ -23,7 +33,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     requestBody = body as BodyInit | null | undefined
   }
 
-  const response = await fetch(`${apiBaseUrl.replace(/\/$/, '')}${path}`, { ...requestOptions, body: requestBody, headers })
+  const normalizedBaseUrl = apiBaseUrl === '/' ? '' : apiBaseUrl.replace(/\/$/, '')
+  const response = await fetch(`${normalizedBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
+  if (response.status === 401 && token) {
+    for (const notify of expiryListeners) notify(token)
+  }
   const responseText = await response.text()
   let payload: unknown
   try {

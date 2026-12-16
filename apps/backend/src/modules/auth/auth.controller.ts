@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { fail } from '../../middleware/http.js';
 import { publicUser } from './auth.js';
 import type { AuthService } from './auth.service.js';
+import { clearRefresh, readRefresh, setRefresh } from './auth.cookies.js';
 
 export function createAuthController(service: AuthService) {
   const register: RequestHandler = async (req, res) => {
@@ -23,8 +24,9 @@ export function createAuthController(service: AuthService) {
     res.status(201).json({ success: true, data: result.data });
   };
   const logout: RequestHandler = async (_req, res) => {
-    const revoked = await service.logout(res.locals.authToken, res.locals.tokenExpiresAt);
+    const revoked = await service.logout(res.locals.authToken, res.locals.tokenExpiresAt, res.locals.authSessionId);
     if (!revoked) { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Không thể xác nhận đăng xuất, vui lòng thử lại.'); return; }
+    clearRefresh(res);
     res.json({ success: true, data: { logged_out: true } });
   };
   const login: RequestHandler = async (req, res) => {
@@ -44,10 +46,30 @@ export function createAuthController(service: AuthService) {
       }
       return;
     }
+    if (result.refreshToken) setRefresh(res, result.refreshToken, result.refreshExpiresAt);
     res.json({ success: true, data: result.data });
+  };
+  const refresh: RequestHandler = async (req, res) => {
+    if (Object.keys(req.query).length || (req.body !== undefined && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length))) { fail(res, 400, 'INVALID_REQUEST', 'Refresh không nhận dữ liệu hoặc query.'); return; }
+    const result = await service.refresh(readRefresh(req) ?? '');
+    if (!result.ok) {
+      if (result.code === 'REFRESH_INVALID') clearRefresh(res);
+      fail(res, result.code === 'SERVICE_UNAVAILABLE' ? 503 : 401, result.code, result.code === 'SERVICE_UNAVAILABLE' ? 'Dịch vụ tạm thời không sẵn sàng.' : 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.'); return;
+    }
+    setRefresh(res, result.refreshToken, result.refreshExpiresAt);
+    res.json({ success: true, data: result.data });
+  };
+  const cookieLogout: RequestHandler = async (req, res) => {
+    const result = await service.logoutSession(readRefresh(req) ?? '');
+    if (!result.ok) {
+      if (result.code === 'REFRESH_INVALID') clearRefresh(res);
+      fail(res, result.code === 'SERVICE_UNAVAILABLE' ? 503 : 401, result.code, 'Chưa xác nhận được đăng xuất.'); return;
+    }
+    clearRefresh(res);
+    res.json({ success: true, data: { logged_out: true } });
   };
   const me: RequestHandler = (_req, res) => {
     res.json({ success: true, data: publicUser(res.locals.user) });
   };
-  return { login, me, register, logout };
+  return { login, me, register, logout, refresh, cookieLogout };
 }

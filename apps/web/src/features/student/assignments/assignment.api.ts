@@ -1,0 +1,44 @@
+import { apiRequest } from '../../../shared/api/client.ts'
+import type {
+  StudentAssignmentDetail,
+  StudentAssignmentPagination,
+  StudentAssignmentSummary,
+  StudentJoinResult,
+} from './assignment.types.ts'
+
+type ApiResponse<T> = { success: true; data: T }
+const assignmentsPath = '/api/v1/assignments'
+
+function unwrap<T>(response: ApiResponse<T> | undefined): T {
+  if (!response?.success || response.data === undefined) throw new Error('The assignment API returned an invalid response.')
+  return response.data
+}
+
+export async function joinAssignment(token: string, joinCode: string): Promise<StudentJoinResult> {
+  const response = await apiRequest<ApiResponse<StudentJoinResult>>(`${assignmentsPath}/join`, {
+    method: 'POST',
+    token,
+    body: { join_code: joinCode },
+  })
+  return unwrap(response)
+}
+
+export async function listAssignments(token: string, page = 1, limit = 20): Promise<{ assignments: StudentAssignmentSummary[]; pagination: StudentAssignmentPagination }> {
+  const response = await apiRequest<ApiResponse<StudentAssignmentSummary[]> & { pagination: StudentAssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token })
+  return { assignments: unwrap(response), pagination: response.pagination }
+}
+
+export async function getAssignment(token: string, assignmentId: string): Promise<StudentAssignmentDetail> {
+  const response = await apiRequest<ApiResponse<StudentAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
+  return unwrap(response)
+}
+
+export async function listAllAssignments(token: string): Promise<StudentAssignmentSummary[]> {
+  const first = await listAssignments(token, 1, 100)
+  const rows = [...first.assignments]
+  for (let page = 2; page <= first.pagination.total_pages; page++) {
+    const next = await listAssignments(token, page, 100)
+    rows.push(...next.assignments)
+  }
+  return rows
+}

@@ -35,9 +35,9 @@ export class JudgeAdapter {
     return { status: r.status, body: r.json };
   }
 
-/* async judge(job: JobRow, input: JudgeInput): Promise<JudgeResult> {
+  async judge(job: JobRow, input: JudgeInput): Promise<JudgeResult> {
     const id = dispatchIdentity(job, 'JUDGE');
-    const request = { schema_version: SCHEMA_VERSION, ...id, ...input };
+    const request = { ...input, schema_version: SCHEMA_VERSION, ...id };
     const data = await this.#call('/internal/v1/judge', request, JUDGE_ECHO, id);
     this.#checkJudgeTests(request.test_cases, data);
     return { data, requestSent: request };
@@ -45,26 +45,11 @@ export class JudgeAdapter {
 
   async static(job: JobRow, input: StaticInput): Promise<JudgeResult> {
     const id = dispatchIdentity(job, 'STATIC');
-    const request = { schema_version: SCHEMA_VERSION, ...id, ...input };
+    const request = { ...input, schema_version: SCHEMA_VERSION, ...id };
     const data = await this.#call('/internal/v1/static', request, STATIC_ECHO, id);
-    return { data, requestSent: request };
-  }
-*/
-async judge(job: JobRow, input: JudgeInput): Promise<JudgeResult> {
-    const id = dispatchIdentity(job, 'JUDGE');
-    const request = { ...input, ...id, schema_version: SCHEMA_VERSION };
-    const data = await this.#call('/internal/v1/judge', request, JUDGE_ECHO, id);
-    this.#checkJudgeTests(request.test_cases, data);
     return { data, requestSent: request };
   }
 
-  async static(job: JobRow, input: StaticInput): Promise<JudgeResult> {
-    const id = dispatchIdentity(job, 'STATIC');
-    const request = { ...input, ...id, schema_version: SCHEMA_VERSION };
-    const data = await this.#call('/internal/v1/static', request, STATIC_ECHO, id);
-    return { data, requestSent: request };
-  }
-  
   async #call(path: string, request: Record<string, unknown>, echo: readonly string[], id: DispatchIdentity): Promise<Record<string, unknown>> {
     const res = await this.#http.request('POST', path, { body: request });
     if (res.status !== 200) throw toServiceError(res); // 400/401/413/422/500/503 theo RC1

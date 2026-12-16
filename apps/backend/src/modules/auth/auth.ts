@@ -1,3 +1,4 @@
+import type { RefreshSessions } from './auth.sessions.js';
 export type Role = 'STUDENT' | 'LECTURER';
 export interface AuthUser {
   id: string;
@@ -27,6 +28,9 @@ export interface AuthConfig {
   loginLimit?: number;
   joinCodeSecret?: string;
   revocations?: TokenRevocations;
+  sessions?: RefreshSessions;
+  refreshTtlSeconds?: number;
+  trustedOrigins?: string[];
 }
 
 export function publicUser(user: AuthUser) {

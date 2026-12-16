@@ -1,6 +1,17 @@
-import { useState } from 'react'
+﻿type Props = { files: string[]; codes: string[]; onReset: () => void }
 
-export function UploadResults({ files }: { files: string[] }) {
-  const [previewed, setPreviewed] = useState(false)
-  return <><div className="form-actions"><button className="button button-primary" disabled={!files.length} onClick={() => setPreviewed(true)} type="button">Preview batch</button></div>{previewed && <p className="inline-note" role="status">Batch preview ready for {files.length} file(s). No files were uploaded.</p>}</>
+export function UploadResults({ files, codes, onReset }: Props) {
+  return (
+    <>
+      <p className="inline-note" role="status">Mock data · {files.length} files mapped. No files were uploaded.</p>
+      <ul className="check-list">
+        {files.map((name, index) => (
+          <li key={name}><span>{name}</span><strong>{codes[index].trim()}</strong></li>
+        ))}
+      </ul>
+      <div className="form-actions">
+        <button type="button" className="button button-secondary" onClick={onReset}>Start another batch</button>
+      </div>
+    </>
+  )
 }
