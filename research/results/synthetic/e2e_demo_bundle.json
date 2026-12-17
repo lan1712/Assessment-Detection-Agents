@@ -1,0 +1,152 @@
+{
+  "source_mode": "MOCK",
+  "manifest_total_samples": 20,
+  "manifest_sha256": "5791a882ba41d8c6d0408bb4c55db595271af9cfab47e2ce9348fcab2191c062",
+  "demo_items_count": 6,
+  "demo_items": [
+    {
+      "sample_id": "syn_cpp_01",
+      "language": "cpp",
+      "risk_level": "LOW",
+      "source_sha256": "31911b381c3891112de38e4be13a65ac45bc98e8e3dc27319871ce65fcfc24e2",
+      "expected_verdict": "PENDING_E2E_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_cases_status": "PENDING_FILE_HASH",
+      "evidence_status": "PENDING_FILE_HASH"
+    },
+    {
+      "sample_id": "syn_cpp_02",
+      "language": "cpp",
+      "risk_level": "LOW",
+      "source_sha256": "fde3c0d9e5375e88d005897d6ff45a990532392d844a7ca6f84a86e9961ab743",
+      "expected_verdict": "PENDING_E2E_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_cases_status": "PENDING_FILE_HASH",
+      "evidence_status": "PENDING_FILE_HASH"
+    },
+    {
+      "sample_id": "syn_cpp_10",
+      "language": "cpp",
+      "risk_level": "HIGH",
+      "source_sha256": "55a6af703a523839c50b3a761f376fa05362cfcf8f0b341b9787110b5d44d606",
+      "line_count": 30,
+      "expected_verdict": "PENDING_HIGH_RISK_REVIEW",
+      "high_risk_pair_with": "syn_py_10",
+      "matched_lines": [
+        {
+          "cpp_line": 5,
+          "py_line": 2,
+          "note": "Ki?m tra m?ng/l??i r?ng tr? v? 0"
+        },
+        {
+          "cpp_line": 10,
+          "py_line": 5,
+          "note": "Kh?i t?o h?ng ??u ti?n (t?ch l?y ngang)"
+        },
+        {
+          "cpp_line": 14,
+          "py_line": 7,
+          "note": "C?p nh?t c?t 0 cho t?ng h?ng"
+        },
+        {
+          "cpp_line": 16,
+          "py_line": 9,
+          "note": "C?ng th?c DP min(tr?n, tr?i) + gi? tr? ? hi?n t?i"
+        },
+        {
+          "cpp_line": 21,
+          "py_line": 11,
+          "note": "Tr? v? gi? tr? ???ng ?i nh? nh?t ? g?c d??i ph?i"
+        }
+      ]
+    },
+    {
+      "sample_id": "syn_py_01",
+      "language": "python",
+      "risk_level": "LOW",
+      "source_sha256": "eb4fb514df62bf3fe38b4f4f27b495756e478d285b2aea33d35f40fd5eb9b1f6",
+      "expected_verdict": "PENDING_E2E_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_set_status": "PENDING_FILE_HASH",
+      "evidence_status": "PENDING_FILE_HASH"
+    },
+    {
+      "sample_id": "syn_py_02",
+      "language": "python",
+      "risk_level": "LOW",
+      "source_sha256": "fd622ed1ed75caf52d6e421c7030668b344a5960879cfdaedd0ce621566f7b5a",
+      "expected_verdict": "PENDING_E2E_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_set_status": "PENDING_FILE_HASH",
+      "evidence_status": "PENDING_FILE_HASH"
+    },
+    {
+      "sample_id": "syn_py_10",
+      "language": "python",
+      "risk_level": "HIGH",
+      "source_sha256": "6c3120fc8f17c0ec82b8ba04e57097c156b20ac34b5953330db905da7eb21aa6",
+      "line_count": 17,
+      "expected_verdict": "PENDING_HIGH_RISK_REVIEW",
+      "high_risk_pair_with": "syn_cpp_10",
+      "matched_lines": [
+        {
+          "cpp_line": 5,
+          "py_line": 2,
+          "note": "Ki?m tra m?ng/l??i r?ng tr? v? 0"
+        },
+        {
+          "cpp_line": 10,
+          "py_line": 5,
+          "note": "Kh?i t?o h?ng ??u ti?n (t?ch l?y ngang)"
+        },
+        {
+          "cpp_line": 14,
+          "py_line": 7,
+          "note": "C?p nh?t c?t 0 cho t?ng h?ng"
+        },
+        {
+          "cpp_line": 16,
+          "py_line": 9,
+          "note": "C?ng th?c DP min(tr?n, tr?i) + gi? tr? ? hi?n t?i"
+        },
+        {
+          "cpp_line": 21,
+          "py_line": 11,
+          "note": "Tr? v? gi? tr? ???ng ?i nh? nh?t ? g?c d??i ph?i"
+        }
+      ]
+    }
+  ],
+  "grounding_rule": "M?i nh?n ??nh/ch?ng c? ph?i b?m ??ng file v? s? d?ng hi?n c?; ch?a c? file rubric/test_set/evidence ??c l?p th? gi? PENDING, kh?ng b?a hash.",
+  "scoring_rule": "Kh?ng quy ??i INVALID/missing th?nh 0; ch? t?nh stability khi ?? 5 replicate ph?n bi?t 1..5; ch?a c? GT consensus th? MAE gi? PENDING.",
+  "anti_leakage_checks": [
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "A",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "B",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "C",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "OFFICIAL",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    }
+  ]
+}
