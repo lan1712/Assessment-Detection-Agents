@@ -44,5 +44,6 @@ test('lecturer mock adapters return synthetic review data with loading, error, a
   assert.equal(refreshed.find(item => item.id === highRisk.id)?.publication, 'Published')
   const zeroScoreReview = await reviews.saveMockReview('submission-synthetic-04', { final_score: '0.00', note: '', similarity_reviewed: false })
   assert.equal(zeroScoreReview.final_score, '0.00')
+  await assert.rejects(reviews.publishMockReview('submission-synthetic-04', { delayMs: 0 }), /similarity result/i)
   await assert.rejects(reviews.saveMockReview('submission-synthetic-04', { final_score: '10.01', note: '', similarity_reviewed: false }), /0 to 10/i)
 })

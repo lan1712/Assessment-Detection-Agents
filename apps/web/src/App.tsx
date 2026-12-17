@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
 import { AuthPage } from './features/auth/pages/AuthPage.tsx'
 import { useAuth } from './features/auth/useAuth.ts'
-import { AppShell } from './layouts/AppShell.tsx'
+import { AppShell, WorkspaceError } from './layouts/AppShell.tsx'
+import { homeFor } from './app/navigation.ts'
+import { StudentDashboard } from './features/student/StudentDashboard.tsx'
 import { AuthGuard } from './shared/guards/AuthGuard.tsx'
 import { RoleGuard } from './shared/guards/RoleGuard.tsx'
 import { AssignmentDetailPage } from './features/student/assignments/AssignmentDetailPage.tsx'
@@ -22,13 +24,28 @@ import { FeedbackState } from './shared/components/FeedbackState.tsx'
 
 const SubmissionReviewPage = lazy(() => import('./features/lecturer/submissions/SubmissionReviewPage.tsx').then(module => ({ default: module.SubmissionReviewPage })))
 
+function AssignmentLink({ target }: { target: 'gradebook' | 'jobs' | 'review' | 'submit' }) {
+  const params = useParams()
+  const id = encodeURIComponent(params.assignmentId!)
+  const { hash } = useLocation()
+  const path = target === 'submit' ? '/student/submit/' + id
+    : target === 'review' ? '/lecturer/assignments/' + id + '/submissions/' + encodeURIComponent(params.submissionId!)
+    : '/lecturer/' + target + '?assignment=' + id
+  return <Navigate replace to={path + hash} />
+}
+
 function WorkspaceRoutes() {
   const { user, mode } = useAuth()
   if (!user) return null
 
   return <AppShell>
     <Routes>
-        <Route path="/" element={<Navigate to={user.role === 'lecturer' ? '/lecturer' : '/student/assignments'} replace />} />
+        <Route path="/" element={<Navigate to={homeFor(user.role)} replace />} />
+        <Route path="/403" element={<WorkspaceError role={user.role} code={403} />} />
+        <Route path="/student/dashboard" element={<RoleGuard role="student"><StudentDashboard /></RoleGuard>} />
+        <Route path="/student/assignments/join" element={<RoleGuard role="student"><Navigate replace to="/student/join" /></RoleGuard>} />
+        <Route path="/student/assignments/:assignmentId/submit" element={<RoleGuard role="student"><AssignmentLink target="submit" /></RoleGuard>} />
+        <Route path="/student/assignments/:assignmentId/result" element={<RoleGuard role="student"><MyResultsPage /></RoleGuard>} />
         <Route path="/student/assignments" element={<RoleGuard role="student"><AssignmentListPage /></RoleGuard>} />
         <Route path="/student/assignments/:assignmentId" element={<RoleGuard role="student"><AssignmentDetailPage /></RoleGuard>} />
         <Route path="/student/submit" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
@@ -36,6 +53,12 @@ function WorkspaceRoutes() {
         <Route path="/student/submit/:assignmentId" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
         <Route path="/student/results" element={<RoleGuard role="student"><MyResultsPage /></RoleGuard>} />
         <Route path="/lecturer" element={<RoleGuard role="lecturer"><LecturerDashboardPage /></RoleGuard>} />
+        <Route path="/lecturer/dashboard" element={<RoleGuard role="lecturer"><Navigate replace to="/lecturer" /></RoleGuard>} />
+        <Route path="/lecturer/assignments/create" element={<RoleGuard role="lecturer"><Navigate replace to="/lecturer/assignments/new" /></RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId/gradebook" element={<RoleGuard role="lecturer"><AssignmentLink target="gradebook" /></RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId/jobs" element={<RoleGuard role="lecturer"><AssignmentLink target="jobs" /></RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId/upload" element={<RoleGuard role="lecturer"><BatchUploadPage /></RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId/review" element={<RoleGuard role="lecturer"><AssignmentLink target="review" /></RoleGuard>} />
         <Route path="/lecturer/assignments" element={<RoleGuard role="lecturer"><LecturerAssignmentListPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId" element={<RoleGuard role="lecturer"><LecturerAssignmentDetailPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/edit" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
@@ -51,14 +74,15 @@ function WorkspaceRoutes() {
         <Route path="/lecturer/submissions/:submissionId" element={<RoleGuard role="lecturer"><Suspense fallback={<FeedbackState kind="loading" title="Loading review tools" message="Preparing the Lecturer-only review workspace." />}><SubmissionReviewPage /></Suspense></RoleGuard>} />
         <Route path="/lecturer/batch-upload" element={<RoleGuard role="lecturer"><BatchUploadPage /></RoleGuard>} />
         <Route path="/lecturer/jobs" element={<RoleGuard role="lecturer">{mode === 'mock' ? <JobMonitoringPage /> : <GradebookPage jobs />}</RoleGuard>} />
-        <Route path="*" element={<Navigate replace to={user.role === 'lecturer' ? '/lecturer' : '/student/assignments'} />} />
+        <Route path="*" element={<WorkspaceError role={user.role} code={404} />} />
     </Routes>
   </AppShell>
 }
 
 function GuestAuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user } = useAuth()
-  if (user) return <Navigate replace to={user.role === 'lecturer' ? '/lecturer' : '/student/assignments'} />
+  const from = useLocation().state?.from
+  if (user) return <Navigate replace to={typeof from === 'string' && /^\/(student|lecturer)\//.test(from) ? from : homeFor(user.role)} />
   return <AuthPage mode={mode} />
 }
 
@@ -70,6 +94,8 @@ function AppRoutes() {
   </Routes>
 }
 
+const router = createBrowserRouter([{ path: '*', element: <AuthProvider><AppRoutes /></AuthProvider> }])
+
 export default function App() {
-  return <BrowserRouter><AuthProvider><AppRoutes /></AuthProvider></BrowserRouter>
+  return <RouterProvider router={router} />
 }

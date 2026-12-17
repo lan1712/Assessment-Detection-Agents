@@ -49,7 +49,8 @@ test('batch accepts 30 sources and rejects overflow, duplicates and unsupported 
 })
 
 test('preview decodes UTF-8 and renders markup as text with line numbers', async () => {
-  const { readSource, SourceText } = await vite.ssrLoadModule('/src/features/student/submissions/SourcePreview.tsx')
+  const { readSource } = await vite.ssrLoadModule('/src/features/student/submissions/readSource.ts')
+  const { SourceText } = await vite.ssrLoadModule('/src/features/student/submissions/SourcePreview.tsx')
   const contents = '# thử nghiệm\r\n<b>sample</b>'
   const text = await readSource(new File([contents], 'sample.py'))
   assert.equal(text, contents)

@@ -1,23 +1,24 @@
 ﻿import { apiRequest } from '../../../shared/api/client.ts'
 import { submissionUrl } from '../../../shared/api/source.ts'
 import type { Sandbox } from '../gradebook/gradebook.api.ts'
+import type { JobRow } from '../lecturer.types.ts'
 
-type Range = { from_line: number; to_line: number }
+export type LineRange = { from_line: number; to_line: number }
 export type Similarity = {
   risk_level: string
   max_similarity: string
-  report_url: string
-  matched_lines: Range[]
+  report_url: string | null
+  matched_lines: LineRange[]
   ai_explanation: string | null
 }
 export type Evaluation = {
   evaluation_id: string
-  ai_score: string
+  ai_score: string | null
   final_score: string | null
   publication_status: string
   feedback_for_student: string
   criterion_scores: { criterion_key: string; score: string; max_score: string; reasoning: string }[]
-  viva_questions: { question: string; expected_answer: string; evidence_lines: Range[] }[]
+  viva_questions: { question: string; expected_answer: string; evidence_lines: LineRange[] }[]
   review_event: { decision: string; reason: string | null; reviewed_at: string } | null
 }
 export type ReviewDetail = {
@@ -27,7 +28,7 @@ export type ReviewDetail = {
   sandbox: Sandbox | null
   similarity: Similarity | null
   evaluation: Evaluation | null
-  jobs: { id: string; stage: string; state: string; generation: number; retry_block_reason: string }[]
+  jobs: (Omit<JobRow, 'updated'> & { generation: number; retry_block_reason: string | null })[]
   assessment_blocker: { code: string } | null
   provenance: { source_mode: string } | null
 }
@@ -42,19 +43,23 @@ type Decision = {
 type Receipt = { evaluation_id: string; publication_status: string; final_score: string }
 type Response<T> = { success: boolean; data: T }
 
-export async function getReview(token: string, assignment: string, submission: string) {
-  const result = await apiRequest<Response<ReviewDetail>>(submissionUrl(assignment, submission), { token })
+export async function getReview(token: string, assignment: string, submission: string, signal?: AbortSignal) {
+  const result = await apiRequest<Response<ReviewDetail>>(submissionUrl(assignment, submission), { token, signal })
   if (!result?.success || result.data?.submission?.id !== submission || result.data.submission.assignment_id !== assignment) {
     throw new Error('Unexpected submission in review response.')
   }
   return result.data
 }
 
+export function validScore(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:[0-9](?:\.\d{1,2})?|10(?:\.0{1,2})?)$/.test(value)
+}
+
 export async function publishReview(token: string, assignment: string, submission: string, input: Decision) {
   if (!input.viva_confirmed) throw new Error('Confirm Viva before publishing.')
   const body: Decision = { evaluation_id: input.evaluation_id, decision: input.decision, viva_confirmed: true }
   if (input.decision === 'ADJUST') {
-    if (!/^(?:[0-9](?:\.\d{1,2})?|10(?:\.0{1,2})?)$/.test(input.final_score ?? '')) {
+    if (!validScore(input.final_score)) {
       throw new Error('Enter a score from 0 to 10 with at most two decimal places.')
     }
     if (!input.reason?.trim() || [...input.reason].length > 1000) throw new Error('Enter a reason of up to 1000 characters.')

@@ -16,6 +16,55 @@ after(() => vite.close())
 const load = path => vite.ssrLoadModule('/src/' + path)
 const { getMySubmission, submitSolution } = await load('features/student/submissions/submission.api.ts')
 
+test('assignment wizard accepts 30 test cases and rejects the 31st before any write', async t => {
+  const api = await load('features/lecturer/assignments/assignment.api.ts')
+  const cases = Array.from({ length: 30 }, () => ({ input_text: '', expected_output: 'x', is_public: true }))
+  const calls = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: { test_cases: cases } }))
+  await api.replaceTestCases('synthetic', 'a', cases)
+  await assert.rejects(api.replaceTestCases('synthetic', 'a', [...cases, cases[0]]), /30/)
+  assert.equal(calls.mock.callCount(), 1)
+})
+
+test('resuming an oversized saved draft cannot skip the test case limit', async () => {
+  const { assignmentDraftResumeStep } = await load('features/lecturer/assignments/assignmentWizardProgress.ts')
+  assert.equal(assignmentDraftResumeStep(30, 1), 3)
+  assert.equal(assignmentDraftResumeStep(31, 1), 1)
+})
+
+test('student overview ranks future open deadlines without pretending to know submission status', async () => {
+  const api = await load('features/student/assignments/assignmentPresentation.ts')
+  const rows = ['2026-12-15', null, '2026-12-10', '2026-12-18', '2026-12-14'].map((deadline_at, i) =>
+    ({ id: String(i), deadline_at, status: i === 4 ? 'COMPLETED' : 'OPEN' }))
+  assert.deepEqual(api.upcomingAssignments(rows, Date.parse('2026-12-12')).map(row => row.id), ['0', '3'])
+  assert.equal(rows[1].deadline_at, null)
+})
+
+test('navigation includes student overview and unique targets for each role', async () => {
+  const { studentNavigation, lecturerNavigation } = await load('app/navigation.ts')
+  for (const groups of [studentNavigation, lecturerNavigation]) {
+    const paths = groups.flatMap(group => group.items.map(item => item.to))
+    assert.equal(new Set(paths).size, paths.length)
+    if (groups === studentNavigation) assert.ok(paths.includes('/student/dashboard'))
+  }
+})
+
+test('workspace errors give both roles a safe route home, without rendering protected content', async () => {
+  const shell = await load('layouts/AppShell.tsx')
+  for (const role of ['student', 'lecturer']) for (const code of [403, 404]) {
+    const html = renderToStaticMarkup(h(MemoryRouter, null, h(shell.WorkspaceError, { role, code })))
+    assert.ok(html.includes(String(code)))
+    assert.ok(html.includes(role === 'student' ? '/student/dashboard' : '/lecturer'))
+  }
+})
+
+test('join code provides a keyboard-accessible copy action and manual fallback', async () => {
+  const wizard = await load('features/lecturer/assignments/CreateAssignmentPage.tsx')
+  const html = renderToStaticMarkup(h(wizard.JoinCode, { code: 'DEMO-18' }))
+  assert.match(html, /DEMO-18/)
+  assert.match(html, /<button[^>]*>Copy code/)
+  assert.match(html, /aria-live="polite"/)
+})
+
 test('protected content renders only for a signed-in user of the requested role', async () => {
   const { AuthContext } = await load('features/auth/AuthProvider.tsx')
   const { AuthGuard } = await load('shared/guards/AuthGuard.tsx')
