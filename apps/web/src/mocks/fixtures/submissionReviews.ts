@@ -72,7 +72,7 @@ export const similarityFixtures: Record<string, MockSimilarityReport> = {
   'submission-synthetic-01': { submission_id: 'submission-synthetic-01', report_reference: 'MOCK-SIM-001', risk: 'Low', similarity_percent: 12, compared_with: 'Synthetic reference A', explanation: 'Low overlap in common loop structure. This signal is shown for practice only.', matched_ranges: [{ start_line: 5, end_line: 7, reason: 'Common loop pattern' }] },
   'submission-synthetic-02': { submission_id: 'submission-synthetic-02', report_reference: 'MOCK-SIM-002', risk: 'High', similarity_percent: 87, compared_with: 'Synthetic reference B', explanation: 'Several code regions overlap in this synthetic fixture. Review the highlighted lines and context; this is not a conclusion.', matched_ranges: [{ start_line: 5, end_line: 8, reason: 'Matching accumulation loop' }, { start_line: 12, end_line: 14, reason: 'Matching sample output block' }] },
   'submission-synthetic-03': { submission_id: 'submission-synthetic-03', report_reference: 'MOCK-SIM-003', risk: 'Medium', similarity_percent: 43, compared_with: 'Synthetic reference C', explanation: 'Moderate overlap in a short common implementation. Compare the highlighted lines in context.', matched_ranges: [{ start_line: 4, end_line: 8, reason: 'Partially matching loop structure' }] },
-  'submission-synthetic-04': { submission_id: 'submission-synthetic-04', report_reference: 'MOCK-SIM-004', risk: 'None', similarity_percent: null, compared_with: null, explanation: 'No similarity result is available in this synthetic preview.', matched_ranges: [] },
+  'submission-synthetic-04': { submission_id: 'submission-synthetic-04', report_reference: 'MOCK-SIM-004', risk: 'No result', similarity_percent: null, compared_with: null, explanation: 'No similarity result is available in this synthetic preview.', matched_ranges: [] },
 }
 
 export const vivaFixtures: Record<string, MockVivaQuestion[]> = {
@@ -81,9 +81,9 @@ export const vivaFixtures: Record<string, MockVivaQuestion[]> = {
     { id: 'viva-01-b', question: 'What is the time complexity as the array grows?', expected_answer: 'The loop visits each element once, so runtime grows linearly with the number of elements: O(n).' },
   ],
   'submission-synthetic-02': [
-    { id: 'viva-02-a', question: 'Explain how your solution handles an empty array.', expected_answer: 'The accumulator starts at zero and the loop performs no iterations, so the result remains zero.' },
-    { id: 'viva-02-b', question: 'What change would avoid integer overflow for very large inputs?', expected_answer: 'Use a wider integer type for the accumulator and confirm its range against the input constraints.' },
-    { id: 'viva-02-c', question: 'Walk through one loop iteration with a sample value.', expected_answer: 'The current element is added to the running total, then the index advances to the next element.' },
+    { id: 'viva-02-a', evidence_lines: [{ from_line: 5, to_line: 6 }], question: 'Explain how your solution handles an empty array.', expected_answer: 'The accumulator starts at zero and the loop performs no iterations, so the result remains zero.' },
+    { id: 'viva-02-b', evidence_lines: [{ from_line: 5, to_line: 5 }], question: 'What change would avoid integer overflow for very large inputs?', expected_answer: 'Use a wider integer type for the accumulator and confirm its range against the input constraints.' },
+    { id: 'viva-02-c', evidence_lines: [{ from_line: 6, to_line: 8 }], question: 'Walk through one loop iteration with a sample value.', expected_answer: 'The current element is added to the running total, then the index advances to the next element.' },
   ],
   'submission-synthetic-03': [
     { id: 'viva-03-a', question: 'What value does total contain after the second iteration?', expected_answer: 'With accumulation it should contain the sum of the first two values; assigning instead of adding overwrites the earlier value.' },

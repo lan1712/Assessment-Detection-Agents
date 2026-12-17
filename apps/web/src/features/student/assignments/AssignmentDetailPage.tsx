@@ -64,6 +64,7 @@ export function AssignmentDetailContent({ detail }: { detail: StudentAssignmentD
           <div className="detail-pair"><span>Due date</span><strong>{assignment.deadline_at ? new Date(assignment.deadline_at).toLocaleString() : 'No deadline'}</strong></div>
           <div className="detail-pair"><span>Language</span><strong>{assignment.language === 'cpp' ? 'C++' : 'Python'}</strong></div>
           {assignment.status === 'OPEN' && <Link className="button button-primary button-full" to={`/student/submit/${assignment.id}`}>Submit solution</Link>}
+          <Link className="button button-secondary button-full" to={`/student/assignments/${assignment.id}/result`}>View my result</Link>
           <Link className="button button-secondary button-full" to="/student/assignments">Back to my assignments</Link>
         </Panel>
         <Panel title="Rubric" description="Criteria configured by your lecturer">

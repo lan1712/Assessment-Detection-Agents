@@ -1,3 +1,5 @@
+import { listAssignments } from '../assignments/assignment.api.ts'
+import { getMySubmission } from '../submissions/submission.api.ts'
 import type { StudentAssignmentRubricCriterion } from '../assignments/assignment.types.ts'
 import type { StudentAssignmentSummary } from '../assignments/assignment.types.ts'
 import type { StudentSubmissionView } from '../submissions/submission.types.ts'
@@ -10,10 +12,24 @@ export type StudentResultRow<TAssignment extends { id: string } = StudentAssignm
   rubricError: string | null
 }
 
+export async function loadResultsPage(token: string, page: number, signal: AbortSignal) {
+  let { assignments, pagination } = await listAssignments(token, page, 8, signal)
+  const available = Math.max(1, pagination.total_pages)
+  if (page > available) {
+    signal.throwIfAborted()
+    page = available
+    const last = await listAssignments(token, page, 8, signal)
+    assignments = last.assignments
+    pagination = last.pagination
+  }
+  signal.throwIfAborted()
+  const rows = await loadStudentResultRows(assignments, item => getMySubmission(token, item.id, signal))
+  return { rows, pagination, page }
+}
+
 export async function loadStudentResultRows<TAssignment extends { id: string }>(
   assignments: TAssignment[],
   getSubmission: (assignment: TAssignment) => Promise<StudentSubmissionView | null>,
-  getRubric: (assignment: TAssignment) => Promise<StudentAssignmentRubricCriterion[]>,
 ): Promise<StudentResultRow<TAssignment>[]> {
   return Promise.all(assignments.map(async assignment => {
     let submission: StudentSubmissionView | null
@@ -29,21 +45,7 @@ export async function loadStudentResultRows<TAssignment extends { id: string }>(
       }
     }
 
-    if (!submission?.result || submission.result.criterion_scores === null) {
-      return { assignment, submission, submissionError: null, rubric: null, rubricError: null }
-    }
-
-    try {
-      return { assignment, submission, submissionError: null, rubric: await getRubric(assignment), rubricError: null }
-    } catch (cause) {
-      return {
-        assignment,
-        submission,
-        submissionError: null,
-        rubric: null,
-        rubricError: errorMessage(cause, 'Could not load rubric labels.'),
-      }
-    }
+    return { assignment, submission, submissionError: null, rubric: null, rubricError: null }
   }))
 }
 

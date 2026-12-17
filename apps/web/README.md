@@ -1,6 +1,6 @@
 ﻿# Codentity web
 
-One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. Gradebook, submission review, similarity, Viva, review publication and job monitoring use explicit synthetic data. Publishing in the preview changes only in-memory mock state. It never updates Student results. Batch upload is a browser-only mapping preview.
+One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
 ## Run locally
 
@@ -19,58 +19,48 @@ VITE_API_BASE_URL=/
 
 Vite proxies Auth and Assignment requests, including nested submission routes, to `http://127.0.0.1:3000`. Follow the [backend PoC setup](../backend/README.md) for local MySQL, Redis and synthetic accounts. Submission intake also requires a valid deployment epoch and capacity configured on the backend. Never put backend secrets in Vite variables.
 
-Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. Access tokens stay in memory; API mode restores the session from the backend's HttpOnly refresh cookie after reload. See the refresh flow below.
+Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. The access token stays in memory. A rejected renewal or a second 401 after a renewed read returns the user to login.
 
-## Giữ đăng nhập khi F5 và refresh token
-
-Nhánh `codex/feature-web-refresh-token` nối FE với backend refresh đã có trên main (#90), không sửa backend, schema hoặc dependency. Cookie và thời hạn tối đa7ngày do backend quản lý; frontend không lưu token vào localStorage/sessionStorage.
-
-Luồng chạy:
-
-```text
-Login → nhận access token và refresh cookie HttpOnly
-F5/mở tab → POST /auth/refresh → GET /auth/me → khôi phục user/role
-Gọi API → token gần hết hạn thì refresh trước khi gửi
-Logout → chờ backend thu hồi phiên và xóa cookie → về Login
-```
-
-Các đường dẫn trên nằm dưới `/api/v1`. Login/Refresh/Logout dùng `credentials: include`; Refresh và Logout gửi header `X-Auth-Request: 1`. JavaScript không đọc hoặc sao chép refresh cookie. Login, refresh và logout được xếp hàng; Web Locks đồng bộ các thao tác cookie giữa các tab trên trình duyệt hỗ trợ API này.
-
-Khi tải trang, UI hiển thị trạng thái khôi phục trước khi chạy route guard, nên giữ được đường dẫn đang mở thay vì chuyển về Login quá sớm. Refresh trả401 thì yêu cầu login;503/lỗi mạng thì hiện lỗi và nút Try again, không tự xóa phiên. Logout503 cũng giữ trạng thái đăng nhập và thông báo để thử lại.
-
-Shared HTTP client dùng access token mới nhất của phiên. Nếu JWT còn dưới30giây, client refresh trước khi gửi, áp dụng cả FormData. Khi nhận401 TOKEN_EXPIRED, các request dùng chung một refresh; GET/HEAD chỉ gửi lại tối đa1lần. Phản hồi401 đến chậm dùng token vừa được request khác làm mới. Thao tác ghi đã gửi như Submit/Review không tự gửi lại: token được gia hạn cho lần thao tác tiếp theo; đọc biên nhận/trạng thái để đối soát trước khi thử lại. Token bị thu hồi/TOKEN_INVALID không kích hoạt refresh lặp vô hạn. Kết quả cũ đến sau logout/đổi tài khoản bị bỏ qua để tránh cập nhật nhầm màn hình.
-
-Nếu trình duyệt không có Web Locks, chỉ đảm bảo xếp hàng trong một tab. Tránh refresh đồng thời nhiều tab trên môi trường đó: backend sẽ thu hồi family khi phát hiện dùng lại refresh token cũ. Chưa có logout-all, cookie production/CORS hoặc luồng refresh với dịch vụ ngoài máy trong thay đổi này.
-
-### Tự chạy và test
-
-1. Bật Docker/MySQL/Redis và backend có `/api/v1/auth/refresh`, theo README backend. Không chạy Worker/AI để thử Auth.
-2. Tạo `apps/web/.env.local` từ `.env.example`, dùng `VITE_AUTH_MODE=api` và `VITE_API_BASE_URL=/`, rồi chạy `npm run dev --workspace=apps/web`. Restart Vite sau khi sửa env. Dùng cùng host, ví dụ `http://127.0.0.1:5173`; proxy hiện có chuyển API tới backend3000. Nếu dùng cổng khác, cấu hình đúng AUTH_TRUSTED_ORIGINS ở backend.
-3. Login bằng tài khoản synthetic có trong DB local. Mở một trang được bảo vệ, F5: vẫn đúng tài khoản/role và đường dẫn. Mở thêm tab cùng host: phiên được khôi phục qua cookie.
-4. Trong Network, lúc F5 sẽ có POST Refresh rồi GET Me. Refresh dùng cookie và custom header; không cần Bearer token đã hết hạn. Không chụp hoặc công khai cookie/JWT.
-5. Logout rồi F5: phải ở Login. Tab khác sau khi gọi API hoặc F5 cũng phải nhận biết phiên đã bị thu hồi.
-6. Nếu backend/Redis ngừng hoạt động, Refresh/Logout phải hiển thị lỗi để thử lại; không kết luận logout thành công hoặc chuyển sang mock.
-
-### Các file chính
-
-- `features/auth/auth.api.ts`: Login/Register/Logout, refresh/me, single-flight và Web Locks.
-- `features/auth/AuthProvider.tsx`: trạng thái khôi phục, user/token trong bộ nhớ, kiểm tra phiên thay đổi và xử lý lỗi logout.
-- `shared/api/client.ts`: gửi cookie, refresh trước hạn, xử lý401, chống replay mutation và kết quả cũ.
-- `layouts/AppShell.tsx`: chỉ chuyển Login khi logout đã xác nhận; hiển thị lỗi nếu chưa thu hồi được phiên.
-- `features/auth/pages/AuthPage.tsx`: mô tả đúng việc có thể khôi phục phiên.
-- `tests/auth-refresh.test.mjs`: HTTP synthetic tests về bootstrap, song song,401 đến chậm, lỗi503, multipart và đổi tài khoản. Những test này mock ranh giới HTTP; smoke trình duyệt kiểm riêng với backend/MySQL/Redis thật.
-
-Smoke local đã dùng bản build FE5176/API3126 và2user synthetic riêng. Đã kiểm tra Student/Lecturer F5, giữ đường dẫn, hai tab reload đồng thời, logout rồi F5,503 khi restore/logout và Try again. TOKEN_EXPIRED/503 trong các ca lỗi được giả lập rõ ràng ở proxy test; không chờ60phút thật và không gọi AI/Worker. Dữ liệu/tiến trình thử được dọn sau kiểm tra. Cần TV5/TV2 review trước adoption; không tuyên bố G0/G1passed hoặc production readiness.
-
-Kiểm tra cuối:50test FE đạt,0lỗi; typecheck/build và git diff --check exit0. Test refresh gồm ca phản hồi cũ bị loại sau đổi tài khoản; đã kiểm tra lại login/F5/logout trên bản build cuối với backend/MySQL/Redis thật. AI DevKit lint offline chưa chạy được (ENOTCACHED); không tự tải hoặc re-init công cụ.
+On reload, both roles stay on the current URL. Before routing, the app checks a tab-scoped sessionStorage marker (API mode: account ID, role and mode only) and renews through the same-origin HttpOnly cookie. A missing marker never triggers automatic sign-in. Logout clears the marker before contacting the server. Closing the tab normally discards the marker, not the server cookie; browser tab duplication or session recovery may copy or restore tab storage. Use Log out to revoke the server session. Mock mode restores only a synthetic profile.
 
 ## Workflows
 
-- Lecturer can create or resume a draft, save public and hidden tests, save a rubric totaling 10 points and open the assignment with a future deadline. Save the one-time join code privately when it appears.
+- Lecturer can create or resume a draft, save public and hidden tests, save a rubric totaling 10 points with the exact key `correctness` and open the assignment with a future deadline. Save the one-time join code privately when it appears.
 - Student can join, browse all assignment pages, view public examples, and select or drop one .cpp or .py file up to 256 KiB matching the assignment language. The read-only preview decodes UTF-8 locally, displays line numbers and treats all source as plain text. Replacing the file clears the review confirmation. Only the final Submit file action sends the original file as multipart form data.
 - Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.
 - My Result shows the submission status and published feedback with rubric labels. A manually adjusted score can have no criterion breakdown. The backend must omit unpublished results, hidden tests, Viva answers and internal diagnostics from Student responses.
-- Lecturer mock review supports filtering, similarity evidence, Viva questions and a local review workflow. Similarity is a review signal. At `/lecturer/jobs`, use `?scenario=empty` or `?scenario=error` to inspect mock states. View and Recover are disabled.
+- Lecturers can open a gradebook from assignment details or select an assignment in Gradebook. Search and filters cover all pages. Job monitoring uses the same selection and opens the submission job summary. Retry and individual test outputs are unavailable. Mock mode retains the standalone job scenarios.
+- In Gradebook, open Review and use the “Review and publish” shortcut. The panel stays visible while jobs run or data is unavailable. All risk levels require manual approval in the current API workflow. Only a pending review with a valid AI score and required evidence allows a decision. Review the similarity evidence and confirm Viva before publishing. KEEP preserves the AI score. ADJUST requires a score and a reason. The final confirmation publishes immediately. After an uncertain response, check the latest decision before retrying. Published scores are read-only.
+- Students can request their own submitted source from My Result or the submission receipt. The client hides result fields until PUBLISHED.
+- Run Vite on a trusted loopback origin such as http://127.0.0.1:5173. Use the same-origin proxy for cookie-based renewal. Both refresh and logout send the required browser request header.
+
+## Step 15 review safeguards
+
+- Review and upload require successful UTF-8 decoding of the selected file. Selecting a replacement resets confirmation.
+- A missing scan is not a clean scan. The gradebook uses risk and known scan failure codes. Detail can show job progress when supplied; batch jobs are not normally included per submission. Only a low-risk result with zero similarity and an empty match list is labeled “No matches”.
+- Publishing requires source and valid scan evidence. High risk additionally requires matched lines and 2–3 Viva questions with answers and evidence fully inside a match. Lines start at 1; a trailing newline adds no extra line. External report links remain inactive pending approval of the origin and access policy.
+- These are UI checks, not a replacement for backend validation. No API or grading policy change.
+
+## Step 16: automatic status updates
+
+- In API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. Published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
+- Gradebook and Job monitoring refresh the selected assignment only. Open assignments can still receive new submissions, so the table checks every 30 seconds when otherwise idle. Review refreshes detail without reloading the source, resetting filters, or replacing the draft for the same evaluation.
+- These are GET requests only. Polling pauses on hidden tabs or offline, cancels stale requests and resumes on return. A refresh times out after 15 seconds. The client respects Retry-After and pauses after three failed cycles (immediately on 401/403/404); use Refresh to retry. No automatic submission, publication, worker dispatch or job recovery.
+
+- A review refresh failure or offline state disables publication without clearing edits. Review timing uses the newest job generation per stage, not obsolete failures.
+
+## Step 17: session renewal and result loading
+
+- In API mode the client uses the same-origin refresh cookie on demand near expiry or after a token expiry response. Concurrent requests share one renewal. Only GET and HEAD may be retried once; rejected writes require explicit resubmission. The app does not write tokens to localStorage or sessionStorage. A temporary refresh outage preserves local edits; an invalid session or changed identity requires sign-in.
+- Dashboard counts include all assignment pages, including drafts. If page totals change during loading, refresh instead of relying on partial counts.
+- My Result loads up to eight assignments per page. The assignment count covers the workspace; processing and published counts refer to the visible page. Only the selected published submission with a criterion breakdown needs a rubric request. Changing pages cancels previous reads.
+
+## Step 18: navigation and assignment setup
+
+- Students land on Overview. It lists up to five future deadlines for open assignments, not a list of missing submissions. Assignment details link directly to the signed-in student's result.
+- Existing URLs remain available. Assignment-scoped join, submit, result, create, gradebook, job, review and mock upload routes are supported. Wrong-role routes lead to 403, unknown workspace paths to 404. Neither replaces server authorization.
+- Leaving the wizard with unsaved steps prompts for confirmation. Saving one step does not clear pending edits on another. The UI limits test cases to 30, including resumed drafts. Copy the one-time join code or select it manually before leaving.
+- Mobile navigation uses a modal menu with keyboard dismissal. The light/dark preference is stored locally; the app does not persist join codes or drafts in browser storage.
 
 ## Verification
 
@@ -89,3 +79,18 @@ On 2026-12-15, headless Chrome used the built SPA and a dedicated loopback API c
 Local screenshots are kept under `apps/web/evidence/step6/` outside the commit. Login, wizard, Student list, detail, upload and receipt used the PoC API. Files ending in `-mock.png` show synthetic Gradebook, Review, Jobs and a published My Result example. The last example used a separate synthetic HTTP server. No production publishing was exercised.
 
 Keep screenshots and role materials private. G0 remains open.
+## Steps 7–13 browser checks
+
+On 2026-12-16, Chrome exercised the built SPA against the merged Express routers, Redis PoC and an isolated MySQL 8.4 database with the existing test schema.
+
+- With synthetic assessment evidence from the backend test fixture, the student could read their own source and could not see a pending score. The lecturer reviewed the high-risk evidence and confirmed Viva. KEEP published 8.50 with a breakdown. A separate ADJUST run published 7.25 with an adjustment notice. Each run recorded one review event.
+- A separate browser flow created a Python assignment, saved tests and the required rubric, opened it, joined and submitted a comment-only file. The student read the stored source. The lecturer saw the new submission and judge job with no evaluation yet.
+- No worker, judge execution or external provider was used. These checks cover intake and publication separately. They do not validate automated grading of the new file.
+
+## Session checks for PR #91
+
+Use the same-origin proxy in API mode. Sign in with a synthetic Student or Lecturer and reload a protected page. The tab stores only the API user ID, role and mode. Refresh returns the profile, which must match both ID and role before the page opens. A fresh tab without a marker requires sign-in.
+
+Duplicate the signed-in tab and reload both. Web Locks serialize login, renewal and logout across tabs. Without Web Locks only the current tab is coordinated. Check that an expired read retries once and a submitted write is never repeated automatically. An invalid token ends the session.
+
+During a temporary service outage, retry restoration on the same URL. If logout fails, the screen stays open with an alert. Retry Log out after service recovery and reload to confirm sign-out.

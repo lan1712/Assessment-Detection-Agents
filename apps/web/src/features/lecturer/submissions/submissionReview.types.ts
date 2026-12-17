@@ -1,3 +1,4 @@
+import type { LineRange } from './review.api.ts'
 import type { GradebookRow } from '../lecturer.types.ts'
 
 export type MockScenario = 'success' | 'error' | 'empty'
@@ -36,7 +37,7 @@ export type MockSimilarityReport = {
   matched_ranges: SimilarityRange[]
 }
 
-export type MockVivaQuestion = { id: string; question: string; expected_answer: string }
+export type MockVivaQuestion = { id: string; evidence_lines?: LineRange[]; question: string; expected_answer: string }
 
 export type MockReviewState = {
   final_score: string | null

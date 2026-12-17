@@ -1,5 +1,6 @@
 import { ApiError } from '../../../shared/api/errors.ts'
 import { apiRequest } from '../../../shared/api/client.ts'
+import { readSource } from './readSource.ts'
 import type { SubmissionReceipt, StudentSubmissionView } from './submission.types.ts'
 
 type ApiResponse<T> = { success: true; data: T }
@@ -14,6 +15,7 @@ function unwrap<T>(response: ApiResponse<T> | undefined): T {
 }
 
 export async function submitSolution(token: string, assignmentId: string, file: File): Promise<SubmissionReceipt> {
+  await readSource(file).catch(() => { throw new Error('Choose a readable UTF-8 source file.') })
   const form = new FormData()
   form.append('file', file, file.name)
   const response = await apiRequest<ApiResponse<SubmissionReceipt>>(submissionPath(assignmentId), {
@@ -24,10 +26,25 @@ export async function submitSolution(token: string, assignmentId: string, file: 
   return unwrap(response)
 }
 
-export async function getMySubmission(token: string, assignmentId: string): Promise<StudentSubmissionView | null> {
+export async function refreshKnownSubmission(token: string, assignmentId: string, id: string, signal: AbortSignal) {
+  const next = await getMySubmission(token, assignmentId, signal)
+  if (!next || next.submission.id !== id || next.submission.assignment_id !== assignmentId) {
+    throw new Error('The existing submission could not be confirmed.')
+  }
+  return next
+}
+
+export async function getMySubmission(token: string, assignmentId: string, signal?: AbortSignal): Promise<StudentSubmissionView | null> {
   try {
-    const response = await apiRequest<ApiResponse<StudentSubmissionView>>(`${submissionPath(assignmentId)}/me`, { token })
-    return unwrap(response)
+    const response = await apiRequest<ApiResponse<StudentSubmissionView>>(`${submissionPath(assignmentId)}/me`, { token, signal })
+    const { submission, processing_status, result, sandbox, code_metrics } = unwrap(response)
+    const published = processing_status === 'PUBLISHED'
+    return {
+      submission, processing_status,
+      result: published ? result : null,
+      sandbox: published ? sandbox : null,
+      code_metrics: published ? code_metrics : null,
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.code === 'SUBMISSION_NOT_FOUND') return null
     throw error

@@ -2,41 +2,60 @@ import { ApiError } from './errors.ts'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
 
-const expiryListeners = new Set<(token: string) => void>()
+type Access = { accessToken: string; expiresAt?: number }
+type Session = {
+  key: string
+  access: Access
+  expire: () => void
+  renew?: () => Promise<Access>
+  pending?: Promise<void>
+  closing?: boolean
+}
 
-export function onSessionExpired(token: string, expire: () => void) {
-  function listener(rejectedToken: string) {
-    if (rejectedToken === token) expire()
+// Components keep a stable session key. Rotating the bearer must not remount forms.
+let active: Session | undefined
+
+export function onSessionExpired(token: string, expire: () => void, renew?: Session['renew'], expiresAt?: number) {
+  const session: Session = { key: token, access: { accessToken: token, expiresAt }, expire, renew }
+  active = session
+  return () => { if (active === session) active = undefined }
+}
+
+function expireSession(session: Session) {
+  if (active !== session || session.closing) return
+  active = undefined
+  session.expire()
+}
+
+function renewOnce(session: Session) {
+  if (!session.pending) {
+    session.pending = session.renew!().then(next => {
+      if (active === session) session.access = next
+    }).catch(error => {
+      if (error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
+        || (error instanceof ApiError && (error.status === 429 || error.status >= 500 || error.status === 0))) {
+        // No business request was accepted. Keep drafts and don't enter upload reconciliation.
+        throw new ApiError('Session renewal is temporarily unavailable. Please try again.', 0,
+          'REFRESH_UNAVAILABLE', error instanceof ApiError ? error.retryAfterMs : undefined)
+      }
+      expireSession(session)
+      throw error
+    }).finally(() => { session.pending = undefined })
   }
-  expiryListeners.add(listener)
-  return () => { expiryListeners.delete(listener) }
+  return session.pending
 }
 
-type SessionHandler = {
-  getToken(): string | null
-  refresh(): Promise<string>
-  expired(): void
-  busy?(): boolean
+export async function beginLogout(token: string) {
+  const session = active
+  if (!session || session.key !== token) return token
+  session.closing = true
+  // Wait for cookie rotation before sending logout; never renew a logout request.
+  await session.pending?.catch(() => {})
+  return session.access.accessToken
 }
-let sessionHandler: SessionHandler | null = null
-let sessionVersion = 0
-let renewal: { handler: SessionHandler; promise: Promise<string> } | null = null
-export function configureSession(handler: SessionHandler) {
-  sessionHandler = handler
-  sessionVersion++
-  return () => { if (sessionHandler === handler) { sessionHandler = null; sessionVersion++ } }
-}
-function renew(handler: SessionHandler) {
-  if (renewal?.handler === handler) return renewal.promise
-  const promise = handler.refresh().catch(cause => {
-    if (sessionHandler === handler && cause instanceof ApiError && cause.status === 401) handler.expired()
-    throw cause
-  }).finally(() => { if (renewal?.promise === promise) renewal = null })
-  renewal = { handler, promise }
-  return promise
-}
-function tokenClaims(token: string) {
-  try { return JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number; sub?: string } } catch { return null }
+
+export function cancelLogout(token: string) {
+  if (active?.key === token) active.closing = false
 }
 
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
@@ -48,25 +67,20 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   if (!apiBaseUrl?.trim()) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
 
   const { token, body, headers: requestHeaders, ...requestOptions } = options
-  const handler = path.startsWith('/api/v1/auth/') ? null : sessionHandler
-  const version = sessionVersion
-  if (handler?.busy?.()) throw new ApiError('Please wait for the account operation to finish.', 409, 'SESSION_CHANGED')
-  let bearer = handler?.getToken() ?? token
-  const subject = bearer ? tokenClaims(bearer)?.sub : undefined
-  function ensureSession() {
-    const current = handler?.getToken()
-    if (version !== sessionVersion || handler?.busy?.() || (handler && subject && (!current || tokenClaims(current)?.sub !== subject))) throw new ApiError('Session changed.', 409, 'SESSION_CHANGED')
-  }
-  const oldSubject = token && tokenClaims(token)?.sub
-  if (oldSubject && bearer && tokenClaims(bearer)?.sub !== oldSubject) throw new ApiError('Account changed. Please reload this page.', 409, 'SESSION_CHANGED')
-  const expiry = bearer ? tokenClaims(bearer)?.exp : undefined
-  if (handler && typeof expiry === 'number' && expiry * 1000 <= Date.now() + 30000) {
-    bearer = await renew(handler)
-    ensureSession()
-  }
   const headers = new Headers(requestHeaders)
   headers.set('Accept', 'application/json')
-  if (bearer) headers.set('Authorization', `Bearer ${bearer}`)
+  const session = token && active?.key === token && !path.startsWith('/api/v1/auth/') ? active : undefined
+  function checkSession() {
+    requestOptions.signal?.throwIfAborted()
+    if (session && (active !== session || session.closing)) throw new DOMException('Session changed', 'AbortError')
+  }
+  checkSession()
+  if (session?.renew && (session.pending || (session.access.expiresAt ?? Infinity) <= Date.now() + 30000)) {
+    await renewOnce(session)
+    checkSession()
+  }
+  const sent = session?.access
+  if (token) headers.set('Authorization', `Bearer ${sent?.accessToken ?? token}`)
 
   let requestBody: BodyInit | null | undefined
   if (body && typeof body === 'object' && !(body instanceof FormData) && !(body instanceof Blob) && !(body instanceof URLSearchParams)) {
@@ -77,34 +91,38 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   const normalizedBaseUrl = apiBaseUrl === '/' ? '' : apiBaseUrl.replace(/\/$/, '')
-  const send = async () => {
-    const response = await fetch(`${normalizedBaseUrl}${path}`, { ...requestOptions, credentials: 'include', body: requestBody, headers })
-    const text = await response.text()
-    let payload: unknown
-    try { payload = text ? JSON.parse(text) : undefined } catch { payload = text }
-    return { response, payload }
-  }
-  let { response, payload } = await send()
-  if (handler) ensureSession()
-  const record = payload && typeof payload === 'object' && 'error' in payload ? payload.error : null
-  const expired = record && typeof record === 'object' && 'code' in record && record.code === 'TOKEN_EXPIRED'
-  const safeRead = ['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase())
-  let renewed = false
-  if (handler && response.status === 401 && expired) {
-    const latest = handler.getToken()
-    const next = latest && latest !== bearer ? latest : await renew(handler)
-    ensureSession()
-    renewed = true
-    if (safeRead) {
-      headers.set('Authorization', `Bearer ${next}`)
-      ;({ response, payload } = await send())
-      ensureSession()
+  const send = () => fetch(`${normalizedBaseUrl}${path}`, { ...requestOptions, body: requestBody, headers })
+  let response = await send()
+  checkSession()
+  if (response.status === 401 && session) {
+    const failure = await response.clone().json().catch(() => null)
+    checkSession()
+    const code = failure?.error?.code
+    if (!session.renew || (code && code !== 'TOKEN_EXPIRED')) {
+      if (session.access === sent) expireSession(session)
     }
-    // Never replay a mutation after dispatch. A fresh token is available for the next action.
+    else {
+      if (session.access === sent) await renewOnce(session)
+      checkSession()
+      // Only reads can be replayed. A write always needs a new explicit user action.
+      if (['GET', 'HEAD'].includes((requestOptions.method ?? 'GET').toUpperCase())) {
+        const retryAccess = session.access
+        headers.set('Authorization', 'Bearer ' + retryAccess.accessToken)
+        response = await send()
+        checkSession()
+        if (response.status === 401 && session.access === retryAccess) expireSession(session)
+      } else {
+        throw new ApiError('Session renewed. Your action was not applied. Please try again.', 401, 'SESSION_RENEWED')
+      }
+    }
   }
-  if (response.status === 401 && bearer && (!renewed || safeRead)) {
-    if (handler && sessionHandler === handler) handler.expired()
-    for (const notify of expiryListeners) notify(bearer)
+  const responseText = await response.text()
+  if (response.ok) checkSession()
+  let payload: unknown
+  try {
+    payload = responseText ? JSON.parse(responseText) : undefined
+  } catch {
+    payload = responseText
   }
 
   if (!response.ok) {
@@ -112,7 +130,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     const record = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
     const message = typeof record?.message === 'string' ? record.message : typeof record?.detail === 'string' ? record.detail : `Request failed (${response.status}).`
     const code = typeof record?.code === 'string' ? record.code : undefined
-    throw new ApiError(message, response.status, code)
+    const retry = response.headers.get('Retry-After')
+    const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry ?? '') - Date.now()
+    throw new ApiError(message, response.status, code, Number.isFinite(wait) ? Math.max(0, wait) : undefined)
   }
 
   return payload as T

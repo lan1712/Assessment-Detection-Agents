@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.ts'
+import { ApiReview } from './ApiReview.tsx'
+import { LockedPublication } from './PublishForm.tsx'
+import { validScore } from './review.api.ts'
 import { useParams } from 'react-router'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
@@ -12,6 +16,17 @@ import { getMockReviewState, getMockSimilarityReport, getMockSubmissionDetail, g
 import type { LecturerSubmissionDetail, MockReviewState, MockSimilarityReport, MockVivaQuestion } from './submissionReview.types.ts'
 
 export function SubmissionReviewPage() {
+  const { mode, accessToken } = useAuth()
+  const { assignmentId, submissionId } = useParams()
+  if (mode === 'mock') return <MockReview />
+  if (!assignmentId || !submissionId || !accessToken) {
+    return <><FeedbackState kind="error" title="Assignment required" message="Open this submission from the assignment gradebook." />
+      <LockedPublication message="Select a submission in Gradebook to review its score." /></>
+  }
+  return <ApiReview key={assignmentId + submissionId} assignment={assignmentId} submission={submissionId} token={accessToken} />
+}
+
+function MockReview() {
   const { submissionId = '' } = useParams()
   const [detail, setDetail] = useState<LecturerSubmissionDetail | null>(null)
   const [similarity, setSimilarity] = useState<MockSimilarityReport | null>(null)
@@ -44,8 +59,12 @@ export function SubmissionReviewPage() {
 
   useEffect(() => { void loadReview() }, [loadReview])
 
-  if (loading) return <><PageHeader eyebrow="Lecturer workspace · Mock data" title="Submission review" /><FeedbackState kind="loading" title="Loading mock review" message="Loading synthetic submission, similarity, and Viva details." /></>
-  if (error || !detail || !review) return <><PageHeader eyebrow="Lecturer workspace · Mock data" title="Submission review" /><FeedbackState kind="error" title="Submission review unavailable" message={error ?? 'Synthetic review data is incomplete.'} action={{ label: 'Try again', onClick: () => void loadReview() }} /></>
+  if (loading || error || !detail || !review) return <>
+    <PageHeader eyebrow="Lecturer workspace · Mock data" title="Submission review" />
+    {loading ? <FeedbackState kind="loading" title="Loading mock review" message="Loading synthetic submission, similarity, and Viva details." /> :
+      <FeedbackState kind="error" title="Submission review unavailable" message={error ?? 'Synthetic review data is incomplete.'} action={{ label: 'Try again', onClick: () => void loadReview() }} />}
+    <LockedPublication message="Mock review data is not available yet." />
+  </>
 
   const verdictLabel = detail.verdict.replace('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase())
   return <>
@@ -80,7 +99,8 @@ export function SubmissionReviewPage() {
     </div>
     <div className="review-grid review-actions-grid">
       <VivaQuestions questions={questions} />
-      <ReviewForm key={detail.submission_id} submissionId={detail.submission_id} aiScore={detail.ai_score} highRisk={similarity?.risk === 'High'} initialReview={review} />
+      {!validScore(detail.ai_score) && !review.published ? <LockedPublication message="Waiting for a mock AI score." /> :
+        <ReviewForm key={detail.submission_id} submissionId={detail.submission_id} aiScore={detail.ai_score} highRisk={similarity?.risk === 'High'} initialReview={review} />}
     </div>
   </>
 }

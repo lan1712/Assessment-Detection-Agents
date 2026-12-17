@@ -1,5 +1,6 @@
 ﻿import { useState } from 'react'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
+import { useParams } from 'react-router'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { MapStudents } from './components/MapStudents.tsx'
 import { SelectFiles } from './components/SelectFiles.tsx'
@@ -8,6 +9,11 @@ import { UploadResults } from './components/UploadResults.tsx'
 const steps = ['Select files', 'Map students', 'Results']
 
 export function BatchUploadPage() {
+  const { assignmentId } = useParams()
+  return <BatchPreview key={assignmentId} assignmentId={assignmentId} />
+}
+
+function BatchPreview({ assignmentId }: { assignmentId?: string }) {
   const [step, setStep] = useState(0)
   const [files, setFiles] = useState<string[]>([])
   const [codes, setCodes] = useState<string[]>([])
@@ -19,7 +25,7 @@ export function BatchUploadPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Mock data" title="Batch upload"
+      <PageHeader eyebrow={assignmentId ? 'Mock data · Assignment ' + assignmentId : 'Mock data'} title="Batch upload"
         description="Use synthetic files and student codes. Only filenames are read. Nothing is sent to the server." />
       <ol className="stepper batch-steps" aria-label="Batch upload progress">
         {steps.map((label, index) => (

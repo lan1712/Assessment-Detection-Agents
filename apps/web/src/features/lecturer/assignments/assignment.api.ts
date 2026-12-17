@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../shared/api/client.ts'
+import { MAX_TEST_CASES } from './assignmentWizardProgress.ts'
 import type {
   AssignmentApiResponse,
   AssignmentDraftInput,
@@ -37,6 +38,7 @@ export async function updateDraft(token: string, assignmentId: string, input: As
 }
 
 export async function replaceTestCases(token: string, assignmentId: string, testCases: AssignmentTestCase[]): Promise<AssignmentTestCase[]> {
+  if (testCases.length > MAX_TEST_CASES) throw new Error(`Use at most ${MAX_TEST_CASES} test cases.`)
   const response = await apiRequest<AssignmentApiResponse<{ test_cases: AssignmentTestCase[] }>>(`${assignmentsPath}/${assignmentId}/test-cases`, {
     method: 'PUT',
     token,
@@ -45,7 +47,12 @@ export async function replaceTestCases(token: string, assignmentId: string, test
   return unwrap(response).test_cases
 }
 
+export function hasCorrectness(criteria: AssignmentRubricCriterion[]) {
+  return criteria.some(item => item.criterion_key === 'correctness')
+}
+
 export async function replaceRubric(token: string, assignmentId: string, criteria: AssignmentRubricCriterion[]): Promise<AssignmentRubricCriterion[]> {
+  if (!hasCorrectness(criteria)) throw new Error('The rubric requires the exact key correctness.')
   const response = await apiRequest<AssignmentApiResponse<{ criteria: AssignmentRubricCriterion[] }>>(`${assignmentsPath}/${assignmentId}/rubric`, {
     method: 'PUT',
     token,
@@ -62,12 +69,30 @@ export async function openAssignment(token: string, assignmentId: string): Promi
   return unwrap(response)
 }
 
-export async function listAssignments(token: string, page = 1, limit = 20): Promise<{ assignments: AssignmentSummary[]; pagination: AssignmentPagination }> {
-  const response = await apiRequest<AssignmentApiResponse<AssignmentSummary[]> & { pagination: AssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token })
+export async function listAssignments(token: string, page = 1, limit = 20, signal?: AbortSignal): Promise<{ assignments: AssignmentSummary[]; pagination: AssignmentPagination }> {
+  const response = await apiRequest<AssignmentApiResponse<AssignmentSummary[]> & { pagination: AssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token, signal })
   return { assignments: unwrap(response), pagination: response.pagination }
 }
 
 export async function getAssignment(token: string, assignmentId: string): Promise<LecturerAssignmentDetail> {
   const response = await apiRequest<AssignmentApiResponse<LecturerAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
   return unwrap(response)
+}
+
+export async function listAllAssignments(token: string, signal?: AbortSignal) {
+  const first = await listAssignments(token, 1, 100, signal)
+  const assignments = [...first.assignments]
+  for (let page = 2; page <= first.pagination.total_pages; page++) {
+    signal?.throwIfAborted()
+    const next = await listAssignments(token, page, 100, signal)
+    if (next.pagination.total !== first.pagination.total || next.pagination.total_pages !== first.pagination.total_pages) {
+      throw new Error('The assignment list changed while loading. Refresh to see current totals.')
+    }
+    assignments.push(...next.assignments)
+  }
+  const total = first.pagination.total
+  if (assignments.length !== total || new Set(assignments.map(item => item.id)).size !== total) {
+    throw new Error('The assignment list changed while loading. Refresh to see current totals.')
+  }
+  return { assignments, total }
 }

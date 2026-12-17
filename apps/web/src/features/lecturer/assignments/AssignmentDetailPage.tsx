@@ -51,6 +51,9 @@ export function AssignmentDetailContent({ detail }: { detail: LecturerAssignment
   return <>
     <PageHeader eyebrow={`${assignment.language === 'cpp' ? 'C++' : 'Python'} assignment`} title={assignment.title} description="Assignment content and evaluation configuration from the backend." action={<StatusBadge tone={assignmentTone(assignment.status)}>{statusLabel(assignment.status)}</StatusBadge>} />
     <div className="assignment-detail-actions">
+      {assignment.status !== 'DRAFT' && (
+        <Link className="button button-primary" to={'/lecturer/gradebook?assignment=' + assignment.id}>View gradebook</Link>
+      )}
       {assignment.status === 'DRAFT' && <Link className="button button-primary" to={`/lecturer/assignments/${assignment.id}/edit`}>Continue editing draft</Link>}
       <Link className="button button-secondary" to="/lecturer/assignments">Back to assignments</Link>
     </div>

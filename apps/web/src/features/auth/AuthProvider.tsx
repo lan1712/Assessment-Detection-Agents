@@ -1,7 +1,8 @@
-import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { forgetTab, rememberTab, restoreTab } from './tabSession.ts'
 import { ApiError } from '../../shared/api/errors.ts'
-import { configureSession } from '../../shared/api/client.ts'
-import { loginWithApi, logoutWithApi, registerWithApi, restoreWithApi } from './auth.api.ts'
+import { onSessionExpired } from '../../shared/api/client.ts'
+import { loginWithApi, logoutWithApi, refreshSession, registerWithApi } from './auth.api.ts'
 import { loginWithMock, registerWithMock } from '../../mocks/handlers/auth.ts'
 import type { AuthMode, AuthSession, AuthUser } from './auth.types.ts'
 import type { UserRole } from '../../app/navigation.ts'
@@ -15,7 +16,7 @@ type AuthContextValue = {
   statusMessage: string | null
   signIn: (username: string, password: string, mockRole: UserRole) => Promise<void>
   registerDemo: (name: string, username: string, password: string, role: UserRole, studentCode: string) => Promise<void>
-  signOut: () => Promise<void>
+  signOut: () => Promise<boolean>
   clearError: () => void
   clearStatus: () => void
 }
@@ -29,63 +30,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
-  const [initializing, setInitializing] = useState(mode === 'api')
-  const [restoreError, setRestoreError] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState(true)
+
   const [restoreAttempt, setRestoreAttempt] = useState(0)
-  const current = useRef<AuthSession | null>(null)
-  const epoch = useRef(0)
-  const busy = useRef(false)
-  function update(next: AuthSession | null) { current.current = next; setSession(next) }
+  const [restoreFailed, setRestoreFailed] = useState(false)
 
   useEffect(() => {
-    if (mode !== 'api') return
     let active = true
-    const start = epoch.current
-    setInitializing(true)
-    setRestoreError(null)
-    const unsubscribe = configureSession({
-      getToken: () => current.current?.accessToken ?? null,
-      busy: () => busy.current,
-      async refresh() {
-        const version = epoch.current
-        const next = await restoreWithApi()
-        if (!active || version !== epoch.current) throw new ApiError('Session changed.', 409, 'SESSION_CHANGED')
-        if (current.current && current.current.user.id !== next.user.id) {
-          epoch.current++; update(null)
-          setError('The account changed in another tab. Please sign in again.')
-          throw new ApiError('Account changed.', 409, 'SESSION_CHANGED')
-        }
-        update(next)
-        return next.accessToken
-      },
-      expired() {
+    // StrictMode replays effects. Only the surviving mount may rotate the cookie.
+    queueMicrotask(async () => {
+      if (!active) return
+      try {
+        const restored = await restoreTab(mode)
+        if (active) setSession(restored)
+      } catch (cause) {
         if (!active) return
-        epoch.current++; update(null)
-        setStatusMessage(null)
-        setError('Your session has expired. Please sign in again.')
-      },
+        const temporary = cause instanceof TypeError || cause instanceof DOMException ||
+          (cause instanceof ApiError && (cause.status >= 500 || cause.status === 429))
+        if (temporary) setRestoreFailed(true)
+        else forgetTab()
+        setError(temporary ? 'Could not restore your session. Reload to retry or sign in again.' : 'Your session has expired. Please sign in again.')
+      } finally {
+        if (active) setRestoring(false)
+      }
     })
-    void restoreWithApi().then(next => {
-      if (active && start === epoch.current) update(next)
-    }).catch(cause => {
-      if (active && !(cause instanceof ApiError && cause.status === 401)) setRestoreError('Unable to restore your session. Check the connection and try again.')
-    }).finally(() => { if (active) setInitializing(false) })
-    return () => { active = false; unsubscribe() }
+    return () => { active = false }
   }, [restoreAttempt])
 
+  useLayoutEffect(() => {
+    if (mode !== 'api' || !session?.accessToken) return
+    return onSessionExpired(session.accessToken, () => {
+      forgetTab()
+      setSession(null)
+      setStatusMessage(null)
+      setError('Your session has expired. Please sign in again.')
+    }, () => refreshSession(session.user), session.expiresAt)
+  }, [session])
+
   async function runAuth(action: () => Promise<AuthSession>) {
-    busy.current = true
     setLoading(true)
     setError(null)
     setStatusMessage(null)
     try {
       const next = await action()
-      epoch.current++; update(next)
+      rememberTab(mode, next.user)
+      setSession(next)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign in. Please try again.')
       throw cause
     } finally {
-      busy.current = false
       setLoading(false)
     }
   }
@@ -114,26 +107,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     signOut: async () => {
-      const accessToken = current.current?.accessToken
-      epoch.current++
-      busy.current = true
+      const accessToken = session?.accessToken
       setError(null)
       setStatusMessage(null)
-      setLoading(true)
-      try {
-        if (mode === 'api') await logoutWithApi(accessToken)
-        update(null)
-      } catch (cause) {
-        if (cause instanceof ApiError && cause.status === 401) { update(null); return }
-        setError('Logout could not be confirmed. Please try again.')
-        throw cause
-      } finally { busy.current = false; setLoading(false) }
+      if (mode === 'api' && accessToken) {
+        setLoading(true)
+        try {
+          await logoutWithApi(accessToken)
+        } catch (cause) {
+          if (!(cause instanceof ApiError && cause.status === 401)) {
+            setError('Could not confirm logout. Your session is still open. Please try logging out again.')
+            return false
+          }
+        } finally {
+          setLoading(false)
+        }
+      }
+      forgetTab()
+      setSession(null)
+      return true
     },
     clearError: () => setError(null),
     clearStatus: () => setStatusMessage(null),
   }), [session, loading, error, statusMessage])
 
-  if (initializing) return <main role="status">Restoring your session…</main>
-  if (restoreError) return <main role="alert">{restoreError} <button onClick={() => setRestoreAttempt(attempt => attempt + 1)} type="button">Try again</button></main>
+  if (restoring) return <p role="status">Checking your session…</p>
+  if (restoreFailed) return <main role="alert">Could not restore your session. <button type="button" onClick={() => {
+    setError(null)
+    setRestoring(true)
+    setRestoreFailed(false)
+    setRestoreAttempt(n => n + 1)
+  }}>Try again</button></main>
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

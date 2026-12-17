@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../../shared/components/StatusBadge.tsx'
-import { publishMockReview, saveMockReview } from '../submissionReview.mock.api.ts'
+import { mockPublicationBlock, publishMockReview, saveMockReview } from '../submissionReview.mock.api.ts'
 import type { MockReviewState } from '../submissionReview.types.ts'
 
 const validScore = /^(?:0(?:\.\d{1,2})?|[1-9](?:\.\d{1,2})?|10(?:\.0{1,2})?)$/
@@ -31,7 +31,8 @@ export function ReviewForm({ submissionId, aiScore, highRisk, initialReview }: {
 
   const isDirty = score !== (review.final_score ?? '') || note !== review.note || similarityReviewed !== review.similarity_reviewed
   const canSave = validScore.test(score) && (!highRisk || similarityReviewed) && !busy && !review.published
-  const canPublish = review.reviewed && !isDirty && Boolean(review.final_score) && (!highRisk || review.similarity_reviewed) && !busy && !review.published
+  const issue = mockPublicationBlock(submissionId)
+  const canPublish = !issue && review.reviewed && !isDirty && Boolean(review.final_score) && (!highRisk || review.similarity_reviewed) && !busy && !review.published
 
   async function saveReview() {
     setBusy(true)
@@ -69,6 +70,7 @@ export function ReviewForm({ submissionId, aiScore, highRisk, initialReview }: {
 
   return <>
     <Panel title="Lecturer review and publication" description="Mock workflow · score and note changes remain local to this browser session.">
+      {issue && !review.published && <p role="alert">Publication blocked: {issue}</p>}
       <div className="review-state-row"><span>Review state</span><StatusBadge tone={review.published ? 'positive' : review.reviewed ? 'info' : 'pending'}>{review.published ? 'Mock published' : review.reviewed ? 'Reviewed' : 'Needs review'}</StatusBadge></div>
       <label className="field review-score-field">Final score (0–10)<input inputMode="decimal" max="10" min="0" onChange={event => { setScore(event.target.value); setMessage(null) }} placeholder={aiScore ?? '0.00'} step="0.01" type="number" value={score} /><span className="field-hint">AI suggestion: {aiScore ? `${aiScore} / 10` : 'not available'}. Enter the final score for this synthetic review.</span></label>
       <label className="field">Lecturer note<textarea onChange={event => { setNote(event.target.value); setMessage(null) }} placeholder="Write a synthetic review note…" rows={3} value={note} /></label>
