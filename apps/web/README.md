@@ -51,7 +51,7 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Step 17: session renewal and result loading
 
-- In API mode the client uses the same-origin refresh cookie on demand near expiry or after a 401. Concurrent requests share one renewal. Only a GET may be retried once; rejected writes require explicit resubmission. The app does not write tokens to localStorage or sessionStorage. A temporary refresh outage preserves local edits; an invalid session or changed identity requires sign-in.
+- In API mode the client uses the same-origin refresh cookie on demand near expiry or after a token expiry response. Concurrent requests share one renewal. Only GET and HEAD may be retried once; rejected writes require explicit resubmission. The app does not write tokens to localStorage or sessionStorage. A temporary refresh outage preserves local edits; an invalid session or changed identity requires sign-in.
 - Dashboard counts include all assignment pages, including drafts. If page totals change during loading, refresh instead of relying on partial counts.
 - My Result loads up to eight assignments per page. The assignment count covers the workspace; processing and published counts refer to the visible page. Only the selected published submission with a criterion breakdown needs a rubric request. Changing pages cancels previous reads.
 
@@ -86,3 +86,11 @@ On 2026-12-16, Chrome exercised the built SPA against the merged Express routers
 - With synthetic assessment evidence from the backend test fixture, the student could read their own source and could not see a pending score. The lecturer reviewed the high-risk evidence and confirmed Viva. KEEP published 8.50 with a breakdown. A separate ADJUST run published 7.25 with an adjustment notice. Each run recorded one review event.
 - A separate browser flow created a Python assignment, saved tests and the required rubric, opened it, joined and submitted a comment-only file. The student read the stored source. The lecturer saw the new submission and judge job with no evaluation yet.
 - No worker, judge execution or external provider was used. These checks cover intake and publication separately. They do not validate automated grading of the new file.
+
+## Session checks for PR #91
+
+Use the same-origin proxy in API mode. Sign in with a synthetic Student or Lecturer and reload a protected page. The tab stores only the API user ID, role and mode. Refresh returns the profile, which must match both ID and role before the page opens. A fresh tab without a marker requires sign-in.
+
+Duplicate the signed-in tab and reload both. Web Locks serialize login, renewal and logout across tabs. Without Web Locks only the current tab is coordinated. Check that an expired read retries once and a submitted write is never repeated automatically. An invalid token ends the session.
+
+During a temporary service outage, retry restoration on the same URL. If logout fails, the screen stays open with an alert. Retry Log out after service recovery and reload to confirm sign-out.

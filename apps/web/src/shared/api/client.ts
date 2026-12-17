@@ -54,6 +54,10 @@ export async function beginLogout(token: string) {
   return session.access.accessToken
 }
 
+export function cancelLogout(token: string) {
+  if (active?.key === token) active.closing = false
+}
+
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   body?: BodyInit | Record<string, unknown> | null
   token?: string
@@ -91,12 +95,17 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   let response = await send()
   checkSession()
   if (response.status === 401 && session) {
-    if (!session.renew) expireSession(session)
+    const failure = await response.clone().json().catch(() => null)
+    checkSession()
+    const code = failure?.error?.code
+    if (!session.renew || (code && code !== 'TOKEN_EXPIRED')) {
+      if (session.access === sent) expireSession(session)
+    }
     else {
       if (session.access === sent) await renewOnce(session)
       checkSession()
       // Only reads can be replayed. A write always needs a new explicit user action.
-      if ((requestOptions.method ?? 'GET').toUpperCase() === 'GET') {
+      if (['GET', 'HEAD'].includes((requestOptions.method ?? 'GET').toUpperCase())) {
         const retryAccess = session.access
         headers.set('Authorization', 'Bearer ' + retryAccess.accessToken)
         response = await send()

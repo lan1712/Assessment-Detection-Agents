@@ -68,7 +68,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             <button className="auth-submit" disabled={loading} type="submit">{loading ? 'Please wait…' : isRegister ? authMode === 'api' ? 'Create Student account' : 'Create demo account' : 'Sign in'}<span aria-hidden="true">→</span></button>
           </form>
           <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to Codentity AI?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>
-          <p className="auth-legal">{authMode === 'api' ? 'Auth PoC · session is not persisted in this browser' : 'Synthetic demo · session is not persisted'}</p>
+          <p className="auth-legal">{authMode === 'api' ? 'Your session can be restored on this browser until it expires or you log out.' : 'Synthetic demo · session is not persisted'}</p>
         </div>
         <p className="auth-copyright">© 2026 Codentity AI · Assessment workspace</p>
       </section>

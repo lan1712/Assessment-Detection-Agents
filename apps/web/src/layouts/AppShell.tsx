@@ -17,7 +17,7 @@ export function WorkspaceError({ code, role }: { code: 403 | 404; role: UserRole
 
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const { user, signOut, mode, loading } = useAuth()
+  const { user, signOut, mode, loading, error } = useAuth()
   const { isDark, toggleTheme } = useTheme()
   const [warning, setWarning] = useState('')
   const drawer = useRef<HTMLDialogElement>(null)
@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const handleLogout = async () => {
     if (warning && !window.confirm(warning)) return
-    await signOut()
+    if (!await signOut()) return
     navigate('/login', { replace: true, state: { signedOut: true } })
   }
 
@@ -77,6 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
+          {error && <p role="alert">{error}</p>}
           <LeaveWarning.Provider value={setWarning}>{children}</LeaveWarning.Provider>
         </div></main>
       </div>

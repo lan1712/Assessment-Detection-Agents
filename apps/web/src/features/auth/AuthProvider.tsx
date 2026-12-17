@@ -16,7 +16,7 @@ type AuthContextValue = {
   statusMessage: string | null
   signIn: (username: string, password: string, mockRole: UserRole) => Promise<void>
   registerDemo: (name: string, username: string, password: string, role: UserRole, studentCode: string) => Promise<void>
-  signOut: () => Promise<void>
+  signOut: () => Promise<boolean>
   clearError: () => void
   clearStatus: () => void
 }
@@ -32,6 +32,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(true)
 
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
+  const [restoreFailed, setRestoreFailed] = useState(false)
+
   useEffect(() => {
     let active = true
     // StrictMode replays effects. Only the surviving mount may rotate the cookie.
@@ -44,14 +47,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return
         const temporary = cause instanceof TypeError || cause instanceof DOMException ||
           (cause instanceof ApiError && (cause.status >= 500 || cause.status === 429))
-        if (!temporary) forgetTab()
+        if (temporary) setRestoreFailed(true)
+        else forgetTab()
         setError(temporary ? 'Could not restore your session. Reload to retry or sign in again.' : 'Your session has expired. Please sign in again.')
       } finally {
         if (active) setRestoring(false)
       }
     })
     return () => { active = false }
-  }, [])
+  }, [restoreAttempt])
 
   useLayoutEffect(() => {
     if (mode !== 'api' || !session?.accessToken) return
@@ -103,7 +107,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     signOut: async () => {
-      forgetTab()
       const accessToken = session?.accessToken
       setError(null)
       setStatusMessage(null)
@@ -112,20 +115,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           await logoutWithApi(accessToken)
         } catch (cause) {
-          if (cause instanceof ApiError && cause.status === 401) return
-          setError('Local session cleared, but the server could not confirm token revocation.')
+          if (!(cause instanceof ApiError && cause.status === 401)) {
+            setError('Could not confirm logout. Your session is still open. Please try logging out again.')
+            return false
+          }
         } finally {
           setLoading(false)
-          setSession(null)
         }
-        return
       }
+      forgetTab()
       setSession(null)
+      return true
     },
     clearError: () => setError(null),
     clearStatus: () => setStatusMessage(null),
   }), [session, loading, error, statusMessage])
 
   if (restoring) return <p role="status">Checking your session…</p>
+  if (restoreFailed) return <main role="alert">Could not restore your session. <button type="button" onClick={() => {
+    setError(null)
+    setRestoring(true)
+    setRestoreFailed(false)
+    setRestoreAttempt(n => n + 1)
+  }}>Try again</button></main>
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
