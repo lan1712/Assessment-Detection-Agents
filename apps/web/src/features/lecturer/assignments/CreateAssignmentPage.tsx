@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useContext, useEffect, useState } from 'react'
+import { useBlocker, useNavigate, useParams } from 'react-router'
+import { LeaveWarning } from '../../../layouts/AppShell.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { createDraft, getAssignment, hasCorrectness, openAssignment, replaceRubric, replaceTestCases, updateDraft } from './assignment.api.ts'
-import { assignmentDraftResumeStep, invalidateWizardProgress } from './assignmentWizardProgress.ts'
+import { assignmentDraftResumeStep, invalidateWizardProgress, MAX_TEST_CASES } from './assignmentWizardProgress.ts'
 import type { AssignmentDraftInput, AssignmentRubricCriterion, AssignmentSummary, AssignmentTestCase } from './assignment.types.ts'
 
 type TestCaseFormValue = AssignmentTestCase
@@ -21,6 +22,48 @@ function rubricScoreCents(value: string): number | null {
 
 export function CreateAssignmentPage() {
   const { assignmentId } = useParams()
+  return <Wizard key={assignmentId} assignmentId={assignmentId} />
+}
+
+export function JoinCode({ code }: { code: string }) {
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setMessage('Code copied.')
+    } catch {
+      setMessage('Clipboard unavailable. Select the code above and copy it manually.')
+    }
+  }
+  return <div className="join-code-result">
+    <label htmlFor="student-join-code">Student join code</label>
+    <input id="student-join-code" readOnly value={code} onFocus={event => event.currentTarget.select()} />
+    <button className="button button-secondary" type="button" onClick={copy}>Copy code</button>
+    <span aria-live="polite">{message}</span>
+    <small>Save this code before leaving. It will not be shown again.</small>
+  </div>
+}
+
+function useLeaveWarning(message: string) {
+  const setWarning = useContext(LeaveWarning)
+  useBlocker(({ currentLocation, nextLocation }) => Boolean(message) &&
+    currentLocation.pathname !== nextLocation.pathname && !nextLocation.state?.signedOut && !window.confirm(message))
+  useEffect(() => {
+    if (!message) return
+    setWarning(message)
+    function beforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+      setWarning('')
+    }
+  }, [message, setWarning])
+}
+
+function Wizard({ assignmentId }: { assignmentId?: string }) {
   const navigate = useNavigate()
   const { mode, accessToken } = useAuth()
   const [step, setStep] = useState(0)
@@ -39,6 +82,15 @@ export function CreateAssignmentPage() {
   const [templateCode, setTemplateCode] = useState('')
   const [testCases, setTestCases] = useState<TestCaseFormValue[]>([{ input_text: '', expected_output: '', is_public: true }])
   const [criteria, setCriteria] = useState<RubricFormValue[]>([])
+  const [dirtySteps, setDirtySteps] = useState<number[]>([])
+  const dirty = dirtySteps.length > 0
+  useLeaveWarning(busy ? 'A save is in progress. Leave without waiting for confirmation?'
+    : dirty ? 'Leave this assignment? Unsaved changes will be lost.' : '')
+
+  function markChanged(section: number) {
+    setDirtySteps(current => current.includes(section) ? current : [...current, section])
+    setHighestStep(current => invalidateWizardProgress(current, section))
+  }
 
   useEffect(() => {
     if (!assignmentId || mode !== 'api' || !accessToken) {
@@ -112,6 +164,7 @@ export function CreateAssignmentPage() {
           ? await updateDraft(apiToken, draft.id, input)
           : await createDraft(apiToken, input, idempotencyKey)
         setDraft(saved)
+        setDirtySteps(current => current.filter(index => index !== 0))
         setHighestStep(current => Math.max(current, 1))
         setStep(1)
         return
@@ -122,6 +175,7 @@ export function CreateAssignmentPage() {
       if (step === 1) {
         if (testCases.length === 0) throw new Error('Add at least one test case before continuing.')
         await replaceTestCases(apiToken, draft.id, testCases)
+        setDirtySteps(current => current.filter(index => index !== 1))
         setHighestStep(current => Math.max(current, 2))
         setStep(2)
         return
@@ -130,11 +184,13 @@ export function CreateAssignmentPage() {
       if (step === 2) {
         if (!rubricIsValid) throw new Error('Rubric must include correctness and have 1–10 unique criteria, positive scores, and a total of exactly 10 points.')
         await replaceRubric(apiToken, draft.id, criteria)
+        setDirtySteps(current => current.filter(index => index !== 2))
         setHighestStep(current => Math.max(current, 3))
         setStep(3)
         return
       }
 
+      if (testCases.length > MAX_TEST_CASES) throw new Error('Remove extra test cases before opening this assignment.')
       if (!draft.deadline_at || new Date(draft.deadline_at).getTime() <= Date.now()) {
         throw new Error('Set a future deadline in Basic info before opening the assignment.')
       }
@@ -149,26 +205,27 @@ export function CreateAssignmentPage() {
   }
 
   function updateTestCase(index: number, key: keyof TestCaseFormValue, value: string | boolean) {
-    setHighestStep(current => invalidateWizardProgress(current, 1))
+    markChanged(1)
     setTestCases(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
   }
 
   function updateCriterion(index: number, key: keyof RubricFormValue, value: string) {
-    setHighestStep(current => invalidateWizardProgress(current, 2))
+    markChanged(2)
     setCriteria(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
   }
 
   function markBasicInfoChanged() {
-    setHighestStep(current => invalidateWizardProgress(current, 0))
+    markChanged(0)
   }
 
   function markTestCasesChanged() {
-    setHighestStep(current => invalidateWizardProgress(current, 1))
+    markChanged(1)
   }
 
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title={assignmentId ? 'Edit assignment draft' : 'Create assignment'} description={assignmentId ? 'Resume the saved draft and continue configuring its evaluation.' : 'Save a draft, configure evaluation, then open it to receive a student join code.'} />
-    <div aria-label="Assignment setup steps" className="stepper">
+    <PageHeader eyebrow="Lecturer workspace" title={joinCode ? draft!.title : assignmentId ? 'Edit assignment draft' : 'Create assignment'}
+      description={joinCode ? undefined : assignmentId ? 'Resume the saved draft and continue configuring its evaluation.' : 'Save a draft, configure evaluation, then open it to receive a student join code.'} />
+    {!joinCode && <div aria-label="Assignment setup steps" className="stepper">
       {steps.map((label, index) => <button
         aria-current={index === step ? 'step' : undefined}
         className={`step-item${index === step ? ' is-current' : ''}${index < highestStep ? ' is-complete' : ''}`}
@@ -177,11 +234,14 @@ export function CreateAssignmentPage() {
         onClick={() => setStep(index)}
         type="button"
       ><span>{index + 1}</span>{label}</button>)}
-    </div>
+    </div>}
 
     <Panel title={joinCode ? 'Assignment is open' : steps[step]} description={joinCode ? 'Share this one-time code with your students.' : `Step ${step + 1} of ${steps.length} · connected to Assignment API`} className="wizard-panel">
       {error && <div className="assignment-error" role="alert">{error}</div>}
-      {joinCode && <div className="join-code-result"><span>Student join code</span><strong>{joinCode}</strong><small>Keep this code. The backend does not return it again after this response.</small></div>}
+      {joinCode && <JoinCode code={joinCode} />}
+      {joinCode && draft && <div className="form-actions"><button type="button" className="button button-secondary"
+        onClick={() => navigate('/lecturer/assignments/' + encodeURIComponent(draft.id))}>View assignment</button></div>}
+      <fieldset className="wizard-fields" disabled={busy} hidden={Boolean(joinCode)}>
 
       {!joinCode && step === 0 && <div className="form-grid">
         <label className="field field-wide">Assignment title<input maxLength={255} onChange={event => { setTitle(event.target.value); markBasicInfoChanged() }} required value={title} /></label>
@@ -192,6 +252,7 @@ export function CreateAssignmentPage() {
       </div>}
 
       {!joinCode && step === 1 && <div className="assignment-form-list">
+        {testCases.length > MAX_TEST_CASES && <p role="alert" className="field-error">This draft exceeds the {MAX_TEST_CASES}-case limit. Remove extra cases before saving.</p>}
         {testCases.map((item, index) => <fieldset className="assignment-form-card" key={index}>
           <legend>Test case {index + 1}</legend>
           <label className="field">Input<textarea onChange={event => updateTestCase(index, 'input_text', event.target.value)} rows={3} value={item.input_text} /></label>
@@ -199,7 +260,8 @@ export function CreateAssignmentPage() {
           <label className="assignment-checkbox"><input checked={item.is_public} onChange={event => updateTestCase(index, 'is_public', event.target.checked)} type="checkbox" /> Visible to students</label>
           <button className="button button-secondary button-small" disabled={testCases.length === 1} onClick={() => { setTestCases(current => current.filter((_, itemIndex) => itemIndex !== index)); markTestCasesChanged() }} type="button">Remove test case</button>
         </fieldset>)}
-        <button className="button button-secondary" onClick={() => { setTestCases(current => [...current, { input_text: '', expected_output: '', is_public: true }]); markTestCasesChanged() }} type="button">+ Add test case</button>
+        <span className="body-copy" role="status">{testCases.length} of {MAX_TEST_CASES} test cases</span>
+        <button className="button button-secondary" disabled={testCases.length >= MAX_TEST_CASES} onClick={() => { setTestCases(current => [...current, { input_text: '', expected_output: '', is_public: true }]); markTestCasesChanged() }} type="button">+ Add test case</button>
       </div>}
 
       {!joinCode && step === 2 && <div className="assignment-form-list">
@@ -210,9 +272,9 @@ export function CreateAssignmentPage() {
           <label className="field">Name<input maxLength={160} onChange={event => updateCriterion(index, 'label', event.target.value)} value={item.label} /></label>
           <label className="field">Description<textarea onChange={event => updateCriterion(index, 'description', event.target.value)} rows={2} value={item.description} /></label>
           <label className="field">Points<input inputMode="decimal" onChange={event => updateCriterion(index, 'max_score', event.target.value)} value={item.max_score} /></label>
-          <button className="button button-secondary button-small" onClick={() => { setCriteria(current => current.filter((_, itemIndex) => itemIndex !== index)); setHighestStep(current => Math.min(current, 2)) }} type="button">Remove criterion</button>
+          <button className="button button-secondary button-small" onClick={() => { setCriteria(current => current.filter((_, itemIndex) => itemIndex !== index)); markChanged(2) }} type="button">Remove criterion</button>
         </fieldset>)}
-        <button className="button button-secondary" disabled={criteria.length >= 10} onClick={() => { setCriteria(current => [...current, { criterion_key: hasCorrectness(current) ? '' : 'correctness', label: hasCorrectness(current) ? '' : 'Correctness', description: '', max_score: '' }]); setHighestStep(current => Math.min(current, 2)) }} type="button">+ Add criterion</button>
+        <button className="button button-secondary" disabled={criteria.length >= 10} onClick={() => { setCriteria(current => [...current, { criterion_key: hasCorrectness(current) ? '' : 'correctness', label: hasCorrectness(current) ? '' : 'Correctness', description: '', max_score: '' }]); markChanged(2) }} type="button">+ Add criterion</button>
         <p className={`rubric-total${rubricTotal === 1000 ? ' is-valid' : ''}`}>Total: {(rubricTotal / 100).toFixed(2)} / 10.00 points</p>
       </div>}
 
@@ -225,6 +287,8 @@ export function CreateAssignmentPage() {
         <p className="assignment-review-note">Opening locks assignment content and returns a join code once. Confirm the details before continuing.</p>
       </div>}
 
+      </fieldset>
+      {dirty && !busy && <p className="body-copy" role="status">Unsaved changes</p>}
       {!joinCode && <div className="form-actions wizard-actions">
         <button className="button button-secondary" disabled={busy || step === 0} onClick={() => setStep(current => current - 1)} type="button">Back</button>
         <div className="spacer" />
@@ -232,7 +296,7 @@ export function CreateAssignmentPage() {
           {busy ? 'Saving…' : step === 3 ? 'Open assignment' : step === 0 && !draft ? 'Save draft & continue' : 'Save & continue'}
         </button>
       </div>}
-      {draft && <p className="local-only-note">Draft ID: {draft.id} · saved by backend</p>}
+      {draft && !joinCode && <p className="local-only-note">Draft ID: {draft.id}</p>}
     </Panel>
   </>
 }

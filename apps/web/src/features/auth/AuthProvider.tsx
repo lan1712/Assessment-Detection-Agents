@@ -1,7 +1,8 @@
-import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { forgetTab, rememberTab, restoreTab } from './tabSession.ts'
 import { ApiError } from '../../shared/api/errors.ts'
 import { onSessionExpired } from '../../shared/api/client.ts'
-import { loginWithApi, logoutWithApi, registerWithApi } from './auth.api.ts'
+import { loginWithApi, logoutWithApi, refreshSession, registerWithApi } from './auth.api.ts'
 import { loginWithMock, registerWithMock } from '../../mocks/handlers/auth.ts'
 import type { AuthMode, AuthSession, AuthUser } from './auth.types.ts'
 import type { UserRole } from '../../app/navigation.ts'
@@ -29,14 +30,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState(true)
 
   useEffect(() => {
+    let active = true
+    // StrictMode replays effects. Only the surviving mount may rotate the cookie.
+    queueMicrotask(async () => {
+      if (!active) return
+      try {
+        const restored = await restoreTab(mode)
+        if (active) setSession(restored)
+      } catch (cause) {
+        if (!active) return
+        const temporary = cause instanceof TypeError || cause instanceof DOMException ||
+          (cause instanceof ApiError && (cause.status >= 500 || cause.status === 429))
+        if (!temporary) forgetTab()
+        setError(temporary ? 'Could not restore your session. Reload to retry or sign in again.' : 'Your session has expired. Please sign in again.')
+      } finally {
+        if (active) setRestoring(false)
+      }
+    })
+    return () => { active = false }
+  }, [])
+
+  useLayoutEffect(() => {
     if (mode !== 'api' || !session?.accessToken) return
     return onSessionExpired(session.accessToken, () => {
+      forgetTab()
       setSession(null)
       setStatusMessage(null)
       setError('Your session has expired. Please sign in again.')
-    })
+    }, () => refreshSession(session.user), session.expiresAt)
   }, [session])
 
   async function runAuth(action: () => Promise<AuthSession>) {
@@ -44,7 +68,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null)
     setStatusMessage(null)
     try {
-      setSession(await action())
+      const next = await action()
+      rememberTab(mode, next.user)
+      setSession(next)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign in. Please try again.')
       throw cause
@@ -77,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     signOut: async () => {
+      forgetTab()
       const accessToken = session?.accessToken
       setError(null)
       setStatusMessage(null)
@@ -99,5 +126,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearStatus: () => setStatusMessage(null),
   }), [session, loading, error, statusMessage])
 
+  if (restoring) return <p role="status">Checking your session…</p>
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -26,6 +26,8 @@ export function PublishedResultPanel({
           <div className="published-feedback"><h3>Lecturer feedback</h3><p>{result.feedback_for_student || 'No written feedback was provided.'}</p></div>
           {result.criterion_scores === null
             ? <p className="body-copy">The lecturer adjusted the final score, so criterion-level scores are not available.</p>
+            : !rubric && !rubricError && result.criterion_scores.length > 0
+              ? <p role="status">Loading score breakdown...</p>
             : rubricError
               ? <FeedbackState kind="error" title="Rubric labels unavailable" message="The published score is available, but criterion labels could not be loaded." />
               : criteria && criteria.length > 0

@@ -19,7 +19,9 @@ VITE_API_BASE_URL=/
 
 Vite proxies Auth and Assignment requests, including nested submission routes, to `http://127.0.0.1:3000`. Follow the [backend PoC setup](../backend/README.md) for local MySQL, Redis and synthetic accounts. Submission intake also requires a valid deployment epoch and capacity configured on the backend. Never put backend secrets in Vite variables.
 
-Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. Sessions are in memory. A 401 for the active token clears the session and returns the user to login.
+Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-dependent pages require API mode. An API failure never switches the application to mock mode. The access token stays in memory. A rejected renewal or a second 401 after a renewed read returns the user to login.
+
+On reload, both roles stay on the current URL. Before routing, the app checks a tab-scoped sessionStorage marker (API mode: account ID, role and mode only) and renews through the same-origin HttpOnly cookie. A missing marker never triggers automatic sign-in. Logout clears the marker before contacting the server. Closing the tab normally discards the marker, not the server cookie; browser tab duplication or session recovery may copy or restore tab storage. Use Log out to revoke the server session. Mock mode restores only a synthetic profile.
 
 ## Workflows
 
@@ -28,9 +30,37 @@ Use `VITE_AUTH_MODE=mock` for the explicit synthetic sign-in preview. API-depend
 - Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.
 - My Result shows the submission status and published feedback with rubric labels. A manually adjusted score can have no criterion breakdown. The backend must omit unpublished results, hidden tests, Viva answers and internal diagnostics from Student responses.
 - Lecturers can open a gradebook from assignment details or select an assignment in Gradebook. Search and filters cover all pages. Job monitoring uses the same selection and opens the submission job summary. Retry and individual test outputs are unavailable. Mock mode retains the standalone job scenarios.
-- Review the similarity evidence and confirm Viva before publishing. KEEP preserves the AI score. ADJUST requires a score and a reason. The final confirmation publishes immediately. After an uncertain response, check the latest decision before retrying.
+- In Gradebook, open Review and use the “Review and publish” shortcut. The panel stays visible while jobs run or data is unavailable. All risk levels require manual approval in the current API workflow. Only a pending review with a valid AI score and required evidence allows a decision. Review the similarity evidence and confirm Viva before publishing. KEEP preserves the AI score. ADJUST requires a score and a reason. The final confirmation publishes immediately. After an uncertain response, check the latest decision before retrying. Published scores are read-only.
 - Students can request their own submitted source from My Result or the submission receipt. The client hides result fields until PUBLISHED.
-- Run Vite on a trusted loopback origin such as http://127.0.0.1:5173. Logout sends the browser request header required by the cookie flow. Automatic token refresh is not enabled.
+- Run Vite on a trusted loopback origin such as http://127.0.0.1:5173. Use the same-origin proxy for cookie-based renewal. Both refresh and logout send the required browser request header.
+
+## Step 15 review safeguards
+
+- Review and upload require successful UTF-8 decoding of the selected file. Selecting a replacement resets confirmation.
+- A missing scan is not a clean scan. The gradebook uses risk and known scan failure codes. Detail can show job progress when supplied; batch jobs are not normally included per submission. Only a low-risk result with zero similarity and an empty match list is labeled “No matches”.
+- Publishing requires source and valid scan evidence. High risk additionally requires matched lines and 2–3 Viva questions with answers and evidence fully inside a match. Lines start at 1; a trailing newline adds no extra line. External report links remain inactive pending approval of the origin and access policy.
+- These are UI checks, not a replacement for backend validation. No API or grading policy change.
+
+## Step 16: automatic status updates
+
+- In API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. Published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
+- Gradebook and Job monitoring refresh the selected assignment only. Open assignments can still receive new submissions, so the table checks every 30 seconds when otherwise idle. Review refreshes detail without reloading the source, resetting filters, or replacing the draft for the same evaluation.
+- These are GET requests only. Polling pauses on hidden tabs or offline, cancels stale requests and resumes on return. A refresh times out after 15 seconds. The client respects Retry-After and pauses after three failed cycles (immediately on 401/403/404); use Refresh to retry. No automatic submission, publication, worker dispatch or job recovery.
+
+- A review refresh failure or offline state disables publication without clearing edits. Review timing uses the newest job generation per stage, not obsolete failures.
+
+## Step 17: session renewal and result loading
+
+- In API mode the client uses the same-origin refresh cookie on demand near expiry or after a 401. Concurrent requests share one renewal. Only a GET may be retried once; rejected writes require explicit resubmission. The app does not write tokens to localStorage or sessionStorage. A temporary refresh outage preserves local edits; an invalid session or changed identity requires sign-in.
+- Dashboard counts include all assignment pages, including drafts. If page totals change during loading, refresh instead of relying on partial counts.
+- My Result loads up to eight assignments per page. The assignment count covers the workspace; processing and published counts refer to the visible page. Only the selected published submission with a criterion breakdown needs a rubric request. Changing pages cancels previous reads.
+
+## Step 18: navigation and assignment setup
+
+- Students land on Overview. It lists up to five future deadlines for open assignments, not a list of missing submissions. Assignment details link directly to the signed-in student's result.
+- Existing URLs remain available. Assignment-scoped join, submit, result, create, gradebook, job, review and mock upload routes are supported. Wrong-role routes lead to 403, unknown workspace paths to 404. Neither replaces server authorization.
+- Leaving the wizard with unsaved steps prompts for confirmation. Saving one step does not clear pending edits on another. The UI limits test cases to 30, including resumed drafts. Copy the one-time join code or select it manually before leaving.
+- Mobile navigation uses a modal menu with keyboard dismissal. The light/dark preference is stored locally; the app does not persist join codes or drafts in browser storage.
 
 ## Verification
 

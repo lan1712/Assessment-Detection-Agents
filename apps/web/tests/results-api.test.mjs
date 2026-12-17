@@ -17,6 +17,343 @@ const token = 'synthetic'
 const base = '/api/v1/assignments/a/submissions/s'
 const ok = data => Response.json({ success: true, data })
 
+test('tab restoration checks the cookie identity, isolates mock mode and forgets logout', async t => {
+  const { rememberTab, restoreTab, forgetTab } = await load('features/auth/tabSession.ts')
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
+    else delete globalThis.sessionStorage
+  })
+  const data = new Map()
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: key => data.get(key), setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key),
+  } })
+  const user = { id: 'u', role: 'lecturer', username: 'demo', displayName: 'Demo' }
+  const request = t.mock.method(globalThis, 'fetch', async () => ok({ access_token: 'fresh', user: { ...user, display_name: 'Updated' } }))
+  assert.equal(await restoreTab('api'), null)
+  rememberTab('mock', user)
+  assert.deepEqual((await restoreTab('mock')).user, user)
+  assert.equal(await restoreTab('api'), null)
+  assert.equal(request.mock.callCount(), 0)
+  rememberTab('api', user)
+  assert.deepEqual(JSON.parse([...data.values()][0]), { mode: 'api', id: 'u', role: 'lecturer' })
+  const session = await restoreTab('api')
+  assert.equal(session.accessToken, 'fresh')
+  assert.equal(session.user.displayName, 'Updated')
+  rememberTab('api', { ...user, role: 'student' })
+  await assert.rejects(restoreTab('api'), /Account changed/)
+  forgetTab()
+  assert.equal(await restoreTab('api'), null)
+  assert.equal(request.mock.callCount(), 2)
+  Object.defineProperty(globalThis, 'sessionStorage', { get() { throw new Error('blocked') } })
+  rememberTab('api', user)
+  assert.equal(await restoreTab('api'), null)
+  forgetTab()
+})
+
+test('one cookie refresh handles concurrent reads without changing the session key', async t => {
+  const client = await load('shared/api/client.ts')
+  const { refreshSession } = await load('features/auth/auth.api.ts')
+  const user = { id: 'u', role: 'student', username: 'demo' }
+  const expire = t.mock.fn()
+  t.after(client.onSessionExpired('old', expire, () => refreshSession(user)))
+  let refreshes = 0
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/v1/auth/refresh') {
+      refreshes++
+      assert.equal(options.headers.get('X-Auth-Request'), '1')
+      assert.equal(options.headers.has('Authorization'), false)
+      assert.equal(options.method, 'POST')
+      assert.equal(options.body, undefined)
+      return ok({ access_token: 'new', expires_in: 3600, user })
+    }
+    return options.headers.get('Authorization') === 'Bearer new' ? ok('done') : new Response(null, { status: 401 })
+  })
+  const read = () => client.apiRequest('/read', { token: 'old' })
+  await Promise.all([read(), read(), read()])
+  assert.equal((await read()).data, 'done')
+  assert.equal(refreshes, 1)
+  assert.equal(expire.mock.callCount(), 0)
+})
+
+test('a rejected mutation is not replayed and a renewed session remains usable', async t => {
+  const client = await load('shared/api/client.ts')
+  const expire = t.mock.fn()
+  t.after(client.onSessionExpired('old', expire, async () => ({ accessToken: 'new' })))
+  const calls = t.mock.method(globalThis, 'fetch', async (_, options) =>
+    options.headers.get('Authorization') === 'Bearer new' ? ok('ready') : new Response(null, { status: 401 }))
+  await assert.rejects(client.apiRequest('/submit', { token: 'old', method: 'POST' }), { status: 401, code: 'SESSION_RENEWED' })
+  assert.equal(calls.mock.callCount(), 1)
+  assert.equal(expire.mock.callCount(), 0)
+  assert.equal((await client.apiRequest('/read', { token: 'old' })).data, 'ready')
+})
+
+test('dashboard includes late pages and drafts in workspace counts', async t => {
+  const api = await load('features/lecturer/assignments/assignment.api.ts')
+  t.mock.method(globalThis, 'fetch', async url => {
+    const first = url.includes('page=1&')
+    const data = first ? Array.from({ length: 100 }, (_, i) => ({ id: String(i), status: 'OPEN' })) : [{ id: 'd', status: 'DRAFT' }]
+    return Response.json({ success: true, data, pagination: { total_pages: 2, total: 101 } })
+  })
+  const result = await api.listAllAssignments(token)
+  assert.equal(result.assignments.length, 101)
+  assert.equal(result.total, 101)
+  assert.equal(result.assignments[100].status, 'DRAFT')
+})
+
+test('a temporary renewal outage preserves the session and does not start an upload', async t => {
+  const client = await load('shared/api/client.ts')
+  const { ApiError } = await load('shared/api/errors.ts')
+  const expire = t.mock.fn()
+  let attempts = 0
+  t.after(client.onSessionExpired('initial', expire, async () => {
+    if (!attempts++) throw new ApiError('Unavailable', 503)
+    return { accessToken: 'renewed' }
+  }, Date.now()))
+  const send = t.mock.method(globalThis, 'fetch', async () => ok('sent'))
+  const submit = () => client.apiRequest('/submit', { token: 'initial', method: 'POST' })
+  await assert.rejects(submit(), { code: 'REFRESH_UNAVAILABLE', status: 0 })
+  assert.equal(send.mock.callCount(), 0)
+  assert.equal(expire.mock.callCount(), 0)
+  await submit()
+  assert.equal(send.mock.callCount(), 1)
+})
+
+test('a different user or role cannot replace the signed-in profile on renewal', async t => {
+  const { refreshSession } = await load('features/auth/auth.api.ts')
+  const user = { id: 'u', username: 'demo', role: 'student' }
+  let next
+  t.mock.method(globalThis, 'fetch', async () => ok({ access_token: 'changed', user: next }))
+  for (next of [{ ...user, id: 'other' }, { ...user, role: 'lecturer' }]) {
+    await assert.rejects(refreshSession(user), /Account changed/)
+  }
+})
+
+test('logout waits for a pending renewal and prevents its read from continuing', async t => {
+  const client = await load('shared/api/client.ts')
+  const { logoutWithApi } = await load('features/auth/auth.api.ts')
+  const pending = Promise.withResolvers()
+  t.after(client.onSessionExpired('initial', () => {}, () => pending.promise, Date.now()))
+  const calls = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/v1/auth/logout')
+    assert.equal(options.headers.get('Authorization'), 'Bearer latest')
+    return ok({ logged_out: true })
+  })
+  const read = client.apiRequest('/read', { token: 'initial' })
+  const exit = logoutWithApi('initial')
+  pending.resolve({ accessToken: 'latest' })
+  await assert.rejects(read, { name: 'AbortError' })
+  await exit
+  assert.equal(calls.mock.callCount(), 1)
+})
+
+test('expired refresh ends the session and never recursively retries', async t => {
+  const client = await load('shared/api/client.ts')
+  const { refreshSession } = await load('features/auth/auth.api.ts')
+  const expire = t.mock.fn()
+  t.after(client.onSessionExpired('expired', expire, () => refreshSession({ id: 'u', role: 'student' })))
+  const calls = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }))
+  await assert.rejects(client.apiRequest('/read', { token: 'expired' }), { status: 401 })
+  assert.equal(calls.mock.callCount(), 2)
+  assert.equal(expire.mock.callCount(), 1)
+})
+
+test('if a results page disappears, the last available page is loaded', async t => {
+  const { loadResultsPage } = await load('features/student/results/studentResultsPresentation.ts')
+  const calls = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/submissions/me')) return ok({ processing_status: 'ACCEPTED', submission: { id: 's' } })
+    return Response.json({ success: true, data: url.includes('page=1&') ? [{ id: 'a' }] : [],
+      pagination: { total: 1, total_pages: 1 } })
+  })
+  const result = await loadResultsPage(token, 2, new AbortController().signal)
+  assert.equal(result.page, 1)
+  assert.equal(result.rows.length, 1)
+  assert.equal(calls.mock.callCount(), 3)
+})
+
+test('result page only loads submission status for the requested page and defers rubrics', async t => {
+  const api = await load('features/student/results/studentResultsPresentation.ts')
+  const urls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(url)
+    if (url.includes('?page=')) return Response.json({ success: true, data: [{ id: 'a' }], pagination: { total: 9, total_pages: 2 } })
+    return ok({ submission: { id: 's' }, processing_status: 'PUBLISHED', result: { criterion_scores: [{ criterion_key: 'c' }] } })
+  })
+  const page = await api.loadResultsPage(token, 2, new AbortController().signal)
+  assert.equal(page.rows.length, 1)
+  assert.deepEqual(urls, ['/api/v1/assignments?page=2&limit=8', '/api/v1/assignments/a/submissions/me'])
+})
+
+test('status GETs propagate the cancellation signal, including paged gradebook', async t => {
+  const { getMySubmission } = await load('features/student/submissions/submission.api.ts')
+  const { getReview } = await load('features/lecturer/submissions/review.api.ts')
+  const { gradebook } = await load('features/lecturer/gradebook/gradebook.api.ts')
+  const { signal } = new AbortController()
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(options.signal)
+    assert.ok(!options.method || options.method === 'GET')
+    if (url.includes('gradebook')) return Response.json({ success: true, data: [], pagination: { total_pages: 2 } })
+    return ok({ submission: { id: 's', assignment_id: 'a' }, processing_status: 'JUDGING' })
+  })
+  await getMySubmission(token, 'a', signal)
+  await getReview(token, 'a', 's', signal)
+  await gradebook(token, 'a', 'Demo', signal)
+  assert.equal(calls.length, 4)
+  assert.ok(calls.every(value => value === signal))
+})
+
+test('GET failures carry Retry-After to the polling scheduler', async t => {
+  const { getReview } = await load('features/lecturer/submissions/review.api.ts')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 429, headers: { 'Retry-After': '45' } }))
+  await assert.rejects(getReview(token, 'a', 's'), { status: 429, retryAfterMs: 45000 })
+})
+
+test('leaving results cancels the assignment list before another page is requested', async t => {
+  const { listAllAssignments } = await load('features/student/assignments/assignment.api.ts')
+  const controller = new AbortController()
+  const send = t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort()
+    return Response.json({ success: true, data: [], pagination: { total_pages: 2 } })
+  })
+  await assert.rejects(listAllAssignments(token, controller.signal), { name: 'AbortError' })
+  assert.equal(send.mock.callCount(), 1)
+})
+
+test('a missing or mismatched refresh cannot clear an existing submission receipt', async t => {
+  const { refreshKnownSubmission } = await load('features/student/submissions/submission.api.ts')
+  let response
+  t.mock.method(globalThis, 'fetch', async () => response)
+  for (response of [
+    Response.json({ error: { code: 'SUBMISSION_NOT_FOUND' } }, { status: 404 }),
+    ok({ submission: { id: 's', assignment_id: 'wrong' } }),
+    ok({ submission: { id: 'wrong', assignment_id: 'a' } }),
+  ]) await assert.rejects(refreshKnownSubmission(token, 'a', 's', new AbortController().signal), /could not be confirmed/)
+})
+
+test('manual-only mode never starts automatically, including after tab resume', async t => {
+  const { startPolling } = await load('shared/polling.ts')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const page = new EventTarget()
+  const network = Object.assign(new EventTarget(), { navigator: { onLine: true } })
+  const seen = []
+  const loop = startPolling(null, async () => 'manual', value => seen.push(value), () => {}, page, network)
+  t.after(() => loop.stop())
+  page.dispatchEvent(new Event('visibilitychange'))
+  t.mock.timers.tick(60000)
+  await new Promise(setImmediate)
+  assert.deepEqual(seen, [])
+  loop.refresh()
+  await new Promise(setImmediate)
+  t.mock.timers.tick(60000)
+  await new Promise(setImmediate)
+  assert.deepEqual(seen, ['manual'])
+})
+
+test('polling policy distinguishes active, waiting, manual and terminal states', async () => {
+  const student = await load('features/student/submissions/submissionPresentation.ts')
+  const lecturer = await load('features/lecturer/lecturerPresentation.ts')
+  for (const s of ['ACCEPTED', 'JUDGING', 'ASSESSING']) assert.equal(student.submissionDelay(s), 5000)
+  for (const s of ['WAITING_EVIDENCE', 'PENDING_REVIEW']) assert.equal(student.submissionDelay(s), 30000)
+  for (const s of ['PROCESSING_ERROR', 'PUBLISHED', undefined]) assert.equal(student.submissionDelay(s), null)
+  const detail = { jobs: [], evaluation: null }
+  assert.equal(lecturer.reviewDelay(detail), 30000)
+  assert.equal(lecturer.reviewDelay({ ...detail, jobs: [{ state: 'RUNNING' }] }), 5000)
+  assert.equal(lecturer.reviewDelay({ ...detail, jobs: [{ state: 'RETRY_WAIT' }] }), 30000)
+  const failed = { stage: 'JUDGE', state: 'FAILED', generation: 1 }
+  const success = { stage: 'JUDGE', state: 'SUCCEEDED', generation: 2 }
+  assert.equal(lecturer.reviewDelay({ ...detail, jobs: [success, failed] }), 30000)
+  assert.equal(lecturer.reviewDelay({ ...detail, jobs: [failed, success] }), 30000)
+  assert.equal(lecturer.reviewDelay({ ...detail, jobs: [failed] }), null)
+  assert.equal(lecturer.reviewDelay({ ...detail, assessment_blocker: { code: 'FAILED' } }), null)
+  assert.equal(lecturer.reviewDelay({ ...detail, evaluation: { publication_status: 'PUBLISHED' } }), null)
+  assert.equal(lecturer.gradebookDelay('GRADING', [{ publication: 'Unpublished' }]), 5000)
+  assert.equal(lecturer.gradebookDelay('GRADING', [{ publication: 'Pending review' }]), 30000)
+  assert.equal(lecturer.gradebookDelay('CLOSED', [{ publication: 'Published' }]), null)
+  assert.equal(lecturer.gradebookDelay('OPEN', []), 30000)
+})
+
+test('polling serializes manual and scheduled reads, pauses and discards stale responses', async t => {
+  const { startPolling } = await load('shared/polling.ts')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const page = new EventTarget()
+  const network = new EventTarget()
+  network.navigator = { onLine: true }
+  const requests = [], received = []
+  const loop = startPolling(5000, signal => new Promise(resolve => requests.push({ resolve, signal })),
+    value => received.push(value), () => {}, page, network)
+  t.after(() => loop.stop())
+  t.mock.timers.tick(4999)
+  assert.equal(requests.length, 0)
+  t.mock.timers.tick(1)
+  loop.refresh()
+  t.mock.timers.tick(6000)
+  assert.equal(requests.length, 1)
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(requests[0].signal.aborted, true)
+  requests[0].resolve('stale')
+  await new Promise(setImmediate)
+  network.navigator.onLine = false
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  t.mock.timers.tick(60000)
+  assert.equal(requests.length, 1)
+  network.navigator.onLine = true
+  network.dispatchEvent(new Event('online'))
+  assert.equal(requests.length, 2)
+  requests[1].resolve('new')
+  await new Promise(setImmediate)
+  assert.deepEqual(received, ['new'])
+  loop.stop()
+  t.mock.timers.tick(30000)
+  assert.equal(requests.length, 2)
+})
+
+test('three failures pause automatic reads, respect server delay and allow manual recovery', async t => {
+  const { startPolling } = await load('shared/polling.ts')
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const network = Object.assign(new EventTarget(), { navigator: { onLine: true } })
+  let calls = 0, value
+  const loop = startPolling(5000, async () => {
+    if (++calls <= 3) throw Object.assign(new Error(), { retryAfterMs: 12000 })
+    return 'recovered'
+  }, next => { value = next }, () => {}, new EventTarget(), network)
+  t.after(() => loop.stop())
+  for (const ms of [5000, 11999, 1, 12000, 60000]) {
+    t.mock.timers.tick(ms)
+    await new Promise(setImmediate)
+    if (ms === 11999) assert.equal(calls, 1)
+  }
+  assert.equal(calls, 3)
+  loop.refresh()
+  await new Promise(setImmediate)
+  assert.equal(value, 'recovered')
+})
+
+test('reconnect cannot report current evidence before a successful refresh', async t => {
+  const { startPolling } = await load('shared/polling.ts')
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const network = Object.assign(new EventTarget(), { navigator: { onLine: true } })
+  const states = []
+  let calls = 0
+  const loop = startPolling(5000, async () => {
+    if (++calls === 1) throw Object.assign(new Error(), { status: 429, retryAfterMs: 10000 })
+    return 'updated'
+  }, () => {}, state => states.push(state), new EventTarget(), network)
+  t.after(() => loop.stop())
+  loop.refresh()
+  await new Promise(setImmediate)
+  network.navigator.onLine = false
+  network.dispatchEvent(new Event('offline'))
+  network.navigator.onLine = true
+  network.dispatchEvent(new Event('online'))
+  assert.equal(states.at(-1), 'stale')
+  t.mock.timers.tick(10000)
+  await new Promise(setImmediate)
+  assert.equal(states.at(-1), 'idle')
+})
+
 test('logout includes the browser request header', async t => {
   const { logoutWithApi } = await load('features/auth/auth.api.ts')
   t.mock.method(globalThis, 'fetch', async (_, options) => {
@@ -62,7 +399,7 @@ test('gradebook uses all pages and maps pending and missing scores separately', 
   assert.equal(rows[0].mockEvidence, true)
   assert.equal(rows[1].mockEvidence, false)
   assert.deepEqual(rows.map(r => [r.id,r.risk,r.aiScore,r.publication]), [
-    ['s1','High','0.00','Pending review'], ['s2','None',null,'Unpublished'],
+    ['s1','High','0.00','Pending review'], ['s2','No result',null,'Unpublished'],
   ])
 })
 
@@ -109,4 +446,125 @@ test('review evidence renders only plain text and rejects unsafe report links', 
   assert.match(html, /90.00%/)
   assert.match(html, /&lt;b&gt;/)
   assert.doesNotMatch(html, /javascript:/)
+})
+
+const span = (from_line, to_line = from_line) => ({ from_line, to_line })
+const source = { source_code: '# one\r\n# two\r\n', original_filename: 'test.py', language: 'python' }
+const scan = { risk_level: 'high', max_similarity: '85.00', matched_lines: [span(1, 2)] }
+const questions = Array.from({ length: 4 }, (_, i) => ({
+  question: 'Why ' + i + '?', expected_answer: 'Example', evidence_lines: [span(2)],
+}))
+
+test('invalid UTF-8 never reaches multipart upload', async t => {
+  const { submitSolution } = await load('features/student/submissions/submission.api.ts')
+  const send = t.mock.method(globalThis, 'fetch', async () => ok({}))
+  await assert.rejects(submitSolution(token, 'a', new File([Uint8Array.of(0xc3, 0x28)], 'bad.py')), /UTF-8/)
+  assert.equal(send.mock.callCount(), 0)
+})
+
+test('distinguishes scan states, never treats missing evidence as a clean scan', async () => {
+  const { Evidence } = await load('features/lecturer/submissions/Evidence.tsx')
+  const job = (state, generation) => ({ stage: 'SIMILARITY', state, generation })
+  const view = (similarity, jobs = []) => renderToStaticMarkup(h(Evidence, { similarity, jobs, source }))
+  assert.match(view(null), /No result/)
+  assert.match(view(null, [job('PENDING_DISPATCH', 1)]), /Not scanned/)
+  assert.match(view(null, [job('FAILED', 1)]), /Scan failed/)
+  assert.match(view(null, [job('RUNNING', 2), job('FAILED', 1)]), /Scanning/)
+  assert.match(view({ ...scan, risk_level: 'other' }), /Unknown/)
+  assert.match(view({ risk_level: 'low', max_similarity: '0.00', matched_lines: [] }), /No matches/)
+  assert.doesNotMatch(view({ ...scan, risk_level: 'low' }), /No matches/)
+})
+
+test('unapproved reports stay inert and invalid ranges are not clipped into matches', async () => {
+  const { Evidence } = await load('features/lecturer/submissions/Evidence.tsx')
+  for (const report_url of ['http://example.invalid/a', 'https://example.invalid/a', 'javascript:void(0)']) {
+    const html = renderToStaticMarkup(h(Evidence, { source, similarity: { ...scan, report_url, matched_lines: [span(1, 3)] } }))
+    assert.doesNotMatch(html, /href=|is-matched|example.invalid/)
+    assert.match(html, /Report unavailable/)
+  }
+})
+
+test('batch-level scan failures reach both gradebook and detail without per-submission jobs', async t => {
+  const { gradebook } = await load('features/lecturer/gradebook/gradebook.api.ts')
+  const { Evidence } = await load('features/lecturer/submissions/Evidence.tsx')
+  const codes = ['SCAN_FAILED', 'SCAN_TIMEOUT', 'SCAN_POST_UNKNOWN', 'SCAN_POLL_FAILED', 'SCAN_REJECTED', 'INVALID_SCAN']
+  const data = [...codes, 'WORKER_ERROR', null].map((code, i) => ({
+    submission: { assignment_id: 'a', id: String(i) }, assessment_blocker: code && { code },
+    risk_level: code ? null : 'unexpected',
+  }))
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data, pagination: { total_pages: 1 } }))
+  assert.deepEqual((await gradebook(token, 'a', 'A')).map(row => row.risk),
+    [...codes.map(() => 'Scan failed'), 'No result', 'Unknown'])
+  for (const blocker of codes) {
+    assert.match(renderToStaticMarkup(h(Evidence, { source, similarity: null, jobs: [], blocker })), /Scan failed/)
+  }
+})
+
+test('shared viewer rejects out-of-file mock ranges instead of clipping', async () => {
+  const { MatchedCodeViewer } = await load('features/lecturer/submissions/components/MatchedCodeViewer.tsx')
+  const html = renderToStaticMarkup(h(MatchedCodeViewer, {
+    detail: { source: 'one\ntwo\n', language: 'cpp', filename: 'demo.cpp' },
+    ranges: [{ start_line: 1, end_line: 3, reason: 'Out of file' }],
+  }))
+  assert.doesNotMatch(html, /is-matched|Out of file/)
+})
+
+test('lecturer score confirmation stays visible without an assessment or a usable score', async () => {
+  const { PublishForm } = await load('features/lecturer/submissions/PublishForm.tsx')
+  const render = (evaluation, blocker = null) => renderToStaticMarkup(h(PublishForm, {
+    evaluation, blocker, source, similarity: { risk_level: 'low', max_similarity: '0.00', matched_lines: [] }, refreshState: 'idle',
+  }))
+  const pending = { evaluation_id: 'e', publication_status: 'PENDING_REVIEW', viva_questions: [] }
+  for (const html of [render(null), render(null, { code: 'NO_EVIDENCE' }), render({ ...pending, publication_status: 'UNPUBLISHED' }),
+    ...[null, undefined, '', ' ', '11', 'NaN'].map(ai_score => render({ ...pending, ai_score }))]) {
+    assert.match(html, /Review and publish/)
+    assert.match(html, /<button[^>]*disabled[^>]*>Publish score/)
+    assert.doesNotMatch(html, /<select|<textarea/)
+  }
+  assert.match(render(null, { code: 'NO_EVIDENCE' }), /NO_EVIDENCE/)
+  assert.match(render({ ...pending, ai_score: '0.00' }), /Keep AI score \(0.00\)/)
+  const published = render({ ...pending, publication_status: 'PUBLISHED', final_score: '7.50' })
+  assert.match(published, /Review and publish/)
+  assert.match(published, /Final score 7.50/)
+  assert.doesNotMatch(published, /<button|<select/)
+})
+
+test('publication is unavailable without complete, source-bound high-risk evidence', async () => {
+  const { PublishForm } = await load('features/lecturer/submissions/PublishForm.tsx')
+  const view = (viva_questions, similarity = scan, file = source, blocker = null) =>
+    renderToStaticMarkup(h(PublishForm, { source: file, similarity, blocker, refreshState: 'idle',
+      evaluation: { evaluation_id: 'e', ai_score: '8', publication_status: 'PENDING_REVIEW', viva_questions } }))
+  const valid = questions.slice(0, 2)
+  const stale = renderToStaticMarkup(h(PublishForm, { source, similarity: scan, refreshState: 'paused',
+    evaluation: { evaluation_id: 'e', ai_score: '8', publication_status: 'PENDING_REVIEW', viva_questions: valid } }))
+  assert.match(stale, /Refresh the review before publishing/)
+  assert.match(stale, /<fieldset(?! disabled)/)
+  for (const n of [0, 1, 4]) assert.doesNotMatch(view(questions.slice(0, n)), /<fieldset/)
+  for (const n of [2, 3]) assert.match(view(questions.slice(0, n)), /<fieldset/)
+  for (const matched_lines of [[], [span(0)], [span(2, 1)], [span(1.5)], [span(1, 3)], [span(1)], [null], null]) {
+    assert.doesNotMatch(view(valid, { ...scan, matched_lines }), /<fieldset/)
+  }
+  for (const change of [{ question: ' ' }, { expected_answer: '' }, { evidence_lines: [] }, { evidence_lines: [span(0)] }]) {
+    assert.doesNotMatch(view([valid[0], { ...valid[1], ...change }]), /<fieldset/)
+  }
+  assert.doesNotMatch(view(valid, null), /<fieldset/)
+  assert.doesNotMatch(view(valid, { ...scan, risk_level: 'other' }), /<fieldset/)
+  assert.doesNotMatch(view(valid, scan, null), /<fieldset/)
+  assert.doesNotMatch(view(valid, scan, source, { code: 'BLOCKED' }), /<fieldset/)
+  assert.match(view([], { risk_level: 'low', max_similarity: '0.00', matched_lines: [] }), /<fieldset/)
+})
+
+test('mock high-risk review also requires complete Viva evidence', async () => {
+  const { mockPublicationBlock } = await load('features/lecturer/submissions/submissionReview.mock.api.ts')
+  const { vivaFixtures } = await load('mocks/fixtures/submissionReviews.ts')
+  const id = 'submission-synthetic-02'
+  assert.ok(vivaFixtures[id].every(q => q.evidence_lines?.length))
+  assert.equal(mockPublicationBlock(id), null)
+  const original = vivaFixtures[id]
+  try {
+    vivaFixtures[id] = original.slice(0, 1)
+    assert.match(mockPublicationBlock(id), /Viva/)
+  } finally {
+    vivaFixtures[id] = original
+  }
 })

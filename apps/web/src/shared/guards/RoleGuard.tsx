@@ -7,6 +7,6 @@ export function RoleGuard({ role, children }: { role: UserRole; children: ReactN
   const { user } = useAuth()
   const location = useLocation()
   if (!user) return <Navigate replace to="/login" />
-  if (user.role !== role) return <Navigate replace to={user.role === 'student' ? '/student/assignments' : '/lecturer'} state={{ from: location.pathname }} />
+  if (user.role !== role) return <Navigate replace to="/403" state={{ from: location.pathname }} />
   return children
 }

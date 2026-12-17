@@ -23,21 +23,22 @@ export async function joinAssignment(token: string, joinCode: string): Promise<S
   return unwrap(response)
 }
 
-export async function listAssignments(token: string, page = 1, limit = 20): Promise<{ assignments: StudentAssignmentSummary[]; pagination: StudentAssignmentPagination }> {
-  const response = await apiRequest<ApiResponse<StudentAssignmentSummary[]> & { pagination: StudentAssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token })
+export async function listAssignments(token: string, page = 1, limit = 20, signal?: AbortSignal): Promise<{ assignments: StudentAssignmentSummary[]; pagination: StudentAssignmentPagination }> {
+  const response = await apiRequest<ApiResponse<StudentAssignmentSummary[]> & { pagination: StudentAssignmentPagination }>(`${assignmentsPath}?page=${page}&limit=${limit}`, { token, signal })
   return { assignments: unwrap(response), pagination: response.pagination }
 }
 
-export async function getAssignment(token: string, assignmentId: string): Promise<StudentAssignmentDetail> {
-  const response = await apiRequest<ApiResponse<StudentAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
+export async function getAssignment(token: string, assignmentId: string, signal?: AbortSignal): Promise<StudentAssignmentDetail> {
+  const response = await apiRequest<ApiResponse<StudentAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token, signal })
   return unwrap(response)
 }
 
-export async function listAllAssignments(token: string): Promise<StudentAssignmentSummary[]> {
-  const first = await listAssignments(token, 1, 100)
+export async function listAllAssignments(token: string, signal?: AbortSignal): Promise<StudentAssignmentSummary[]> {
+  const first = await listAssignments(token, 1, 100, signal)
   const rows = [...first.assignments]
   for (let page = 2; page <= first.pagination.total_pages; page++) {
-    const next = await listAssignments(token, page, 100)
+    signal?.throwIfAborted()
+    const next = await listAssignments(token, page, 100, signal)
     rows.push(...next.assignments)
   }
   return rows

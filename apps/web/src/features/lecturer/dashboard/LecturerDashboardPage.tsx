@@ -7,7 +7,7 @@ import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
-import { listAssignments } from '../assignments/assignment.api.ts'
+import { listAllAssignments } from '../assignments/assignment.api.ts'
 import type { AssignmentStatus, AssignmentSummary } from '../assignments/assignment.types.ts'
 import { assignmentTone } from '../lecturerPresentation.ts'
 
@@ -33,23 +33,25 @@ export function LecturerDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  async function loadAssignments(token: string) {
+  const [total, setTotal] = useState(0)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    if (mode !== 'api' || !accessToken) return
+    const controller = new AbortController()
+    const { signal } = controller
     setLoading(true)
     setError(null)
-    try {
-      const result = await listAssignments(token, 1, 100)
+    void listAllAssignments(accessToken, signal).then(result => {
+      if (signal.aborted) return
       setAssignments(result.assignments)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load assignments.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (mode === 'api' && accessToken) void loadAssignments(accessToken)
-    else setLoading(false)
-  }, [accessToken, mode])
+      setTotal(result.total)
+    }).catch(cause => {
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load assignments.')
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false)
+    })
+    return () => controller.abort()
+  }, [accessToken, mode, revision])
 
   const columns: DataColumn<AssignmentSummary>[] = [
     { key: 'assignment', label: 'Assignment', render: item => <><strong>{item.title}</strong><span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}</span></> },
@@ -66,13 +68,13 @@ export function LecturerDashboardPage() {
   }
 
   if (loading) return <><PageHeader eyebrow="Lecturer workspace" title="Your workspace" /><FeedbackState kind="loading" title="Loading assignments" message="Fetching assignments from the backend." /></>
-  if (error) return <><PageHeader eyebrow="Lecturer workspace" title="Your workspace" /><FeedbackState kind="error" title="Overview could not be loaded" message={error} action={{ label: 'Try again', onClick: () => void loadAssignments(accessToken) }} /></>
+  if (error) return <><PageHeader eyebrow="Lecturer workspace" title="Your workspace" /><FeedbackState kind="error" title="Overview could not be loaded" message={error} action={{ label: 'Try again', onClick: () => setRevision(n => n + 1) }} /></>
 
   const count = (status: AssignmentStatus) => assignments.filter(item => item.status === status).length
   return <>
     <PageHeader eyebrow="Lecturer workspace" title="Your workspace" description="Assignment totals are loaded from the backend." action={<div className="dashboard-actions"><Link className="button button-secondary" to="/lecturer/assignments">All assignments</Link><Link className="button button-primary" to="/lecturer/assignments/new">Create assignment <span aria-hidden="true">+</span></Link></div>} />
     <div className="metric-grid metric-grid-four">
-      <MetricCard label="Assignments" value={assignments.length} detail="Across your workspace" />
+      <MetricCard label="Assignments" value={total} detail="Across your workspace" />
       <MetricCard label="Draft" value={count('DRAFT')} detail="Saved, not yet open" tone="warning" />
       <MetricCard label="Open" value={count('OPEN')} detail="Available to students" tone="accent" />
       <MetricCard label="Grading" value={count('GRADING')} detail="In assessment" />
