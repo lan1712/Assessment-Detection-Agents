@@ -11,18 +11,18 @@ import { PublishForm } from './PublishForm.tsx'
 import { VivaQuestions } from './components/VivaQuestions.tsx'
 import { UnavailableReview, useReviewSection } from './reviewSections.tsx'
 import { getReview, validScore, type ReviewDetail } from './review.api.ts'
-import { jobLabel, jobTone, latestJobs, reviewDelay } from '../lecturerPresentation.ts'
-import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { reviewDelay } from '../lecturerPresentation.ts'
 import { useBeforeDeadline } from '../../../shared/useBeforeDeadline.ts'
 import { evidenceSummary } from './evidenceSummary.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
-import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
+import { ProcessingTimeline } from '../jobs/ProcessingTimeline.tsx'
 
 type Props = { token: string; assignment: string; submission: string }
-type Data = { detail: ReviewDetail; source: Source | null; task: LecturerAssignmentDetail }
+type Data = { detail: ReviewDetail; source: Source | null; task: LecturerAssignmentDetail; updated: number }
 
 export function ApiReview({ token, assignment, submission }: Props) {
-  const fromEvidence = useLocation().state?.fromEvidence === true
+  const { state } = useLocation()
+  const back = state?.fromJobs ? ['jobs', 'Job monitoring'] : state?.fromEvidence ? ['similarity-viva', 'Similarity & Viva'] : ['gradebook', 'Gradebook']
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -39,7 +39,7 @@ export function ApiReview({ token, assignment, submission }: Props) {
       getSource(token, assignment, submission).catch(() => null),
       getAssignment(token, assignment),
     ]).then(([detail, source, task]) => {
-      if (active) setData({ detail, source, task })
+      if (active) setData({ detail, source, task, updated: Date.now() })
     }).catch(cause => {
       if (active) setError(cause instanceof Error ? cause.message : 'Review unavailable.')
     })
@@ -53,7 +53,10 @@ export function ApiReview({ token, assignment, submission }: Props) {
   const delay = data ? reviewDelay(data.detail) : null
   const polling = usePolling(token, ready ? submission : undefined, delay,
     signal => getReview(token, assignment, submission, signal),
-    detail => setData(current => current && { ...current, detail }))
+    detail => {
+      const updated = Date.now()
+      setData(current => current && { ...current, detail, updated })
+    })
 
   if (!data) return <>
     {error ? <FeedbackState kind="error" title="Review unavailable" message={error}
@@ -65,14 +68,13 @@ export function ApiReview({ token, assignment, submission }: Props) {
   const { task, detail, source } = data
   const { evaluation, similarity, jobs } = detail
   const summary = evidenceSummary(detail, beforeDeadline && task.assignment.status === 'OPEN')
-  const latest = latestJobs(detail)
   const questions = Array.isArray(evaluation?.viva_questions) ? evaluation.viva_questions : []
   return (
     <>
       <PageHeader title="Submission review" eyebrow={task.assignment.title}
         description={detail.student_code + ' · ' + detail.display_name}
-        action={<><Link className="button button-secondary" to={'/lecturer/' + (fromEvidence ? 'similarity-viva' : 'gradebook') + '?assignment=' + encodeURIComponent(assignment)}>
-          {fromEvidence ? 'Similarity & Viva' : 'Gradebook'}</Link>
+        action={<><Link className="button button-secondary" to={'/lecturer/' + back[0] + '?assignment=' + encodeURIComponent(assignment)}>
+          {back[1]}</Link>
           <a className="button button-secondary" href="#grading">Review and publish</a></>} />
       {detail.provenance?.source_mode === 'MOCK' && <p className="mock-data-notice">Mock data · Synthetic assessment evidence. Publication writes to the backend.</p>}
       <div className="review-grid">
@@ -88,17 +90,8 @@ export function ApiReview({ token, assignment, submission }: Props) {
           <div id="similarity" tabIndex={-1}>
             <Evidence similarity={similarity} source={source} jobs={jobs} blocker={detail.assessment_blocker?.code} />
           </div>
-          <div id="jobs" />
-          <Panel title="Processing jobs" description="Submission jobs only. Batch scans may not appear here."
-            action={source ? <RefreshStatus {...polling} /> :
-              <button type="button" className="button button-secondary" onClick={reload}>Reload source</button>}>
-            {!jobs.length && <p>No jobs recorded.</p>}
-            {jobs.map(job => <div className="detail-pair" key={job.id}>
-              <span>{job.stage} · generation {job.generation}{latest.get(job.stage) !== job && ' (previous)'}</span>
-              <StatusBadge tone={latest.get(job.stage) === job ? jobTone(job.state) : 'neutral'}>{jobLabel(job.state)}</StatusBadge>
-            </div>)}
-            {detail.assessment_blocker && <p role="alert">Assessment blocked · {detail.assessment_blocker.code}</p>}
-          </Panel>
+          <ProcessingTimeline detail={detail} beforeDeadline={beforeDeadline && task.assignment.status === 'OPEN'}
+            updated={data.updated} polling={polling} sourceAvailable={Boolean(source)} reload={reload} />
         </section>
         <aside className="review-side-column">
           <div id="grading" tabIndex={-1}>

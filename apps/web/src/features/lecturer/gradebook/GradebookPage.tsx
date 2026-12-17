@@ -13,6 +13,7 @@ import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
 import { getMockGradebook } from './gradebook.mock.api.ts'
 import { filterSubmissions, riskCounts } from './submissionFilters.ts'
 import { AssignmentBrowser } from './AssignmentBrowser.tsx'
+import { SubmissionMonitor } from '../jobs/SubmissionMonitor.tsx'
 
 import { useAuth } from '../../auth/useAuth.ts'
 import { gradebook, gradebookAssignments } from './gradebook.api.ts'
@@ -51,15 +52,7 @@ export function GradebookPage({ jobs = false, evidence = false }: { jobs?: boole
         description={evidence ? evidenceDescription : jobs ? 'Select an assignment and open a submission to inspect its jobs.' : 'Select an assignment to review its submissions.'} />
       {error ? <FeedbackState kind="error" title="Assignments unavailable" message={error}
         action={{ label: 'Retry', onClick: () => setRetry(n => n + 1) }} /> :
-      jobs ? <Panel title="Assignment">
-        <label className="field">Assignment title
-          <select value={selected?.id ?? ''} onChange={e => setParams({ assignment: e.target.value })}>
-            <option value="">Choose an assignment</option>
-            {assignments?.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-          </select>
-        </label>
-        {assignments?.length === 0 && <FeedbackState kind="empty" title="No assignments" message="Open an assignment first." />}
-      </Panel> : <AssignmentBrowser items={assignments ?? []} selected={selected}
+      <AssignmentBrowser items={assignments ?? []} selected={selected}
         onSelect={id => setParams(id ? { assignment: id } : {})} />}
       {selected && accessToken && <Results jobs={jobs} evidence={evidence} key={selected.id} assignment={selected} token={accessToken} />}
     </>
@@ -68,6 +61,11 @@ export function GradebookPage({ jobs = false, evidence = false }: { jobs?: boole
 
 function Results({ assignment, token, jobs, evidence }: { assignment?: AssignmentSummary; token?: string; jobs?: boolean; evidence: boolean }) {
   const [allRows, setRows] = useState<GradebookRow[]>([])
+  const [updated, setUpdated] = useState(0)
+  function acceptRows(items: GradebookRow[]) {
+    setRows(items)
+    setUpdated(Date.now())
+  }
   const [mockTitle, setMockTitle] = useState('')
   const rows = useMemo(() => mockTitle ? allRows.filter(row => row.assignmentTitle === mockTitle) : allRows, [allRows, mockTitle])
   const [loading, setLoading] = useState(true)
@@ -84,7 +82,7 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
     const controller = new AbortController()
     const request = assignment ? gradebook(token!, assignment.id, assignment.title, controller.signal) : getMockGradebook()
     void request.then(items => {
-      if (active) setRows(items)
+      if (active) acceptRows(items)
     }).catch(cause => {
       if (active) setError(cause instanceof Error ? cause.message : 'Gradebook unavailable.')
     }).finally(() => {
@@ -95,7 +93,7 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
 
   const polling = usePolling(token, loading || error ? undefined : assignment?.id,
     assignment ? gradebookDelay(assignment.status, rows) : null,
-    signal => gradebook(token!, assignment!.id, assignment!.title, signal), setRows)
+    signal => gradebook(token!, assignment!.id, assignment!.title, signal), acceptRows)
 
   const filteredRows = useMemo(() => filterSubmissions(rows, search, riskFilter, publicationFilter),
     [publicationFilter, riskFilter, rows, search])
@@ -124,13 +122,14 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
     { key: 'ai-score', label: 'AI score', render: row => row.aiScore ? `${row.aiScore} / 10` : '—' },
     { key: 'final-score', label: 'Final score', render: row => row.finalScore ? <strong>{row.finalScore} / 10</strong> : '—' },
     { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
-    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={reviewPath(row) + (jobs ? '#jobs' : '')}>{jobs ? 'View jobs' : 'Review'}</Link> },
+    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={reviewPath(row)}>Review</Link> },
   ]
 
   if (loading) return <FeedbackState kind="loading" title="Loading submissions" message="Fetching assessment results." />
   if (error) return <FeedbackState kind="error" title="Submissions unavailable" message={error}
     action={{ label: 'Try again', onClick: () => setRetry(n => n + 1) }} />
 
+  if (jobs && assignment) return <SubmissionMonitor assignment={assignment.id} rows={rows} updated={updated} polling={polling} />
   const publishedCount = rows.filter(row => row.publication === 'Published').length
   const reviewCount = rows.filter(row => row.publication === 'Pending review').length
   const counts = riskCounts(rows)

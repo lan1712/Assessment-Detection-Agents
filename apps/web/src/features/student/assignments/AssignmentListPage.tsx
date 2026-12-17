@@ -1,93 +1,75 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
 import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
-import { listAllAssignments } from './assignment.api.ts'
-import type { AssignmentStatus, StudentAssignmentSummary } from './assignment.types.ts'
+import { useStudentWork } from '../useStudentWork.ts'
+import { WorkAction, WorkCoverage } from '../WorkActions.tsx'
+import { canSubmit, remaining, resultGroup, resultFilters } from '../studentOverview.ts'
+import { submissionStatusLabel, submissionStatusTone } from '../submissions/submissionPresentation.ts'
+import type { StudentAssignmentSummary } from './assignment.types.ts'
 import { assignmentTone } from './assignmentPresentation.ts'
 
-function statusLabel(status: AssignmentStatus): string {
-  switch (status) {
-    case 'OPEN': return 'Open'
-    case 'CLOSED': return 'Closed'
-    case 'GRADING': return 'Grading'
-    case 'COMPLETED': return 'Completed'
-    case 'DRAFT': return 'Draft'
-  }
-}
-
-function deadlineLabel(deadline: string | null): string {
-  if (!deadline) return 'No deadline'
-  const date = new Date(deadline)
-  return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString()
-}
-
 export function AssignmentListPage() {
-  const { mode, accessToken } = useAuth()
-  const [assignments, setAssignments] = useState<StudentAssignmentSummary[]>([])
+  const work = useStudentWork()
   const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  async function loadAssignments(token: string) {
-    setLoading(true)
-    setError(null)
-    try {
-      const rows = await listAllAssignments(token)
-      setAssignments(rows)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load assignments.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    if (mode === 'api' && accessToken) void loadAssignments(accessToken)
-    else setLoading(false)
-  }, [accessToken, mode])
-
-  const rows = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    return query ? assignments.filter(item => `${item.title} ${item.language}`.toLowerCase().includes(query)) : assignments
-  }, [assignments, search])
-
+  const [status, setStatus] = useState('All')
+  const [language, setLanguage] = useState('All')
+  const { items, now } = work
+  const checked = new Map(work.rows.map(row => [row.assignment.id, row]))
+  const query = search.trim().toLocaleLowerCase()
+  const matches = items.filter(item => {
+    const row = checked.get(item.id)
+    return (language === 'All' || language === item.language)
+      && (status === 'All' || (row ? resultGroup(row) : 'Not checked') === status)
+      && (item.title + ' ' + item.language + (item.language === 'cpp' ? ' C++' : '')).toLocaleLowerCase().includes(query)
+  })
   const columns: DataColumn<StudentAssignmentSummary>[] = [
-    { key: 'assignment', label: 'Assignment', render: item => <><strong>{item.title}</strong><span className="table-subtext">Joined assignment</span></> },
-    { key: 'language', label: 'Language', render: item => <span className="language-tag">{item.language === 'cpp' ? 'C++' : 'Python'}</span> },
-    { key: 'due', label: 'Due date', render: item => deadlineLabel(item.deadline_at) },
-    { key: 'status', label: 'Status', render: item => <StatusBadge tone={assignmentTone(item.status)}>{statusLabel(item.status)}</StatusBadge> },
-    { key: 'action', label: '', className: 'table-action', render: item => <Link className="text-link" to={`/student/assignments/${item.id}`}>View <span aria-hidden="true">→</span></Link> },
+    { key: 'assignment', label: 'Assignment', render: item => <><Link className="text-link" to={'/student/assignments/' + encodeURIComponent(item.id)}>{item.title}</Link>
+      <span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}</span></> },
+    { key: 'due', label: 'Due date', render: item => <>{item.deadline_at ? new Date(item.deadline_at).toLocaleString() : 'No deadline'}
+      {item.deadline_at && item.status === 'OPEN' && <span className="table-subtext">{remaining(item.deadline_at, now)}</span>}</> },
+    { key: 'status', label: 'Assignment status', render: item => <StatusBadge tone={assignmentTone(item.status)}>{item.status[0] + item.status.slice(1).toLowerCase()}</StatusBadge> },
+    { key: 'submission', label: 'Submission', render: item => {
+      const row = checked.get(item.id)
+      if (!row) return 'Not checked'
+      if (row.submissionError) return <StatusBadge tone="danger">Unavailable</StatusBadge>
+      return row.submission ? <StatusBadge tone={submissionStatusTone(row.submission.processing_status)}>{submissionStatusLabel(row.submission.processing_status)}</StatusBadge> : 'Not submitted'
+    } },
+    { key: 'action', label: 'Action', className: 'table-action', render: item => {
+      const row = checked.get(item.id)
+      return row ? <WorkAction row={row} work={work} /> : <button type="button" className="text-link" disabled={work.busy} onClick={() => work.retry(item)}>Check status</button>
+    } },
   ]
-
-  if (mode !== 'api' || !accessToken) {
-    return <>
-      <PageHeader eyebrow="Student workspace" title="My assignments" description="Assignments joined with your Student account." />
-      <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API. This page does not show mock assignments." />
-    </>
-  }
-
-  if (loading) return <><PageHeader eyebrow="Student workspace" title="My assignments" /><FeedbackState kind="loading" title="Loading assignments" message="Fetching your assignments from the backend." /></>
-  if (error) return <><PageHeader eyebrow="Student workspace" title="My assignments" /><FeedbackState kind="error" title="Assignments could not be loaded" message={error} action={{ label: 'Try again', onClick: () => void loadAssignments(accessToken) }} /></>
-
-  const openCount = assignments.filter(item => item.status === 'OPEN').length
-  const completedCount = assignments.filter(item => item.status === 'COMPLETED').length
-
   return <>
-    <PageHeader eyebrow="Student workspace" title="My assignments" description="Assignments joined to your Student account." action={<Link className="button button-primary" to="/student/join">Join assignment <span aria-hidden="true">+</span></Link>} />
-    <div className="metric-grid metric-grid-three">
-      <MetricCard label="Assignments" value={assignments.length} detail="In your workspace" />
-      <MetricCard label="Open" value={openCount} detail="Available to work on" tone="accent" />
-      <MetricCard label="Completed" value={completedCount} detail="Finished assessments" />
-    </div>
-    <Panel title="Assignment list" description="Assignments are loaded from the backend. Scores are not shown here." className="assignment-panel">
-      <div className="table-toolbar"><label className="search-field"><span aria-hidden="true">⌕</span><span className="sr-only">Search assignments</span><input onChange={event => setSearch(event.target.value)} placeholder="Search assignments" value={search} /></label><span className="table-count">{rows.length} shown</span></div>
-      <DataTable columns={columns} emptyMessage={search ? 'Try another title or language.' : 'Join an assignment with the code from your lecturer.'} emptyTitle={search ? 'No matching assignments' : 'No assignments yet'} getRowKey={item => item.id} rows={rows} />
-    </Panel>
+    <PageHeader eyebrow="Student workspace" title="My assignments" action={<Link className="button button-primary" to="/student/join">Join assignment</Link>} />
+    {!work.token ? <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account to see your assignments." />
+      : work.loading ? <FeedbackState kind="loading" title="Loading assignments" message="Fetching your assignments." />
+      : work.error ? <FeedbackState kind="error" title="Assignments could not be loaded" message="Check your connection." action={{ label: 'Try again', onClick: work.refresh }} />
+      : <>
+        <div className="metric-grid metric-grid-three">
+          <MetricCard label="Assignments" value={items.length} detail="In your workspace" />
+          <MetricCard label="Open" value={items.filter(item => canSubmit(item, now)).length} detail="Within the submission window" tone="accent" />
+          <MetricCard label="Completed" value={items.filter(item => item.status === 'COMPLETED').length} detail="Finished assessments" />
+        </div>
+        <Panel title="Assignment list" className="assignment-panel">
+          <WorkCoverage work={work} />
+          <div className="table-toolbar gradebook-filters">
+            <label className="search-field"><input type="search" aria-label="Search assignments" onChange={event => setSearch(event.target.value)} placeholder="Search assignments" value={search} /></label>
+            <label className="gradebook-filter">Submission<select value={status} onChange={event => setStatus(event.target.value)}>
+              {[...resultFilters, 'Not checked'].map(value => <option key={value}>{value}</option>)}
+            </select></label>
+            <label className="gradebook-filter">Language<select value={language} onChange={event => setLanguage(event.target.value)}>
+              <option>All</option><option value="cpp">C++</option><option value="python">Python</option>
+            </select></label>
+          </div>
+          <DataTable columns={columns} rows={matches} getRowKey={item => item.id}
+            emptyTitle={items.length ? 'No matching assignments' : 'No assignments yet'}
+            emptyMessage={items.length ? 'Change the filters or check more submission statuses.' : 'Join an assignment with the code from your lecturer.'} />
+        </Panel>
+      </>}
   </>
 }

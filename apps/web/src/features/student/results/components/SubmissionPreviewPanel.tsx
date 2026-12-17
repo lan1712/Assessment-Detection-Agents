@@ -15,7 +15,7 @@ export function SubmissionPreviewPanel({ assignment, submission, error = null }:
 }) {
   if (!assignment) return <Panel title="Submission preview" description="Select an assignment in the table above."><FeedbackState kind="empty" title="No assignment selected" message="Choose an assignment to check its submission receipt." /></Panel>
 
-  if (error) return <Panel title="Submission preview" description={assignment.title}><FeedbackState kind="error" title="Submission status unavailable" message={error} /></Panel>
+  if (error) return <Panel title="Submission preview" description={assignment.title}><FeedbackState kind="error" title="Submission status unavailable" message="Refresh the status before taking any further action." /></Panel>
 
   return <Panel title="Submission preview" description={assignment.title}>
     {!submission ? <>

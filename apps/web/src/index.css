@@ -385,6 +385,19 @@ td .refresh-status{display:flex;margin-top:.25rem}
 .matched-range-list ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
 .matched-range-list p{margin:8px 0 0}
 .evidence-links{display:flex;gap:16px;flex-wrap:wrap}
+.job-timeline{padding:0;margin:0 0 16px;list-style:none}
+.job-timeline>li{position:relative;padding:0 0 18px 22px}
+.job-timeline>li:last-child{padding-bottom:0}
+.job-timeline>li:not(:last-child)::before{content:"";position:absolute;left:5px;top:10px;bottom:-10px;border-left:2px solid var(--border)}
+.job-timeline>li::after{content:"";position:absolute;left:1px;top:5px;width:7px;height:7px;background:var(--surface);border:2px solid var(--blue);border-radius:50%}
+.timeline-step{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;font-size:12px;overflow-wrap:anywhere}
+.timeline-caption{flex-basis:100%;font-size:11px;color:var(--text-soft);line-height:1.6}
+.parallel-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin-top:6px}
+.parallel-checks .timeline-step{background:var(--surface-muted);border-radius:8px;padding:12px;align-content:start}
+.job-technical{border-top:1px solid var(--border);margin-top:16px;padding-top:14px}
+.job-technical summary{cursor:pointer;font-size:12px;font-weight:600}
+.job-technical .detail-pair,#jobs .panel-heading{flex-wrap:wrap}
+#matched-code{scroll-margin-top:80px}
 .overview-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(245px,1fr);gap:16px;align-items:start}
 .overview-grid .panel,.overview-grid select{min-width:0;max-width:100%}
 .overview-tools,.overview-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 0}
@@ -488,3 +501,10 @@ body:has(.workspace-menu[open]){overflow:hidden}
   .topbar-brand span:last-child{display:none}
 }
 @media(max-width:760px){.submission-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gradebook-filters{align-items:stretch;flex-direction:column}.gradebook-filter{justify-content:space-between}.gradebook-filter select{flex:1}.review-actions-grid{grid-template-columns:1fr}}
+
+.student-coverage{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;margin:0 0 14px;color:var(--text-soft);font-size:12px}
+.student-coverage span{margin-right:auto}
+.student-submit-review,.student-submit-review label{overflow-wrap:anywhere;min-width:0}
+.published-breakdown .check-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.published-breakdown progress{grid-column:1/-1;width:100%;height:8px;accent-color:var(--blue)}
+@media(max-width:480px){.student-coverage span{flex-basis:100%}.student-submit-review .button{width:100%}}

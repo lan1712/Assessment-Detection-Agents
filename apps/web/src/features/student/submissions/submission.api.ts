@@ -38,6 +38,9 @@ export async function getMySubmission(token: string, assignmentId: string, signa
   try {
     const response = await apiRequest<ApiResponse<StudentSubmissionView>>(`${submissionPath(assignmentId)}/me`, { token, signal })
     const { submission, processing_status, result, sandbox, code_metrics } = unwrap(response)
+    if (!submission?.id || submission.assignment_id !== assignmentId) {
+      throw new Error('The existing submission could not be confirmed.')
+    }
     const published = processing_status === 'PUBLISHED'
     return {
       submission, processing_status,
@@ -49,4 +52,16 @@ export async function getMySubmission(token: string, assignmentId: string, signa
     if (error instanceof ApiError && error.status === 404 && error.code === 'SUBMISSION_NOT_FOUND') return null
     throw error
   }
+}
+
+export function uncertainSubmissionKey(userId: string, assignmentId: string) {
+  return `codentity:submission-uncertain:${userId}:${assignmentId}`
+}
+
+export async function checkedSubmission(token: string, assignmentId: string, signal: AbortSignal, userId?: string) {
+  const view = await getMySubmission(token, assignmentId, signal)
+  if (!view && userId && sessionStorage.getItem(uncertainSubmissionKey(userId, assignmentId)) === '1') {
+    throw new Error('Submission not confirmed.')
+  }
+  return view
 }
