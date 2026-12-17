@@ -1,17 +1,17 @@
-# B?o c?o ki?m th? E2E & ??i chi?u Dataset MVP (#57)
+# Báo cáo kiểm thử E2E & đối chiếu Dataset MVP (#57)
 
-> **Source mode: MOCK** ? Ki?m th? c?c b? offline, kh?ng g?i API LLM th?t, kh?ng t? b?a ?i?m/hash/verdict.
+> **Source mode: MOCK** — Kiểm thử cục bộ offline, không gọi API LLM thật, không tự bịa điểm/hash/verdict.
 
-## 1. T?ng h?p hi?n tr?ng Dataset & Mock Runner
-- **T?ng s? m?u trong manifest:** 20 (10 C++, 10 Python) ? `source_sha256` ?? x?c th?c kh?p 20/20 file.
-- **B? demo E2E (Huy, T?i, V?):** 6 m?u g?m `syn_cpp_01`, `syn_cpp_02`, `syn_cpp_10` (HIGH), `syn_py_01`, `syn_py_02`, `syn_py_10` (HIGH).
-- **C?p High Risk (`syn_cpp_10` & `syn_py_10`):** ?? l?p danh s?ch `matched_lines` ??i chi?u c?c b??c DP t??ng ?ng (`(5,2)`, `(10,5)`, `(14,7)`, `(16,9)`, `(21,11)`) ?? reviewer v? lu?ng E2E ??i chi?u; `expected_verdict` ?ang ? tr?ng th?i ch? E2E/reviewer x?c nh?n thay v? g?n b?a.
+## 1. Tổng hợp hiện trạng Dataset & Mock Runner
+- **Tổng số mẫu trong manifest:** 20 (10 C++, 10 Python) — `source_sha256` đã xác thực khớp 20/20 file.
+- **Bộ demo E2E (Huy, Tài, Vũ):** 6 mẫu gồm `syn_cpp_01`, `syn_cpp_02`, `syn_cpp_10` (HIGH), `syn_py_01`, `syn_py_02`, `syn_py_10` (HIGH).
+- **Cặp High Risk (`syn_cpp_10` & `syn_py_10`):** Đã lập danh sách `matched_lines` đối chiếu các bước DP tương ứng (`(5,2)`, `(10,5)`, `(14,7)`, `(16,9)`, `(21,11)`) để reviewer và luồng E2E đối chiếu; `expected_verdict` đang ở trạng thái chờ E2E/reviewer xác nhận thay vì gán bừa.
 
-## 2. Ki?m tra Grounding, T?nh ?i?m & Ch?ng l? l?i gi?i
-- **Grounding:** R?ng bu?c tham chi?u ??ng `sample_id`, `source_sha256` v? s? d?ng m? ngu?n; c?c tr??ng hash c?a rubric/test_set/evidence gi? tr?ng th?i ch? file th?t (`0000...` trong manifest hi?n h?nh).
-- **T?nh ?i?m (`offline_metrics.py` & `abc_mock_runner.py`):** ?? ch?n `INVALID` t?nh l? `VALID`, ch?n replicate tr?ng/thi?u t?nh `PASS`, gi? nguy?n `INVALID`/`missing` kh?ng quy v? `0`, v? gi? `MAE = PENDING` khi ch?a c? GT consensus.
-- **Ch?ng l? l?i gi?i (tr?n `validated.json`):** Ki?m tra t? ??ng `feedback_for_student` kh?ng ch?a kh?i m? r?o ```` ``` ````; tuy nhi?n c?n reviewer ??c tr?c ti?p n?i dung ?? ph?t hi?n di?n ??t l?i l?i gi?i.
+## 2. Kiểm tra Grounding, Tính điểm & Chống lộ lời giải
+- **Grounding:** Ràng buộc tham chiếu đúng `sample_id`, `source_sha256` và số dòng mã nguồn; các trường hash của rubric/test_set/evidence giữ trạng thái chờ file thật (`0000...` trong manifest hiện hành).
+- **Tính điểm (`offline_metrics.py` & `abc_mock_runner.py`):** Đã chặn `INVALID` tính là `VALID`, chặn replicate trùng/thiếu tính `PASS`, giữ nguyên `INVALID`/`missing` không quy về `0`, và giữ `MAE = PENDING` khi chưa có GT consensus.
+- **Chống lộ lời giải (trên `validated.json`):** Kiểm tra tự động `feedback_for_student` không chứa khối mã rào ```` ``` ````; tuy nhiên cần reviewer đọc trực tiếp nội dung để phát hiện diễn đạt lại lời giải.
 
-## 3. H?ng m?c c?n ho?n thi?n ti?p (chia ng??i, kh?ng t? ch?m h?t m?t m?nh)
-- **Ground Truth c? nh?n & consensus:** Chia l? ch?m ??c l?p cho c?c th?nh vi?n trong nh?m r?i t?ng h?p v?o `research/ground_truth/consensus_draft.csv`.
-- **3 hash (`rubric_sha256`, `test_set_sha256`, `evidence_sha256`):** T?nh SHA-256 th?c t? ngay khi c? file chu?n t??ng ?ng tr?n ??a.
+## 3. Hạng mục cần hoàn thiện tiếp (chia người, không tự chấm hết một mình)
+- **Ground Truth cá nhân & consensus:** Chia lô chấm độc lập cho các thành viên trong nhóm rồi tổng hợp vào `research/ground_truth/consensus_draft.csv`.
+- **3 hash (`rubric_sha256`, `test_set_sha256`, `evidence_sha256`):** Tính SHA-256 thực tế ngay khi có file chuẩn tương ứng trên đĩa.
