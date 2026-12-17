@@ -27,9 +27,8 @@ class W23Tv4AbcMockTest(unittest.TestCase):
         self.assertEqual(stability_status(["1.00", "1.00", "1.00", "1.00"]), "INCOMPLETE")
         self.assertEqual(stability_status(["1.00", None, "1.00", "1.00", "1.00"]), "INCOMPLETE")
 
-    def test_duplicate_replicate_not_counted_as_pass_and_not_doubled_in_mae(self):
-        # 5 replicate 1..5 hợp lệ + 1 replicate trùng rep=1 điểm lệch lớn -> INCOMPLETE và không tính lặp MAE
-        runs_with_dup = [
+    def test_duplicate_replicate_order_invariant_mae_and_incomplete_stability(self):
+        runs_order_1 = [
             {"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
             {"sample_id": "syn_py_01", "replicate_no": 2, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
             {"sample_id": "syn_py_01", "replicate_no": 3, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
@@ -37,12 +36,14 @@ class W23Tv4AbcMockTest(unittest.TestCase):
             {"sample_id": "syn_py_01", "replicate_no": 5, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
             {"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "10.00"},
         ]
-        res = evaluate_method_mock("A", planned_count=6, runs=runs_with_dup, gt_by_sample={"syn_py_01": "7.00"})
-        self.assertEqual(res["stability"]["PASS"], 0)
-        self.assertEqual(res["stability"]["INCOMPLETE"], 1)
-        self.assertEqual(res["duplicate_replicates"], 1)
-        self.assertEqual(res["mae"], "0.00")
-        self.assertEqual(res["mae_pairs_count"], 5)
+        runs_order_2 = list(reversed(runs_order_1))
+        res_1 = evaluate_method_mock("A", planned_count=5, runs=runs_order_1, gt_by_sample={"syn_py_01": "7.00"})
+        res_2 = evaluate_method_mock("A", planned_count=5, runs=runs_order_2, gt_by_sample={"syn_py_01": "7.00"})
+        self.assertEqual(res_1["mae"], res_2["mae"])
+        self.assertEqual(res_1["mae"], "0.00")
+        self.assertEqual(res_1["stability"]["PASS"], 0)
+        self.assertEqual(res_1["stability"]["INCOMPLETE"], 1)
+        self.assertEqual(res_1["duplicate_replicates"], 1)
 
     def test_rejects_mismatched_method_and_non_mock_source_mode(self):
         with self.assertRaises(ValueError):

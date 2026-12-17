@@ -69,6 +69,17 @@ def load_validated_abc_records(fixture_path: str | Path) -> list[dict]:
     return map_validated_fixture_records(data)
 
 
+def _sort_key(run: dict) -> tuple:
+    raw_score = run.get("score")
+    score_key = (0, str(Decimal(str(raw_score)))) if raw_score is not None else (1, "")
+    return (
+        str(run.get("sample_id", "")),
+        int(run.get("replicate_no", 0)),
+        str(run.get("status", "")),
+        score_key,
+    )
+
+
 def evaluate_method_mock(
     method: str,
     planned_count: int,
@@ -89,13 +100,16 @@ def evaluate_method_mock(
 
     status_summary = summarize_run_statuses(planned_count=planned_count, runs=run_list)
 
+    # Sắp xếp ổn định trước khi gom replicate và tính MAE để đảo thứ tự đầu vào không làm đổi kết quả
+    ordered_runs = sorted(run_list, key=_sort_key)
+
     gt_map = {k: Decimal(str(v)) for k, v in (gt_by_sample or {}).items()}
     mae_pairs: list[tuple[Decimal, Decimal]] = []
     rep_map_by_sample: dict[str, dict[int, Decimal | None]] = defaultdict(dict)
     duplicate_samples: set[str] = set()
     duplicate_replicates = 0
 
-    for r in run_list:
+    for r in ordered_runs:
         sample_id = str(r.get("sample_id", ""))
         rep_no = int(r.get("replicate_no", 0))
         status = r.get("status")
