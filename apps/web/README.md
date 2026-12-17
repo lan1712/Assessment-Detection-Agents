@@ -25,6 +25,9 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Workflows
 
+- Gradebook and Similarity & Viva list non-draft assignments before loading submissions. Search by title with or without Vietnamese accents, open an assignment, then use “All assignments” to return to the filtered list. Only the selected assignment loads submission data in API mode.
+- Lecturer → Similarity & Viva: choose an assignment to see risk counts across all submissions. Search and filter the table without changing those totals. No result is not a clean scan. Open Similarity for matched code or Viva for questions, source lines and expandable lecturer-only answers. The list does not request each submission's private details.
+
 - Lecturer can create or resume a draft, save public and hidden tests, save a rubric totaling 10 points with the exact key `correctness` and open the assignment with a future deadline. Save the one-time join code privately when it appears.
 - Student can join, browse all assignment pages, view public examples, and select or drop one .cpp or .py file up to 256 KiB matching the assignment language. The read-only preview decodes UTF-8 locally, displays line numbers and treats all source as plain text. Replacing the file clears the review confirmation. Only the final Submit file action sends the original file as multipart form data.
 - Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.

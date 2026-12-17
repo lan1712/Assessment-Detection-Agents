@@ -369,7 +369,19 @@ td .refresh-status{display:flex;margin-top:.25rem}
 .matched-range-list strong{color:var(--text)}
 .matched-range-list ul{display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
 .matched-range-list p{margin:8px 0 0}
-.viva-question-list{display:grid;gap:12px;margin:0;padding-left:20px}
+.evidence-links{display:flex;gap:16px;flex-wrap:wrap}
+.assignment-browser .search-field:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.assignment-count{margin:0 0 10px;color:var(--text-soft);font-size:12px}
+.assignment-choice{display:flex;align-items:center;gap:16px;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--border);padding:16px 10px;color:var(--text);cursor:pointer;font:inherit}
+.assignment-choice:hover,.assignment-choice:focus-visible{background:var(--surface-muted)}
+.assignment-choice>span:first-child{display:grid;flex:1;gap:5px;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.assignment-choice small{color:var(--text-soft);font-size:12px}
+.assignment-choice>span:last-child{font-size:18px;color:var(--blue)}
+.assignment-selection{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-bottom:18px;font-size:14px;overflow-wrap:anywhere}
+.assignment-selection button{padding:6px 0;background:transparent;border:0;cursor:pointer}
+@media(max-width:600px){.assignment-browser .panel-heading{flex-direction:column;align-items:stretch;gap:12px}.assignment-browser .search-field{width:100%}.assignment-choice{padding:14px 0;gap:10px}}
+#similarity,#viva,#grading,#jobs{scroll-margin-top:80px;min-width:0}
+.viva-question-list{display:grid;gap:12px;margin:0;padding-left:20px;overflow-wrap:anywhere}
 .viva-question-list>li{padding:0 0 11px 3px;border-bottom:1px solid var(--border)}
 .viva-question-list>li>strong{font-size:11px}
 .viva-question-list>li>p{font-size:11px;line-height:1.5}
