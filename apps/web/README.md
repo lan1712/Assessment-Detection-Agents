@@ -25,6 +25,12 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Workflows
 
+- Lecturer Overview shows assignment totals across the workspace and the next three open deadlines. Submission counts and the five priority actions are scoped to one non-draft assignment (grading first). High risk includes published work and can overlap other counts. Switch assignments to review another queue.
+
+- Student receipts and result previews explain the current processing status. These are snapshots, not a required sequence. The deadline is context only; an accepted upload is not a grade. Lecturer review distinguishes returned Judge, Static and Similarity data from the latest job generations. A missing batch job is not proof of a failed or clean scan.
+
+- Lecturer assignment details link directly to Gradebook, Similarity & Viva and Job monitoring. Non-drafts show the deadline and per-assignment counts from the gradebook. Progress counts reflect available results, not inferred worker states. After the deadline, refresh checks the assignment status as well. A reached deadline alone does not mean processing has finished.
+
 - Gradebook and Similarity & Viva list non-draft assignments before loading submissions. Search by title with or without Vietnamese accents, open an assignment, then use “All assignments” to return to the filtered list. Only the selected assignment loads submission data in API mode.
 - Lecturer → Similarity & Viva: choose an assignment to see risk counts across all submissions. Search and filter the table without changing those totals. No result is not a clean scan. Open Similarity for matched code or Viva for questions, source lines and expandable lecturer-only answers. The list does not request each submission's private details.
 

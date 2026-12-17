@@ -95,7 +95,7 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
           current.map(item => item.assignment.id === next.assignment.id ? next : item))} />}
     </> },
     { key: 'score', label: 'Final score', render: row => row.submissionError ? 'Unavailable'
-      : row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
+      : row.submission?.processing_status === 'PUBLISHED' && row.submission.result ? `${row.submission.result.final_score} / 10` : '—' },
     { key: 'action', label: '', className: 'table-action', render: row => <button aria-pressed={selectedAssignmentId === row.assignment.id} className="text-link" onClick={() => setSelectedAssignmentId(row.assignment.id)} type="button">Preview</button> },
   ]
   const selectedRow = rows.find(row => row.assignment.id === selectedAssignmentId) ?? null

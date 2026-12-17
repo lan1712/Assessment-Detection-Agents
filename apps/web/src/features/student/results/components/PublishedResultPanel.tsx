@@ -15,7 +15,7 @@ export function PublishedResultPanel({
   rubric: StudentAssignmentRubricCriterion[] | null
   rubricError: string | null
 }) {
-  const result = submission?.result
+  const result = submission?.processing_status === 'PUBLISHED' ? submission.result : null
   const criteria = result ? buildCriterionBreakdown(result.criterion_scores, rubric ?? []) : null
 
   return <Panel title="Published result" description={assignment?.title ?? 'Select an assignment'}>

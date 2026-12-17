@@ -1,4 +1,5 @@
 import { SubmittedSource } from '../../submissions/SubmittedSource.tsx'
+import { SubmissionProgress } from '../../submissions/SubmissionProgress.tsx'
 import { Link } from 'react-router'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -27,6 +28,7 @@ export function SubmissionPreviewPanel({ assignment, submission, error = null }:
         <div><span>Received</span><strong>{new Date(submission.submission.accepted_at).toLocaleString()}</strong></div>
         <div><span>Status</span><strong><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge></strong></div>
       </div>
+      <SubmissionProgress status={submission.processing_status} deadline={assignment.deadline_at} />
       <SubmittedSource key={submission.submission.id} assignment={assignment.id} submission={submission.submission.id} />
       <Link className="button button-secondary" to={`/student/submit/${assignment.id}`}>View submission status</Link>
     </>}

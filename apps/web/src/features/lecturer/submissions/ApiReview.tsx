@@ -11,7 +11,10 @@ import { PublishForm } from './PublishForm.tsx'
 import { VivaQuestions } from './components/VivaQuestions.tsx'
 import { UnavailableReview, useReviewSection } from './reviewSections.tsx'
 import { getReview, validScore, type ReviewDetail } from './review.api.ts'
-import { reviewDelay } from '../lecturerPresentation.ts'
+import { jobLabel, jobTone, latestJobs, reviewDelay } from '../lecturerPresentation.ts'
+import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
+import { useBeforeDeadline } from '../../../shared/useBeforeDeadline.ts'
+import { evidenceSummary } from './evidenceSummary.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
 
@@ -44,6 +47,7 @@ export function ApiReview({ token, assignment, submission }: Props) {
   }, [token, assignment, submission, revision])
 
   const ready = Boolean(data)
+  const beforeDeadline = useBeforeDeadline(data?.task.assignment.deadline_at)
   useReviewSection(ready)
 
   const delay = data ? reviewDelay(data.detail) : null
@@ -59,10 +63,10 @@ export function ApiReview({ token, assignment, submission }: Props) {
   </>
 
   const { task, detail, source } = data
-  const { evaluation, sandbox, similarity, jobs } = detail
+  const { evaluation, similarity, jobs } = detail
+  const summary = evidenceSummary(detail, beforeDeadline && task.assignment.status === 'OPEN')
+  const latest = latestJobs(detail)
   const questions = Array.isArray(evaluation?.viva_questions) ? evaluation.viva_questions : []
-  const waiting = detail.assessment_blocker ? 'Assessment blocked: ' + detail.assessment_blocker.code
-    : delay === null ? 'Processing failed. Check Processing jobs for details.' : 'Waiting for AI assessment.'
   return (
     <>
       <PageHeader title="Submission review" eyebrow={task.assignment.title}
@@ -73,20 +77,25 @@ export function ApiReview({ token, assignment, submission }: Props) {
       {detail.provenance?.source_mode === 'MOCK' && <p className="mock-data-notice">Mock data · Synthetic assessment evidence. Publication writes to the backend.</p>}
       <div className="review-grid">
         <section className="review-main-column">
-          <Panel title="Test results" description={detail.submission.original_filename}>
-            {sandbox ? <strong>{sandbox.verdict} · {sandbox.passed_count}/{sandbox.total_count} passed</strong>
-              : <p>No test summary available yet.</p>}
+          <Panel title="Assessment evidence" description={detail.submission.original_filename}>
+            <div className="evidence-summary">
+              <div className="detail-pair"><span>Judge · Test results</span><strong>{summary.judge}</strong></div>
+              <div className="detail-pair"><span>Static analysis</span><strong>{summary.staticAnalysis}</strong></div>
+              <div className="detail-pair"><span>Similarity</span><strong>{summary.similarity}</strong></div>
+            </div>
+            <p role="status" className="body-copy">{summary.message}</p>
           </Panel>
           <div id="similarity" tabIndex={-1}>
             <Evidence similarity={similarity} source={source} jobs={jobs} blocker={detail.assessment_blocker?.code} />
           </div>
           <div id="jobs" />
-          <Panel title="Processing jobs" description="Submission status only. Recovery is unavailable."
+          <Panel title="Processing jobs" description="Submission jobs only. Batch scans may not appear here."
             action={source ? <RefreshStatus {...polling} /> :
               <button type="button" className="button button-secondary" onClick={reload}>Reload source</button>}>
             {!jobs.length && <p>No jobs recorded.</p>}
             {jobs.map(job => <div className="detail-pair" key={job.id}>
-              <span>{job.stage} · generation {job.generation}</span><strong>{job.state}</strong>
+              <span>{job.stage} · generation {job.generation}{latest.get(job.stage) !== job && ' (previous)'}</span>
+              <StatusBadge tone={latest.get(job.stage) === job ? jobTone(job.state) : 'neutral'}>{jobLabel(job.state)}</StatusBadge>
             </div>)}
             {detail.assessment_blocker && <p role="alert">Assessment blocked · {detail.assessment_blocker.code}</p>}
           </Panel>
@@ -96,7 +105,7 @@ export function ApiReview({ token, assignment, submission }: Props) {
             <PublishForm key={JSON.stringify([evaluation?.evaluation_id, evaluation?.ai_score])}
               token={token} assignment={assignment} submission={submission}
               evaluation={evaluation} similarity={similarity} source={source} blocker={detail.assessment_blocker}
-              waitingMessage={!evaluation && delay === null ? 'Processing failed. Check Processing jobs for details.' : undefined}
+              waitingMessage={!evaluation ? 'A scored assessment is required before you can publish.' : undefined}
               refreshState={polling.state} reload={reload} />
           </div>
           {evaluation ?
@@ -113,9 +122,9 @@ export function ApiReview({ token, assignment, submission }: Props) {
               ))}
               <p className="body-copy">{evaluation.feedback_for_student}</p>
             </Panel>
-            : <Panel title="AI assessment"><p className="body-copy">{waiting}</p><a className="text-link" href="#jobs">View processing jobs</a></Panel>}
+            : <Panel title="AI assessment"><p className="body-copy">No AI score yet. Assessment requires Judge, Static and Similarity evidence.</p><a className="text-link" href="#jobs">View processing jobs</a></Panel>}
           <VivaQuestions key={evaluation?.evaluation_id} questions={questions} source={source?.source_code}
-            emptyMessage={evaluation ? undefined : waiting} />
+            emptyMessage={evaluation ? undefined : 'Questions will appear here if the assessment includes them.'} />
         </aside>
       </div>
     </>

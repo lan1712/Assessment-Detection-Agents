@@ -17,6 +17,94 @@ const token = 'synthetic'
 const base = '/api/v1/assignments/a/submissions/s'
 const ok = data => Response.json({ success: true, data })
 
+test('lecturer overview selects one non-draft and orders upcoming open deadlines', async () => {
+  const { upcoming, selectedAssignment } = await load('features/lecturer/dashboard/overview.ts')
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  const items = ['DRAFT', 'OPEN', 'OPEN', 'GRADING', 'OPEN', 'OPEN'].map((status, i) => ({
+    status, id: String(i), deadline_at: ['2027-01-02', '2027-01-04', '2027-01-02', '2027-01-03', null, '2026-12-31'][i],
+  }))
+  assert.deepEqual(upcoming(items, now).map(item => item.id), ['2', '1'])
+  assert.equal(selectedAssignment(items, null).id, '3')
+  assert.equal(selectedAssignment(items, '2').id, '2')
+  assert.equal(selectedAssignment([items[0]], '0'), undefined)
+  assert.equal(selectedAssignment(items, 'missing'), undefined)
+})
+
+test('dashboard totals include published high risk but only unresolved submissions require action', async () => {
+  const { reviewOverview } = await load('features/lecturer/dashboard/overview.ts')
+  const rows = [
+    { id: 'a', publication: 'Pending review', risk: 'Low' },
+    { id: 'b', publication: 'Published', risk: 'High' },
+    { id: 'c', publication: 'Pending review', risk: 'High' },
+    { id: 'd', publication: 'Unpublished', blocked: true },
+    { id: 'e', publication: 'Unpublished', risk: 'No result' },
+  ]
+  const overview = reviewOverview(rows)
+  assert.equal(overview.total, 5)
+  assert.equal(overview.high, 2)
+  assert.equal(overview.review, 2)
+  assert.equal(overview.published, 1)
+  assert.deepEqual(overview.actions.map(row => row.id), ['c', 'a', 'd'])
+  assert.deepEqual(reviewOverview([]).actions, [])
+})
+
+test('student progress explains each snapshot without inventing intermediate jobs or exposing results', async () => {
+  const { SubmissionProgress } = await load('features/student/submissions/SubmissionProgress.tsx')
+  const { PublishedResultPanel } = await load('features/student/results/components/PublishedResultPanel.tsx')
+  const render = (status, deadline = '2099-01-01T00:00:00Z') => renderToStaticMarkup(h(SubmissionProgress, { status, deadline }))
+  for (const [status, message] of Object.entries({
+    ACCEPTED: /saved/, JUDGING: /test cases/, WAITING_EVIDENCE: /deadline/,
+    ASSESSING: /rubric/, PENDING_REVIEW: /lecturer/, PUBLISHED: /published/, PROCESSING_ERROR: /contact/i,
+  })) {
+    const html = render(status)
+    assert.match(html, message)
+    assert.doesNotMatch(html, /PENDING_DISPATCH|STATIC|Viva|risk level|generation/)
+    if (status !== 'PUBLISHED') {
+      const result = renderToStaticMarkup(h(PublishedResultPanel, { assignment: { title: 'Demo' },
+        submission: { processing_status: status, result: { final_score: '9.87', feedback_for_student: 'Private', criterion_scores: null } } }))
+      assert.doesNotMatch(result, /9.87|Private/)
+    }
+  }
+  assert.doesNotMatch(render('WAITING_EVIDENCE', '2020-01-01T00:00:00Z'), /before the deadline/)
+  assert.doesNotMatch(render('PROCESSING_ERROR'), /aria-current/)
+})
+
+test('lecturer evidence separates returned data from jobs, retries and batch timing', async () => {
+  const { evidenceSummary } = await load('features/lecturer/submissions/evidenceSummary.ts')
+  const detail = { sandbox: { verdict: 'WA', passed_count: 1, total_count: 3 }, similarity: null,
+    jobs: [{ stage: 'STATIC', generation: 2, state: 'PENDING_DISPATCH' }, { stage: 'STATIC', generation: 1, state: 'FAILED' }] }
+  const before = evidenceSummary(detail, true)
+  assert.match(before.judge, /WA.*1\/3/)
+  assert.match(before.staticAnalysis, /dispatch/i)
+  assert.match(before.similarity, /deadline/)
+  assert.doesNotMatch(before.message, /failed/i)
+  const ready = evidenceSummary({ ...detail, jobs: [], code_metrics: { parse_status: 'PARTIAL', loc: 0 },
+    similarity: { risk_level: 'low', max_similarity: '0.00', matched_lines: [] } }, false)
+  assert.match(ready.staticAnalysis, /Partial.*0 lines/)
+  assert.match(ready.similarity, /No matches/)
+  assert.doesNotMatch(ready.message, /approved|published|in progress/i)
+  assert.match(evidenceSummary({ ...detail, jobs: [{ stage: 'ASSESS', state: 'FAILED', generation: 1 }] }, false).message, /failed/i)
+  assert.match(evidenceSummary({ ...detail, assessment_blocker: { code: 'SCAN_TIMEOUT' } }, true).message, /SCAN_TIMEOUT/)
+})
+
+test('assignment progress counts confirmed evidence, not pending jobs or missing scores', async () => {
+  const { summarize, countdown } = await load('features/lecturer/assignments/assignmentProgress.ts')
+  const pending = { publication: 'Unpublished', risk: 'No result', aiScore: null }
+  const summary = summarize([
+    pending, { ...pending, blocked: true, risk: 'Scan failed' },
+    { ...pending, risk: 'Low', aiScore: '0.00', publication: 'Published' },
+    { ...pending, risk: 'High', aiScore: '8.50', publication: 'Pending review' },
+  ])
+  assert.deepEqual(summary, { total: 4, scanned: 2, assessed: 2, review: 1, waiting: 1, published: 1, blocked: 1 })
+  assert.equal(summarize([]).total, 0)
+  const end = '2027-01-02T10:00:00Z'
+  assert.equal(countdown(end, Date.parse(end) - 90060000), '1d 1h 1m left')
+  assert.equal(countdown(end, Date.parse(end) - 1), 'Less than a minute left')
+  assert.equal(countdown(end, Date.parse(end)), 'Deadline reached')
+  assert.equal(countdown(null, 0), 'No deadline set')
+  assert.equal(countdown('invalid', 0), 'Deadline unavailable')
+})
+
 test('assignment browser lists available work and searches Vietnamese titles without accents', async () => {
   const { AssignmentBrowser, searchAssignments } = await load('features/lecturer/gradebook/AssignmentBrowser.tsx')
   const items = [

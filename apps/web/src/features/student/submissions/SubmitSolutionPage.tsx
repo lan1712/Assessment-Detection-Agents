@@ -13,6 +13,7 @@ import { SubmittedSource } from './SubmittedSource.tsx'
 import { SourcePreview, useSourcePreview } from './SourcePreview.tsx'
 import { getMySubmission, refreshKnownSubmission, submitSolution } from './submission.api.ts'
 import { submissionDelay, submissionStatusLabel, submissionStatusTone } from './submissionPresentation.ts'
+import { SubmissionProgress } from './SubmissionProgress.tsx'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
 import type { SubmissionReceipt, StudentSubmissionView } from './submission.types.ts'
@@ -255,10 +256,10 @@ function SubmissionWorkspace({ assignmentId }: { assignmentId?: string }) {
     {submission && <Panel title="My submission" description={submission.submission.original_filename}>
       <div className="submission-status-heading"><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge><span>Received {new Date(submission.submission.accepted_at).toLocaleString()}</span></div>
       <p className="body-copy">Submission ID: <code>{submission.submission.id}</code></p>
-      {submission.processing_status === 'PROCESSING_ERROR' && <p className="assignment-review-note">Processing did not complete. Contact your lecturer for help; internal diagnostics are not shown here.</p>}
+      <SubmissionProgress status={submission.processing_status} deadline={assignment.deadline_at} />
       <SubmittedSource key={submission.submission.id} assignment={assignment.id} submission={submission.submission.id} />
-      {submission.result && <div className="student-published-result"><span>Published final score</span><strong>{submission.result.final_score} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">The lecturer adjusted the final score; criterion-level scores are not available.</p>}<Link className="text-link" to="/student/results">Open My Result <span aria-hidden="true">→</span></Link></div>}
-      {submission.sandbox && <div className="detail-pair"><span>Public test cases</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} passed · {submission.sandbox.verdict}</strong></div>}
+      {submission.processing_status === 'PUBLISHED' && submission.result && <div className="student-published-result"><span>Published final score</span><strong>{submission.result.final_score} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">The lecturer adjusted the final score; criterion-level scores are not available.</p>}<Link className="text-link" to="/student/results">Open My Result <span aria-hidden="true">→</span></Link></div>}
+      {submission.processing_status === 'PUBLISHED' && submission.sandbox && <div className="detail-pair"><span>Test summary</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} passed · {submission.sandbox.verdict}</strong></div>}
       <div className="form-actions">{known && <RefreshStatus {...polling} label="Refresh status" />}<Link className="button button-secondary" to="/student/results">My Result</Link></div>
     </Panel>}
     {!submission && !statusLoading && !statusError && !submissionUncertain && <Panel title="Source file" description={`Choose one ${extension} file, up to 256 KiB.`} className="submit-panel">
