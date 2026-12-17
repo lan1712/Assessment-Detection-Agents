@@ -1,5 +1,6 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
@@ -17,6 +18,7 @@ function statusLabel(status: AssignmentStatus): string {
 export function AssignmentDetailPage() {
   const { assignmentId = '' } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { mode, accessToken } = useAuth()
   const [detail, setDetail] = useState<LecturerAssignmentDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -27,23 +29,23 @@ export function AssignmentDetailPage() {
       setLoading(false)
       return
     }
-    let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setError(null)
-    void getAssignment(accessToken, assignmentId).then(value => {
+    void getAssignment(accessToken, assignmentId, controller.signal).then(value => {
       if (value.assignment.id !== assignmentId) throw new Error('Unexpected assignment in response.')
-      if (!cancelled) setDetail(value)
+      if (!controller.signal.aborted) setDetail(value)
     }).catch(cause => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load this assignment.')
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load this assignment.')
     }).finally(() => {
-      if (!cancelled) setLoading(false)
+      if (!controller.signal.aborted) setLoading(false)
     })
-    return () => { cancelled = true }
+    return () => controller.abort()
   }, [accessToken, assignmentId, mode])
 
   if (mode !== 'api' || !accessToken) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Lecturer account using the backend API." /></>
   if (loading || (!error && detail && detail.assignment.id !== assignmentId)) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="loading" title="Loading assignment" message="Fetching assignment details from the backend." /></>
-  if (error || !detail) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Assignment could not be loaded" message={error ?? 'Assignment data was empty.'} action={{ label: 'Back to assignments', onClick: () => navigate('/lecturer/assignments') }} /></>
+  if (error || !detail) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Assignment could not be loaded" message={error ?? 'Assignment data was empty.'} action={{ label: 'Back to assignments', onClick: () => navigate({ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }) }} /></>
 
   return <AssignmentDetailContent key={assignmentId} detail={detail} token={accessToken} onDetail={setDetail} />
 }
@@ -51,6 +53,7 @@ export function AssignmentDetailPage() {
 export function AssignmentDetailContent({ detail, token, onDetail }: {
   detail: LecturerAssignmentDetail; token: string; onDetail: (detail: LecturerAssignmentDetail) => void
 }) {
+  const location = useLocation()
   const { assignment } = detail
   const query = '?assignment=' + encodeURIComponent(assignment.id)
   return <>
@@ -62,7 +65,7 @@ export function AssignmentDetailContent({ detail, token, onDetail }: {
         <Link className="button button-secondary" to={'/lecturer/jobs' + query}>Job monitoring</Link>
       </>}
       {assignment.status === 'DRAFT' && <Link className="button button-primary" to={`/lecturer/assignments/${assignment.id}/edit`}>Continue editing draft</Link>}
-      <Link className="button button-secondary" to="/lecturer/assignments">Back to assignments</Link>
+      <Link className="button button-secondary" to={{ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }}>Back to assignments</Link>
     </div>
     {assignment.status !== 'DRAFT' && <AssessmentProgress assignment={assignment} token={token} onDetail={onDetail} />}
     <div className="assignment-detail-grid">
@@ -70,7 +73,7 @@ export function AssignmentDetailContent({ detail, token, onDetail }: {
         <Panel title="Overview" description="Saved assignment settings">
           <p className="body-copy assignment-statement">{detail.statement}</p>
           {detail.template_code && <><h3 className="assignment-section-heading">Starter code</h3><pre className="code-block"><code>{detail.template_code}</code></pre></>}
-          <div className="assignment-detail-metadata"><span>Language<strong>{assignment.language === 'cpp' ? 'C++' : 'Python'}</strong></span><span>Deadline<strong>{assignment.deadline_at ? new Date(assignment.deadline_at).toLocaleString() : 'Not set'}</strong></span><span>Status<strong>{statusLabel(assignment.status)}</strong></span></div>
+          <div className="assignment-detail-metadata"><span>Language<strong>{assignment.language === 'cpp' ? 'C++' : 'Python'}</strong></span><span>Deadline<strong>{assignment.deadline_at ? formatDateTime(assignment.deadline_at) : 'Not set'}</strong></span><span>Status<strong>{statusLabel(assignment.status)}</strong></span></div>
         </Panel>
         <Panel title="Test cases" description="Lecturer view includes both public and hidden cases">
           {detail.test_cases.length ? <div className="assignment-test-list">{detail.test_cases.map((testCase, index) => <article className="assignment-test-card" key={`${index}-${testCase.input_text}`}><header><strong>Test case {index + 1}</strong><StatusBadge tone={testCase.is_public ? 'info' : 'neutral'}>{testCase.is_public ? 'Visible to students' : 'Hidden'}</StatusBadge></header><div><span>Input</span><pre>{testCase.input_text || '(empty)'}</pre></div><div><span>Expected output</span><pre>{testCase.expected_output || '(empty)'}</pre></div></article>)}</div> : <FeedbackState kind="empty" title="No test cases configured" message="This assignment does not have test cases yet." />}

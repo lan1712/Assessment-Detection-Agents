@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useState } from 'react'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
@@ -7,9 +8,7 @@ import { assignmentTone } from '../lecturerPresentation.ts'
 
 type Choice = Pick<AssignmentSummary, 'id' | 'title'> & Partial<AssignmentSummary>
 
-function normalize(value: string) {
-  return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
-}
+import { normalize } from '../../../shared/assignmentSearch.tsx'
 
 export function searchAssignments(items: Choice[], query: string) {
   const term = normalize(query)
@@ -45,7 +44,7 @@ export function AssignmentBrowser({ items, selected, onSelect }: {
         <span>
           <strong>{item.title}</strong>
           <small>{item.language === 'cpp' ? 'C++' : item.language === 'python' ? 'Python' : 'Mock data'}
-            {deadline && Number.isFinite(deadline.getTime()) && ' · Due ' + deadline.toLocaleString()}
+            {deadline && Number.isFinite(deadline.getTime()) && ' · Due ' + formatDateTime(deadline)}
           </small>
         </span>
         {item.status && <StatusBadge tone={assignmentTone(item.status)}>{item.status[0] + item.status.slice(1).toLowerCase()}</StatusBadge>}

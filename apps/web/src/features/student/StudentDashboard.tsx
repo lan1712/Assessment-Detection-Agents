@@ -1,3 +1,4 @@
+import { formatDateTime, formatScore } from '../../shared/display.ts'
 import { Link } from 'react-router'
 import { PageHeader } from '../../shared/components/PageHeader.tsx'
 import { Panel } from '../../shared/components/Panel.tsx'
@@ -21,7 +22,7 @@ export function StudentDashboard() {
       action={<div className="dashboard-actions"><Link to="/student/assignments" className="button button-secondary">My assignments</Link>
         <Link to="/student/join" className="button button-primary">Join assignment</Link></div>} />
     {!work.token ? <FeedbackState kind="empty" title="Backend sign-in required" message="Sign in with a Student account to see your assignments." />
-      : work.error ? <FeedbackState kind="error" title="Overview unavailable" message="Could not load assignments." action={{ label: 'Try again', onClick: work.refresh }} />
+      : work.error ? <FeedbackState kind="error" title="Overview unavailable" message={work.error} action={{ label: 'Try again', onClick: work.refresh }} />
       : work.loading || firstRead ? <FeedbackState kind="loading" title="Loading overview" message="Checking submissions and deadlines." />
       : !items.length ? <FeedbackState kind="empty" title="No assignments yet" message="Use a join code from your lecturer to get started." />
       : <>
@@ -45,7 +46,7 @@ export function StudentDashboard() {
               const left = Date.parse(item.deadline_at ?? '') - now
               return <div className="overview-row" key={item.id}>
                 <strong><Link to={'/student/assignments/' + encodeURIComponent(item.id)}>{item.title}</Link>
-                  <span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}{item.deadline_at && ' · ' + new Date(item.deadline_at).toLocaleString()}</span>
+                  <span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}{item.deadline_at && ' · ' + formatDateTime(item.deadline_at)}</span>
                 </strong>
                 <StatusBadge tone={left < 86400000 ? 'danger' : left <= 259200000 ? 'pending' : 'neutral'}>{remaining(item.deadline_at, now)}</StatusBadge>
                 <WorkAction work={work} row={row} />
@@ -56,7 +57,7 @@ export function StudentDashboard() {
           </Panel>
           <Panel title="Recent results" description="Latest published grades among checked assignments" action={<Link className="text-link" to="/student/results">My results</Link>}>
             {recent.slice(0, 5).map(row => <Link className="overview-row" key={row.assignment.id} to={'/student/assignments/' + encodeURIComponent(row.assignment.id) + '/result'}>
-              <strong>{row.assignment.title}</strong><span>{row.submission?.result ? row.submission.result.final_score + ' / 10' : 'View result'}</span>
+              <strong>{row.assignment.title}</strong><span>{row.submission?.result ? formatScore(row.submission.result.final_score) + ' / 10' : 'View result'}</span>
             </Link>)}
             {confirmed && !recent.length && <p className="body-copy">No published results among confirmed submissions.</p>}
           </Panel>

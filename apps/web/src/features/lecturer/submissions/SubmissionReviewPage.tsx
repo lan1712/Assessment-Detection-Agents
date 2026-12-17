@@ -1,3 +1,4 @@
+import { formatScore } from '../../../shared/display.ts'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/useAuth.ts'
 import { ApiReview } from './ApiReview.tsx'
@@ -88,7 +89,7 @@ function MockReview() {
       </div>
       <aside className="review-side-column">
         <Panel title="AI assessment" description="Synthetic criterion-level suggestion">
-          <div className="review-ai-score"><span>Suggested score</span><strong>{detail.ai_score ? `${detail.ai_score} / 10` : 'Not available'}</strong></div>
+          <div className="review-ai-score"><span>Suggested score</span><strong>{detail.ai_score ? `${formatScore(detail.ai_score)} / 10` : 'Not available'}</strong></div>
           {detail.criterion_scores.length ? <ul className="check-list review-criterion-list">{detail.criterion_scores.map(item => <li key={item.criterion_key}><span>{item.label}</span><strong>{item.score} / {item.max_score}</strong></li>)}</ul> : <FeedbackState kind="empty" title="No criterion scores" message="This synthetic submission has not been scored yet." />}
           <p className="body-copy">{detail.feedback}</p>
         </Panel>

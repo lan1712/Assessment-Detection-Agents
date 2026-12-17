@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../auth/useAuth.ts'
@@ -25,7 +26,7 @@ function statusLabel(status: AssignmentStatus): string {
 function deadlineLabel(deadline: string | null): string {
   if (!deadline) return 'Not set'
   const date = new Date(deadline)
-  return Number.isNaN(date.getTime()) ? 'Unavailable' : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? 'Unavailable' : formatDateTime(date)
 }
 
 export function LecturerDashboardPage() {

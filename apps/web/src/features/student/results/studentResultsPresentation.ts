@@ -1,3 +1,4 @@
+import { ApiError } from '../../../shared/api/errors.ts'
 import { listAssignments } from '../assignments/assignment.api.ts'
 import { checkedSubmission } from '../submissions/submission.api.ts'
 import type { StudentAssignmentRubricCriterion } from '../assignments/assignment.types.ts'
@@ -32,6 +33,7 @@ export async function loadStudentResultRows<TAssignment extends { id: string }>(
   getSubmission: (assignment: TAssignment) => Promise<StudentSubmissionView | null>,
   signal?: AbortSignal,
 ): Promise<StudentResultRow<TAssignment>[]> {
+  let stopped = false
   async function load(assignment: TAssignment): Promise<StudentResultRow<TAssignment>> {
     let submission: StudentSubmissionView | null
     try {
@@ -40,6 +42,10 @@ export async function loadStudentResultRows<TAssignment extends { id: string }>(
         throw new Error('Unexpected assignment in submission response.')
       }
     } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 429 || cause.status === 401 || cause.code === 'REFRESH_UNAVAILABLE')) {
+        stopped = true
+        throw cause
+      }
       return {
         assignment,
         submission: null,
@@ -54,7 +60,7 @@ export async function loadStudentResultRows<TAssignment extends { id: string }>(
   const rows: StudentResultRow<TAssignment>[] = []
   let cursor = 0
   async function worker() {
-    while (cursor < assignments.length) {
+    while (!stopped && cursor < assignments.length) {
       signal?.throwIfAborted?.()
       const index = cursor++
       rows[index] = await load(assignments[index])

@@ -1,3 +1,4 @@
+import { formatScore } from '../../../shared/display.ts'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
@@ -119,8 +120,8 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
     { key: 'assignment', label: 'Assignment', render: row => <><strong>{row.assignmentTitle}</strong>{row.mockEvidence && <StatusBadge tone="info">Mock data</StatusBadge>}<span className="table-subtext">{row.learner}</span></> },
     { key: 'verdict', label: 'Test result', render: row => <><span className={`verdict verdict-${row.verdict.toLowerCase().replace(' ', '-')}`}>{row.verdict}</span><span className="table-subtext">{row.tests} cases</span></> },
     { key: 'risk', label: 'Similarity signal', render: row => <StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge> },
-    { key: 'ai-score', label: 'AI score', render: row => row.aiScore ? `${row.aiScore} / 10` : '—' },
-    { key: 'final-score', label: 'Final score', render: row => row.finalScore ? <strong>{row.finalScore} / 10</strong> : '—' },
+    { key: 'ai-score', label: 'AI score', render: row => row.aiScore ? `${formatScore(row.aiScore)} / 10` : '—' },
+    { key: 'final-score', label: 'Final score', render: row => row.finalScore ? <strong>{formatScore(row.finalScore)} / 10</strong> : '—' },
     { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
     { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={reviewPath(row)}>Review</Link> },
   ]
