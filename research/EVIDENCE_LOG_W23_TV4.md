@@ -9,3 +9,7 @@
 ## #57 — Dataset MVP (20 mẫu synthetic)
 - **Số lượng:** 20 mẫu (10 C++ `syn_cpp_01..10`, 10 Python `syn_py_01..10`), đạt mốc mục tiêu 20–30 bài cho MVP.
 - **Tính toàn vẹn & nguồn gốc:** Toàn bộ mã nguồn viết tay offline, không dùng AI sinh dữ liệu; `source_sha256` đã được tính trực tiếp từ file và khớp 100% trong `research/datasets/manifests/synthetic_w23_manifest.json` (3 trường `rubric_sha256`, `test_set_sha256`, `evidence_sha256` giữ `0000...` theo quy ước manifest hiện tại).
+
+## Cập nhật tiến độ #57 & #26
+- **#26:** Chặn replicate trùng tính Stability PASS và chặn tính lặp MAE; kiểm tra chặt `method` và `source_mode == "MOCK"`; biểu đồ hiển thị `PENDING / N/A` thay vì mặc định `0` khi thiếu dữ liệu.
+- **#57 (Ground Truth & expected_verdict):** Khung GT đã mở rộng 20 mẫu (`individual_draft.csv` và `consensus_draft.csv`) để chia lô chấm độc lập trong nhóm (chưa tự chấm điểm bừa); `expected_verdict` và 3 hash phụ giữ trạng thái chờ xác nhận E2E/reviewer và file chuẩn từng hạng mục.

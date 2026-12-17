@@ -1,4 +1,5 @@
-﻿import unittest
+﻿import tempfile
+import unittest
 from pathlib import Path
 
 from research.src.metrics.offline_metrics import (
@@ -11,6 +12,7 @@ from research.src.reporting.abc_mock_runner import (
     load_validated_abc_records,
     map_validated_fixture_records,
     render_abc_mock_markdown,
+    save_abc_mock_chart,
 )
 
 
@@ -25,15 +27,44 @@ class W23Tv4AbcMockTest(unittest.TestCase):
         self.assertEqual(stability_status(["1.00", "1.00", "1.00", "1.00"]), "INCOMPLETE")
         self.assertEqual(stability_status(["1.00", None, "1.00", "1.00", "1.00"]), "INCOMPLETE")
 
-    def test_duplicate_replicate_not_counted_as_pass(self):
-        # 5 dòng nhưng trùng replicate_no=1 cả 5 lần -> không phải 5 replicate độc lập -> INCOMPLETE
-        dup_runs = [
-            {"sample_id": "syn_py_01", "replicate_no": i, "status": "VALID", "score": "7.00"}
-            for i in [1, 1, 1, 1, 1]
+    def test_duplicate_replicate_not_counted_as_pass_and_not_doubled_in_mae(self):
+        # 5 replicate 1..5 hợp lệ + 1 replicate trùng rep=1 điểm lệch lớn -> INCOMPLETE và không tính lặp MAE
+        runs_with_dup = [
+            {"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
+            {"sample_id": "syn_py_01", "replicate_no": 2, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
+            {"sample_id": "syn_py_01", "replicate_no": 3, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
+            {"sample_id": "syn_py_01", "replicate_no": 4, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
+            {"sample_id": "syn_py_01", "replicate_no": 5, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
+            {"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "10.00"},
         ]
-        res = evaluate_method_mock("A", planned_count=5, runs=dup_runs, gt_by_sample={"syn_py_01": "7.00"})
+        res = evaluate_method_mock("A", planned_count=6, runs=runs_with_dup, gt_by_sample={"syn_py_01": "7.00"})
         self.assertEqual(res["stability"]["PASS"], 0)
         self.assertEqual(res["stability"]["INCOMPLETE"], 1)
+        self.assertEqual(res["duplicate_replicates"], 1)
+        self.assertEqual(res["mae"], "0.00")
+        self.assertEqual(res["mae_pairs_count"], 5)
+
+    def test_rejects_mismatched_method_and_non_mock_source_mode(self):
+        with self.assertRaises(ValueError):
+            evaluate_method_mock(
+                "B",
+                planned_count=1,
+                runs=[{"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"}],
+            )
+        with self.assertRaises(ValueError):
+            evaluate_method_mock(
+                "A",
+                planned_count=1,
+                runs=[{"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "LIVE", "status": "VALID", "score": "7.00"}],
+            )
+
+    def test_missing_method_on_chart_shows_pending_na_not_zero(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = Path(tmpdir) / "chart.png"
+            generated = Path(save_abc_mock_chart({"A": 8.0, "B": None, "C": 7.5}, out_path))
+            self.assertTrue(generated.exists())
+            content = generated.read_text(encoding="utf-8")
+            self.assertIn("PENDING / N/A", content)
 
     def test_invalid_run_excluded_from_valid_and_mae(self):
         runs = [
