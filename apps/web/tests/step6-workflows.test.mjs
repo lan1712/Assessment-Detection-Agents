@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createElement as h } from 'react'
@@ -110,7 +110,7 @@ test('only SUBMISSION_NOT_FOUND is an empty submission', async t => {
 test('student results hide unpublished feedback and diagnostics', async t => {
   const { PublishedResultPanel } = await load('features/student/results/components/PublishedResultPanel.tsx')
   const data = {
-    processing_status: 'PENDING_REVIEW', submission: { id: 's', assignment_id: 'a' },
+    processing_status: 'PENDING_REVIEW',
     result: null, raw_log: 'private-log', jobs: [{ id: 'private-job' }],
     evaluation: { final_score: '8.76', feedback_for_student: 'private-note' },
   }

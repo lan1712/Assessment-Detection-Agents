@@ -15,9 +15,9 @@ export function submissionDelay(status?: SubmissionProcessingStatus) {
 export function submissionStatusLabel(status: SubmissionProcessingStatus): string {
   switch (status) {
     case 'ACCEPTED': return 'Accepted'
-    case 'JUDGING': return 'Testing stage'
-    case 'WAITING_EVIDENCE': return 'Waiting for assessment checks'
-    case 'ASSESSING': return 'AI assessment'
+    case 'JUDGING': return 'Running test cases'
+    case 'WAITING_EVIDENCE': return 'Waiting for processing'
+    case 'ASSESSING': return 'AI assessment in progress'
     case 'PENDING_REVIEW': return 'Pending lecturer review'
     case 'PUBLISHED': return 'Result published'
     case 'PROCESSING_ERROR': return 'Processing issue'

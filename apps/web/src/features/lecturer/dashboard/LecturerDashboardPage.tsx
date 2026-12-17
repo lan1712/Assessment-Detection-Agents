@@ -10,7 +10,6 @@ import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { listAllAssignments } from '../assignments/assignment.api.ts'
 import type { AssignmentStatus, AssignmentSummary } from '../assignments/assignment.types.ts'
 import { assignmentTone } from '../lecturerPresentation.ts'
-import { ReviewOverview } from './ReviewOverview.tsx'
 
 function statusLabel(status: AssignmentStatus): string {
   switch (status) {
@@ -73,16 +72,14 @@ export function LecturerDashboardPage() {
 
   const count = (status: AssignmentStatus) => assignments.filter(item => item.status === status).length
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title="Your workspace" description="Track upcoming deadlines and review student submissions." action={<div className="dashboard-actions"><Link className="button button-secondary" to="/lecturer/assignments">All assignments</Link><Link className="button button-primary" to="/lecturer/assignments/new">Create assignment <span aria-hidden="true">+</span></Link></div>} />
+    <PageHeader eyebrow="Lecturer workspace" title="Your workspace" description="Assignment totals are loaded from the backend." action={<div className="dashboard-actions"><Link className="button button-secondary" to="/lecturer/assignments">All assignments</Link><Link className="button button-primary" to="/lecturer/assignments/new">Create assignment <span aria-hidden="true">+</span></Link></div>} />
     <div className="metric-grid metric-grid-four">
       <MetricCard label="Assignments" value={total} detail="Across your workspace" />
       <MetricCard label="Draft" value={count('DRAFT')} detail="Saved, not yet open" tone="warning" />
-      <MetricCard label="Open" value={count('OPEN')} detail="Reported as open" tone="accent" />
+      <MetricCard label="Open" value={count('OPEN')} detail="Available to students" tone="accent" />
       <MetricCard label="Grading" value={count('GRADING')} detail="In assessment" />
     </div>
-    <ReviewOverview assignments={assignments} token={accessToken} />
-    <Panel title="My assignments" description="Assignment status and deadlines from the backend."
-      action={<button type="button" className="text-link" onClick={() => setRevision(n => n + 1)}>Refresh workspace</button>}>
+    <Panel title="My assignments" description="Assignment status and deadlines from the backend.">
       <DataTable columns={columns} emptyMessage="Create an assignment to see it here." emptyTitle="No assignments yet" getRowKey={item => item.id} rows={assignments} />
     </Panel>
   </>

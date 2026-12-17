@@ -10,21 +10,18 @@ import { PublishedResultPanel } from './components/PublishedResultPanel.tsx'
 import { SubmissionPreviewPanel } from './components/SubmissionPreviewPanel.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { getAssignment } from '../assignments/assignment.api.ts'
-import { checkedSubmission, refreshKnownSubmission } from '../submissions/submission.api.ts'
+import { getMySubmission, refreshKnownSubmission } from '../submissions/submission.api.ts'
 import { submissionDelay, submissionStatusLabel, submissionStatusTone } from '../submissions/submissionPresentation.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
 import { loadResultsPage, type StudentResultRow } from './studentResultsPresentation.ts'
 
-import { resultFilters, resultGroup } from '../studentOverview.ts'
-
 function ResultRefresh({ row, token, update }: { row: StudentResultRow; token: string; update: (row: StudentResultRow) => void }) {
-  const { user } = useAuth()
   const id = row.assignment.id
   const polling = usePolling(token, id, submissionDelay(row.submission?.processing_status), async signal => {
     const submission = row.submission
       ? await refreshKnownSubmission(token, id, row.submission.submission.id, signal)
-      : await checkedSubmission(token, id, signal, user?.id)
+      : await getMySubmission(token, id, signal)
     return { ...row, submission, submissionError: null }
   }, update)
   return <RefreshStatus {...polling} compact />
@@ -36,9 +33,7 @@ export function MyResultsPage() {
 }
 
 function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
-  const { mode, accessToken, user } = useAuth()
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('All')
+  const { mode, accessToken } = useAuth()
   const [rows, setRows] = useState<StudentResultRow[]>([])
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,7 +49,7 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
     try {
       if (assignmentId) {
         const [detail, submission] = await Promise.all([
-          getAssignment(token, assignmentId, signal), checkedSubmission(token, assignmentId, signal, user?.id),
+          getAssignment(token, assignmentId, signal), getMySubmission(token, assignmentId, signal),
         ])
         if (signal.aborted) return
         if (detail.assignment.id !== assignmentId || (submission && submission.submission.assignment_id !== assignmentId)) {
@@ -64,7 +59,7 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
         setSelectedAssignmentId(assignmentId)
         return
       }
-      const { rows: resultRows, pagination, page } = await loadResultsPage(token, requestedPage, signal, user?.id)
+      const { rows: resultRows, pagination, page } = await loadResultsPage(token, requestedPage, signal)
       if (signal.aborted) return
       setPagination({ ...pagination, page })
       setRows(resultRows)
@@ -72,12 +67,12 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
         ?? resultRows.find(row => row.submission)?.assignment.id
         ?? resultRows[0]?.assignment.id
         ?? null)
-    } catch {
-      if (!signal.aborted) setError('Could not confirm your results. Try again shortly.')
+    } catch (cause) {
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load your results.')
     } finally {
       if (!signal.aborted) setLoading(false)
     }
-  }, [requestedPage, assignmentId, user?.id])
+  }, [requestedPage, assignmentId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -99,16 +94,13 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
         <ResultRefresh token={accessToken} row={row} update={next => setRows(current =>
           current.map(item => item.assignment.id === next.assignment.id ? next : item))} />}
     </> },
-    { key: 'received', label: 'Submitted', render: row => row.submission ? new Date(row.submission.submission.accepted_at).toLocaleString() : '—' },
     { key: 'score', label: 'Final score', render: row => row.submissionError ? 'Unavailable'
-      : row.submission?.processing_status === 'PUBLISHED' && row.submission.result ? `${row.submission.result.final_score} / 10` : '—' },
-    { key: 'action', label: '', className: 'table-action', render: row => <button aria-pressed={selectedRow?.assignment.id === row.assignment.id} className="text-link" onClick={() => setSelectedAssignmentId(row.assignment.id)} type="button">Preview</button> },
+      : row.submission?.result ? `${row.submission.result.final_score} / 10` : '—' },
+    { key: 'action', label: '', className: 'table-action', render: row => <button aria-pressed={selectedAssignmentId === row.assignment.id} className="text-link" onClick={() => setSelectedAssignmentId(row.assignment.id)} type="button">Preview</button> },
   ]
-  const visible = rows.filter(row => (status === 'All' || status === resultGroup(row))
-    && row.assignment.title.toLowerCase().includes(search.trim().toLowerCase()))
-  const selectedRow = visible.find(row => row.assignment.id === selectedAssignmentId) ?? visible[0] ?? null
+  const selectedRow = rows.find(row => row.assignment.id === selectedAssignmentId) ?? null
 
-  const needsRubric = selectedRow?.submission?.processing_status === 'PUBLISHED' && selectedRow.submission.result?.criterion_scores?.length
+  const needsRubric = selectedRow?.submission?.result?.criterion_scores?.length
     && !selectedRow.rubric && !selectedRow.rubricError ? selectedRow.assignment.id : null
   useEffect(() => {
     if (!accessToken || !needsRubric || loading || error) return
@@ -147,26 +139,16 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
     <PageHeader eyebrow="Student workspace" title="My result" description="Submission status and published results for your assignments." />
     <div className="metric-grid metric-grid-three"><MetricCard label="Assignments" value={pagination.total} detail="All joined assignments" /><MetricCard label="Processing" value={processingCount} detail="On this page" tone="accent" /><MetricCard label="Published" value={publishedCount} detail="On this page" /></div>
     <Panel title="My submissions and results" description="Results appear after the lecturer publishes them.">
-      <div className="table-toolbar gradebook-filters">
-        <label className="search-field"><input type="search" aria-label="Search results on this page" placeholder="Search this page" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        <label className="gradebook-filter">Status on this page<select value={status} onChange={event => setStatus(event.target.value)}>
-          {resultFilters.map(value => <option key={value}>{value}</option>)}
-        </select></label>
-      </div>
-      <DataTable columns={columns} emptyTitle={rows.length ? 'No matches on this page' : 'No joined assignments'}
-        emptyMessage={rows.length ? 'Change the filters or check another page.' : 'Join an assignment to see its submission status and result here.'}
-        getRowKey={row => row.assignment.id} rows={visible} />
+      <DataTable columns={columns} emptyTitle="No joined assignments" emptyMessage="Join an assignment to see its submission status and result here." getRowKey={row => row.assignment.id} rows={rows} />
       {pagination.total_pages > 1 && <nav aria-label="Result pages" className="form-actions">
         <button type="button" className="button button-secondary" disabled={page <= 1} onClick={() => changePage(page - 1)}>Previous</button>
         <span aria-live="polite">Page {page} of {pagination.total_pages}</span>
         <button type="button" className="button button-secondary" disabled={page >= pagination.total_pages} onClick={() => changePage(page + 1)}>Next</button>
       </nav>}
     </Panel>
-    {selectedRow && <>
     <SubmissionPreviewPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} error={selectedRow?.submissionError ?? null} />
     {selectedRow?.rubricError && <button type="button" className="text-link" onClick={() =>
       setRows(current => current.map(row => row === selectedRow ? { ...row, rubricError: null } : row))}>Retry rubric</button>}
     <PublishedResultPanel assignment={selectedRow?.assignment ?? null} submission={selectedRow?.submission ?? null} rubric={selectedRow?.rubric ?? null} rubricError={selectedRow?.rubricError ?? null} />
-    </>}
   </>
 }

@@ -25,12 +25,6 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Workflows
 
-- Lecturer Overview shows assignment totals across the workspace and the next three open deadlines. Submission counts and the five priority actions are scoped to one non-draft assignment (grading first). High risk includes published work and can overlap other counts. Switch assignments to review another queue.
-
-- Student receipts and result previews explain the current processing status. These are snapshots, not a required sequence. The deadline is context only; an accepted upload is not a grade. Lecturer review distinguishes returned Judge, Static and Similarity data from the latest job generations. A missing batch job is not proof of a failed or clean scan.
-
-- Lecturer assignment details link directly to Gradebook, Similarity & Viva and Job monitoring. Non-drafts show the deadline and per-assignment counts from the gradebook. Progress counts reflect available results, not inferred worker states. After the deadline, refresh checks the assignment status as well. A reached deadline alone does not mean processing has finished.
-
 - Gradebook and Similarity & Viva list non-draft assignments before loading submissions. Search by title with or without Vietnamese accents, open an assignment, then use “All assignments” to return to the filtered list. Only the selected assignment loads submission data in API mode.
 - Lecturer → Similarity & Viva: choose an assignment to see risk counts across all submissions. Search and filter the table without changing those totals. No result is not a clean scan. Open Similarity for matched code or Viva for questions, source lines and expandable lecturer-only answers. The list does not request each submission's private details.
 
@@ -38,7 +32,7 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 - Student can join, browse all assignment pages, view public examples, and select or drop one .cpp or .py file up to 256 KiB matching the assignment language. The read-only preview decodes UTF-8 locally, displays line numbers and treats all source as plain text. Replacing the file clears the review confirmation. Only the final Submit file action sends the original file as multipart form data.
 - Lecturer Batch Upload accepts up to 30 distinct .cpp or .py filenames. Select files, review unique synthetic student codes, then confirm the mock batch to view pairings. It reads no file contents, does not check a roster and makes no upload request.
 - My Result shows the submission status and published feedback with rubric labels. A manually adjusted score can have no criterion breakdown. The backend must omit unpublished results, hidden tests, Viva answers and internal diagnostics from Student responses.
-- Lecturers can open a gradebook from assignment details or select an assignment in Gradebook. Search and filters cover all pages. In Job monitoring, select a non-draft assignment and filter submissions by student and status. Counts are for submissions, not jobs. View jobs opens the processing timeline with independent Judge and Static checks. Technical details filters reported job states across generations; only the newest generation per stage drives the timeline. Batch jobs may be absent. Last checked is the browser's last successful read, not a worker timestamp. Retry and individual test outputs are unavailable. Mock mode retains the standalone job scenarios.
+- Lecturers can open a gradebook from assignment details or select an assignment in Gradebook. Search and filters cover all pages. Job monitoring uses the same selection and opens the submission job summary. Retry and individual test outputs are unavailable. Mock mode retains the standalone job scenarios.
 - In Gradebook, open Review and use the “Review and publish” shortcut. The panel stays visible while jobs run or data is unavailable. All risk levels require manual approval in the current API workflow. Only a pending review with a valid AI score and required evidence allows a decision. Review the similarity evidence and confirm Viva before publishing. KEEP preserves the AI score. ADJUST requires a score and a reason. The final confirmation publishes immediately. After an uncertain response, check the latest decision before retrying. Published scores are read-only.
 - Students can request their own submitted source from My Result or the submission receipt. The client hides result fields until PUBLISHED.
 - Run Vite on a trusted loopback origin such as http://127.0.0.1:5173. Use the same-origin proxy for cookie-based renewal. Both refresh and logout send the required browser request header.
@@ -103,9 +97,3 @@ Use the same-origin proxy in API mode. Sign in with a synthetic Student or Lectu
 Duplicate the signed-in tab and reload both. Web Locks serialize login, renewal and logout across tabs. Without Web Locks only the current tab is coordinated. Check that an expired read retries once and a submitted write is never repeated automatically. An invalid token ends the session.
 
 During a temporary service outage, retry restoration on the same URL. If logout fails, the screen stays open with an alert. Retry Log out after service recovery and reload to confirm sign-out.
-
-### Student overview and submission checks
-
-- Dashboard and My assignments check up to 12 joined assignments at a time (three concurrent status reads). The overview prioritizes upcoming deadlines. Check more assignments to expand coverage; missing status is not evidence of a missing submission.
-- My results searches and filters the current page (eight assignments). Only published results display feedback, test totals and rubric bars. An adjusted result without criterion scores does not generate a breakdown.
-- Review a single UTF-8 source file and confirm before upload. The browser checks the submission window again at confirmation; the server decides acceptance. An uncertain upload must be reconciled, never automatically replayed.
