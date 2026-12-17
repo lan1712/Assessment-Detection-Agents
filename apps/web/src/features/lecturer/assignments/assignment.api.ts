@@ -74,8 +74,8 @@ export async function listAssignments(token: string, page = 1, limit = 20, signa
   return { assignments: unwrap(response), pagination: response.pagination }
 }
 
-export async function getAssignment(token: string, assignmentId: string): Promise<LecturerAssignmentDetail> {
-  const response = await apiRequest<AssignmentApiResponse<LecturerAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token })
+export async function getAssignment(token: string, assignmentId: string, signal?: AbortSignal): Promise<LecturerAssignmentDetail> {
+  const response = await apiRequest<AssignmentApiResponse<LecturerAssignmentDetail>>(`${assignmentsPath}/${encodeURIComponent(assignmentId)}`, { token, signal })
   return unwrap(response)
 }
 

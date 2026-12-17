@@ -26,6 +26,7 @@ export type ReviewDetail = {
   student_code: string
   display_name: string
   sandbox: Sandbox | null
+  code_metrics?: { parse_status: string; loc: number | null; function_count: number | null; max_loop_depth: number | null } | null
   similarity: Similarity | null
   evaluation: Evaluation | null
   jobs: (Omit<JobRow, 'updated'> & { generation: number; retry_block_reason: string | null })[]

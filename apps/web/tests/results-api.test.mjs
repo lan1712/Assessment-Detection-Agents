@@ -1,4 +1,4 @@
-﻿import { after, test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -16,6 +16,183 @@ const load = path => vite.ssrLoadModule('/src/' + path)
 const token = 'synthetic'
 const base = '/api/v1/assignments/a/submissions/s'
 const ok = data => Response.json({ success: true, data })
+
+test('student breakdown shows only published test totals and valid rubric bars', async () => {
+  const { PublishedResultPanel } = await load('features/student/results/components/PublishedResultPanel.tsx')
+  const render = (processing_status, criterion_scores) => renderToStaticMarkup(h(PublishedResultPanel, {
+    assignment: { title: 'Practice' }, rubric: [{ criterion_key: 'k', label: 'Logic', max_score: '5' }],
+    submission: { processing_status, sandbox: { passed_count: 2, total_count: 3, verdict: 'WA' },
+      result: { final_score: '8.75', feedback_for_student: 'Feedback sample', criterion_scores } },
+  }))
+  const criteria = [{ criterion_key: 'k', score: '4' }]
+  assert.doesNotMatch(render('PENDING_REVIEW', criteria), /8\.75|Feedback sample|2\/3|progress/)
+  const published = render('PUBLISHED', criteria)
+  assert.match(published, /2\/3 passed/)
+  assert.match(published, /<progress/)
+  assert.doesNotMatch(render('PUBLISHED', null), /<progress/)
+  assert.doesNotMatch(render('PUBLISHED', [{ criterion_key: 'k', score: '6' }]), /<progress/)
+})
+
+test('student overview separates unknown submissions, closed work and private scores', async () => {
+  const { overview, actionFor, resultGroup } = await load('features/student/studentOverview.ts')
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  const row = (id, deadline, status) => ({
+    assignment: { id, status: 'OPEN', deadline_at: deadline },
+    submission: status ? { processing_status: status, result: { final_score: '8', published_at: deadline } } : null,
+  })
+  const rows = [row('late', '2026-12-01'), row('later', '2027-01-03'), row('soon', '2027-01-01T01:00:00Z'),
+    { ...row('unknown', null), submissionError: 'Unavailable' }, row('pending', null, 'PENDING_REVIEW'),
+    row('old', '2026-12-01', 'PUBLISHED'), row('new', '2026-12-31', 'PUBLISHED'), row('failed', null, 'PROCESSING_ERROR')]
+  const data = overview(rows, now)
+  assert.deepEqual(data.todo.map(r => r.assignment.id), ['soon', 'later'])
+  assert.deepEqual(data.recent.map(r => r.assignment.id), ['new', 'old'])
+  assert.equal(data.processing.length, 1)
+  assert.equal(data.unavailable.length, 1)
+  assert.equal(data.issues.length, 1)
+  assert.deepEqual(rows.map(r => actionFor(r, now)), ['View assignment', 'Submit', 'Submit', 'Retry', 'Track progress', 'View result', 'View result', 'View status'])
+  assert.equal(resultGroup(rows[4]), 'Pending review')
+  assert.equal(actionFor(rows[2], Date.parse(rows[2].assignment.deadline_at)), 'View assignment')
+})
+
+test('student status reads keep order and use at most three concurrent requests', async () => {
+  const { loadStudentResultRows } = await load('features/student/results/studentResultsPresentation.ts')
+  let active = 0, peak = 0
+  const assignments = Array.from({ length: 11 }, (_, id) => ({ id: String(id) }))
+  const rows = await loadStudentResultRows(assignments, async () => {
+    peak = Math.max(peak, ++active)
+    await new Promise(resolve => setTimeout(resolve, 2))
+    active--
+    return null
+  })
+  assert.equal(peak, 3)
+  assert.deepEqual(rows.map(row => row.assignment), assignments)
+})
+
+test('monitoring separates blocked submissions from pending and never infers a running job', async () => {
+  const { monitorState, monitorRows } = await load('features/lecturer/jobs/monitoring.ts')
+  const rows = [
+    { learner: 'Demo A', publication: 'Unpublished' },
+    { learner: 'Demo B', publication: 'Unpublished', blocked: true },
+    { learner: 'Demo C', publication: 'Pending review' },
+    { learner: 'Demo D', publication: 'Published' },
+    { learner: 'Demo E', publication: 'Unpublished', risk: 'Scan failed' },
+  ]
+  assert.deepEqual(rows.map(monitorState), ['Unpublished', 'Blocked', 'Pending review', 'Published', 'Blocked'])
+  assert.deepEqual(monitorRows(rows, ' DEMO b ', 'Blocked'), [rows[1]])
+  assert.deepEqual(monitorRows(rows, '', 'Unpublished'), [rows[0]])
+  assert.deepEqual(monitorRows(rows, '', 'All'), rows)
+})
+
+test('timeline distinguishes generation, absent batch job, blockers and confirmed publication', async () => {
+  const { timeline } = await load('features/lecturer/jobs/monitoring.ts')
+  const detail = { jobs: [{ stage: 'JUDGE', state: 'FAILED', generation: 1 }, { stage: 'JUDGE', state: 'RUNNING', generation: 2 },
+    { stage: 'STATIC', state: 'RETRY_WAIT', generation: 1 }], evaluation: null, similarity: null }
+  const stages = timeline(detail, true)
+  assert.equal(stages.length, 7)
+  assert.equal(stages[1].status, 'Running')
+  assert.equal(stages[2].status, 'Waiting for retry')
+  assert.match(stages[3].description, /deadline/)
+  assert.equal(stages[6].status, 'Not published')
+  const blocked = timeline({ ...detail, assessment_blocker: { code: 'SCAN_FAILED' } }, false)
+  assert.equal(blocked[3].status, 'Failed')
+  assert.equal(blocked[4].status, 'Blocked')
+  const failed = timeline({ ...detail, assessment_blocker: { code: 'ASSESS_FAILED' },
+    jobs: [{ stage: 'ASSESS', state: 'FAILED', generation: 1 }] }, false)
+  assert.equal(failed[4].status, 'Failed')
+  assert.match(failed[4].description, /ASSESS_FAILED/)
+  assert.equal(timeline({ ...detail, jobs: [] }, false)[3].status, 'No result')
+  const published = timeline({ ...detail, jobs: [], evaluation: { publication_status: 'PUBLISHED' } }, false)
+  assert.equal(published[6].status, 'Published')
+  assert.equal(published[1].status, 'No result')
+})
+
+test('lecturer overview selects one non-draft and orders upcoming open deadlines', async () => {
+  const { upcoming, selectedAssignment } = await load('features/lecturer/dashboard/overview.ts')
+  const now = Date.parse('2027-01-01T00:00:00Z')
+  const items = ['DRAFT', 'OPEN', 'OPEN', 'GRADING', 'OPEN', 'OPEN'].map((status, i) => ({
+    status, id: String(i), deadline_at: ['2027-01-02', '2027-01-04', '2027-01-02', '2027-01-03', null, '2026-12-31'][i],
+  }))
+  assert.deepEqual(upcoming(items, now).map(item => item.id), ['2', '1'])
+  assert.equal(selectedAssignment(items, null).id, '3')
+  assert.equal(selectedAssignment(items, '2').id, '2')
+  assert.equal(selectedAssignment([items[0]], '0'), undefined)
+  assert.equal(selectedAssignment(items, 'missing'), undefined)
+})
+
+test('dashboard totals include published high risk but only unresolved submissions require action', async () => {
+  const { reviewOverview } = await load('features/lecturer/dashboard/overview.ts')
+  const rows = [
+    { id: 'a', publication: 'Pending review', risk: 'Low' },
+    { id: 'b', publication: 'Published', risk: 'High' },
+    { id: 'c', publication: 'Pending review', risk: 'High' },
+    { id: 'd', publication: 'Unpublished', blocked: true },
+    { id: 'e', publication: 'Unpublished', risk: 'No result' },
+  ]
+  const overview = reviewOverview(rows)
+  assert.equal(overview.total, 5)
+  assert.equal(overview.high, 2)
+  assert.equal(overview.review, 2)
+  assert.equal(overview.published, 1)
+  assert.deepEqual(overview.actions.map(row => row.id), ['c', 'a', 'd'])
+  assert.deepEqual(reviewOverview([]).actions, [])
+})
+
+test('student progress explains each snapshot without inventing intermediate jobs or exposing results', async () => {
+  const { SubmissionProgress } = await load('features/student/submissions/SubmissionProgress.tsx')
+  const { PublishedResultPanel } = await load('features/student/results/components/PublishedResultPanel.tsx')
+  const render = (status, deadline = '2099-01-01T00:00:00Z') => renderToStaticMarkup(h(SubmissionProgress, { status, deadline }))
+  for (const [status, message] of Object.entries({
+    ACCEPTED: /saved/, JUDGING: /test cases/, WAITING_EVIDENCE: /deadline/,
+    ASSESSING: /rubric/, PENDING_REVIEW: /lecturer/, PUBLISHED: /published/, PROCESSING_ERROR: /contact/i,
+  })) {
+    const html = render(status)
+    assert.match(html, message)
+    assert.doesNotMatch(html, /PENDING_DISPATCH|STATIC|Viva|risk level|generation/)
+    if (status !== 'PUBLISHED') {
+      const result = renderToStaticMarkup(h(PublishedResultPanel, { assignment: { title: 'Demo' },
+        submission: { processing_status: status, result: { final_score: '9.87', feedback_for_student: 'Private', criterion_scores: null } } }))
+      assert.doesNotMatch(result, /9.87|Private/)
+    }
+  }
+  assert.doesNotMatch(render('WAITING_EVIDENCE', '2020-01-01T00:00:00Z'), /before the deadline/)
+  assert.doesNotMatch(render('PROCESSING_ERROR'), /aria-current/)
+})
+
+test('lecturer evidence separates returned data from jobs, retries and batch timing', async () => {
+  const { evidenceSummary } = await load('features/lecturer/submissions/evidenceSummary.ts')
+  const detail = { sandbox: { verdict: 'WA', passed_count: 1, total_count: 3 }, similarity: null,
+    jobs: [{ stage: 'STATIC', generation: 2, state: 'PENDING_DISPATCH' }, { stage: 'STATIC', generation: 1, state: 'FAILED' }] }
+  const before = evidenceSummary(detail, true)
+  assert.match(before.judge, /WA.*1\/3/)
+  assert.match(before.staticAnalysis, /dispatch/i)
+  assert.match(before.similarity, /deadline/)
+  assert.doesNotMatch(before.message, /failed/i)
+  const ready = evidenceSummary({ ...detail, jobs: [], code_metrics: { parse_status: 'PARTIAL', loc: 0 },
+    similarity: { risk_level: 'low', max_similarity: '0.00', matched_lines: [] } }, false)
+  assert.match(ready.staticAnalysis, /Partial.*0 lines/)
+  assert.match(ready.similarity, /No matches/)
+  assert.doesNotMatch(ready.message, /approved|published|in progress/i)
+  assert.match(evidenceSummary({ ...detail, jobs: [{ stage: 'ASSESS', state: 'FAILED', generation: 1 }] }, false).message, /failed/i)
+  assert.match(evidenceSummary({ ...detail, assessment_blocker: { code: 'SCAN_TIMEOUT' } }, true).message, /SCAN_TIMEOUT/)
+})
+
+test('assignment progress counts confirmed evidence, not pending jobs or missing scores', async () => {
+  const { summarize, countdown } = await load('features/lecturer/assignments/assignmentProgress.ts')
+  const pending = { publication: 'Unpublished', risk: 'No result', aiScore: null }
+  const summary = summarize([
+    pending, { ...pending, blocked: true, risk: 'Scan failed' },
+    { ...pending, risk: 'Low', aiScore: '0.00', publication: 'Published' },
+    { ...pending, risk: 'High', aiScore: '8.50', publication: 'Pending review' },
+  ])
+  assert.deepEqual(summary, { total: 4, scanned: 2, assessed: 2, review: 1, waiting: 1, published: 1, blocked: 1 })
+  assert.equal(summarize([]).total, 0)
+  const end = '2027-01-02T10:00:00Z'
+  assert.equal(countdown(end, Date.parse(end) - 90060000), '1d 1h 1m left')
+  assert.equal(countdown(end, Date.parse(end) - 1), 'Less than a minute left')
+  assert.equal(countdown(end, Date.parse(end)), 'Deadline reached')
+  assert.equal(countdown(null, 0), 'No deadline set')
+  assert.equal(countdown('invalid', 0), 'Deadline unavailable')
+})
 
 test('assignment browser lists available work and searches Vietnamese titles without accents', async () => {
   const { AssignmentBrowser, searchAssignments } = await load('features/lecturer/gradebook/AssignmentBrowser.tsx')
@@ -204,7 +381,7 @@ test('expired refresh ends the session and never recursively retries', async t =
 test('if a results page disappears, the last available page is loaded', async t => {
   const { loadResultsPage } = await load('features/student/results/studentResultsPresentation.ts')
   const calls = t.mock.method(globalThis, 'fetch', async url => {
-    if (url.includes('/submissions/me')) return ok({ processing_status: 'ACCEPTED', submission: { id: 's' } })
+    if (url.includes('/submissions/me')) return ok({ processing_status: 'ACCEPTED', submission: { id: 's', assignment_id: 'a' } })
     return Response.json({ success: true, data: url.includes('page=1&') ? [{ id: 'a' }] : [],
       pagination: { total: 1, total_pages: 1 } })
   })
@@ -220,7 +397,7 @@ test('result page only loads submission status for the requested page and defers
   t.mock.method(globalThis, 'fetch', async url => {
     urls.push(url)
     if (url.includes('?page=')) return Response.json({ success: true, data: [{ id: 'a' }], pagination: { total: 9, total_pages: 2 } })
-    return ok({ submission: { id: 's' }, processing_status: 'PUBLISHED', result: { criterion_scores: [{ criterion_key: 'c' }] } })
+    return ok({ submission: { id: 's', assignment_id: 'a' }, processing_status: 'PUBLISHED', result: { criterion_scores: [{ criterion_key: 'c' }] } })
   })
   const page = await api.loadResultsPage(token, 2, new AbortController().signal)
   assert.equal(page.rows.length, 1)
@@ -413,10 +590,18 @@ test('rubric without exact correctness key is rejected before sending', async t 
   assert.equal(send.mock.callCount(), 0)
 })
 
+test('student status rejects a receipt for another assignment even on retry', async t => {
+  const { checkedSubmission } = await load('features/student/submissions/submission.api.ts')
+  t.mock.method(globalThis, 'fetch', async () => ok({
+    processing_status: 'PUBLISHED', submission: { id: 's', assignment_id: 'b' }, result: { final_score: '7' },
+  }))
+  await assert.rejects(checkedSubmission(token, 'a', new AbortController().signal), /could not be confirmed/)
+})
+
 test('student projection drops premature results and diagnostics', async t => {
   const { getMySubmission } = await load('features/student/submissions/submission.api.ts')
   t.mock.method(globalThis, 'fetch', async () => ok({
-    processing_status: 'PENDING_REVIEW', submission: { id: 's' },
+    processing_status: 'PENDING_REVIEW', submission: { id: 's', assignment_id: 'a' },
     result: { final_score: '8.50' }, jobs: ['private'], sandbox: { verdict: 'AC' },
   }))
   const view = await getMySubmission(token, 'a')
