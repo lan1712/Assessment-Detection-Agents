@@ -11,6 +11,8 @@ import { gradebookDelay, publicationTone } from '../lecturerPresentation.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
 import { getMockGradebook } from './gradebook.mock.api.ts'
+import { filterSubmissions, riskCounts } from './submissionFilters.ts'
+import { AssignmentBrowser } from './AssignmentBrowser.tsx'
 
 import { useAuth } from '../../auth/useAuth.ts'
 import { gradebook, gradebookAssignments } from './gradebook.api.ts'
@@ -18,7 +20,10 @@ import type { AssignmentSummary } from '../assignments/assignment.types.ts'
 
 type RiskFilter = 'ALL' | GradebookRow['risk']
 
-export function GradebookPage({ jobs = false }: { jobs?: boolean }) {
+const evidenceTitle = 'Similarity & Viva'
+const evidenceDescription = 'Inspect matched code and prepare oral defense questions for each submission.'
+
+export function GradebookPage({ jobs = false, evidence = false }: { jobs?: boolean; evidence?: boolean }) {
   const { mode, accessToken } = useAuth()
   const [params, setParams] = useSearchParams()
   const assignmentId = params.get('assignment')
@@ -37,14 +42,16 @@ export function GradebookPage({ jobs = false }: { jobs?: boolean }) {
     return () => { active = false }
   }, [accessToken, mode, retry])
 
-  if (mode === 'mock') return <Results />
+  if (mode === 'mock') return <Results evidence={evidence} />
   if (!assignments && !error) return <FeedbackState kind="loading" title="Loading assignments" message="Preparing your workspace." />
   const selected = assignments?.find(item => item.id === assignmentId)
   return (
     <>
-      <PageHeader eyebrow="Lecturer workspace" title={jobs ? 'Job monitoring' : 'Gradebook'}
-        description={jobs ? 'Select an assignment and open a submission to inspect its jobs.' : 'Select an assignment to review its submissions.'} />
-      <Panel title="Assignment">
+      <PageHeader eyebrow="Lecturer workspace" title={evidence ? evidenceTitle : jobs ? 'Job monitoring' : 'Gradebook'}
+        description={evidence ? evidenceDescription : jobs ? 'Select an assignment and open a submission to inspect its jobs.' : 'Select an assignment to review its submissions.'} />
+      {error ? <FeedbackState kind="error" title="Assignments unavailable" message={error}
+        action={{ label: 'Retry', onClick: () => setRetry(n => n + 1) }} /> :
+      jobs ? <Panel title="Assignment">
         <label className="field">Assignment title
           <select value={selected?.id ?? ''} onChange={e => setParams({ assignment: e.target.value })}>
             <option value="">Choose an assignment</option>
@@ -52,16 +59,17 @@ export function GradebookPage({ jobs = false }: { jobs?: boolean }) {
           </select>
         </label>
         {assignments?.length === 0 && <FeedbackState kind="empty" title="No assignments" message="Open an assignment first." />}
-        {error && <FeedbackState kind="error" title="Assignments unavailable" message={error}
-          action={{ label: 'Retry', onClick: () => setRetry(n => n + 1) }} />}
-      </Panel>
-      {selected && accessToken && <Results jobs={jobs} key={selected.id} assignment={selected} token={accessToken} />}
+      </Panel> : <AssignmentBrowser items={assignments ?? []} selected={selected}
+        onSelect={id => setParams(id ? { assignment: id } : {})} />}
+      {selected && accessToken && <Results jobs={jobs} evidence={evidence} key={selected.id} assignment={selected} token={accessToken} />}
     </>
   )
 }
 
-function Results({ assignment, token, jobs }: { assignment?: AssignmentSummary; token?: string; jobs?: boolean }) {
-  const [rows, setRows] = useState<GradebookRow[]>([])
+function Results({ assignment, token, jobs, evidence }: { assignment?: AssignmentSummary; token?: string; jobs?: boolean; evidence: boolean }) {
+  const [allRows, setRows] = useState<GradebookRow[]>([])
+  const [mockTitle, setMockTitle] = useState('')
+  const rows = useMemo(() => mockTitle ? allRows.filter(row => row.assignmentTitle === mockTitle) : allRows, [allRows, mockTitle])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -89,12 +97,25 @@ function Results({ assignment, token, jobs }: { assignment?: AssignmentSummary; 
     assignment ? gradebookDelay(assignment.status, rows) : null,
     signal => gradebook(token!, assignment!.id, assignment!.title, signal), setRows)
 
-  const filteredRows = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase()
-    return rows.filter(row => (riskFilter === 'ALL' || row.risk === riskFilter)
-      && (publicationFilter === 'ALL' || row.publication === publicationFilter)
-      && (!query || `${row.learner} ${row.assignmentTitle}`.toLocaleLowerCase().includes(query)))
-  }, [publicationFilter, riskFilter, rows, search])
+  const filteredRows = useMemo(() => filterSubmissions(rows, search, riskFilter, publicationFilter),
+    [publicationFilter, riskFilter, rows, search])
+
+  function reviewPath(row: GradebookRow) {
+    const base = assignment ? '/lecturer/assignments/' + encodeURIComponent(assignment.id) : '/lecturer'
+    return base + '/submissions/' + encodeURIComponent(row.id)
+  }
+
+  const evidenceColumns: DataColumn<GradebookRow>[] = [
+    { key: 'student', label: 'Student', render: row => <><strong>{row.learner}</strong>
+      {row.mockEvidence && <StatusBadge tone="info">Mock data</StatusBadge>}
+      {!assignment && <span className="table-subtext">{row.assignmentTitle}</span>}</> },
+    { key: 'risk', label: 'Similarity risk', render: row => <StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge> },
+    { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
+    { key: 'evidence', label: 'Review', render: row => <div className="evidence-links">
+      <Link className="text-link" state={{ fromEvidence: true }} to={reviewPath(row) + '#similarity'}>Similarity</Link>
+      <Link className="text-link" state={{ fromEvidence: true }} to={reviewPath(row) + '#viva'}>Viva</Link>
+    </div> },
+  ]
 
   const columns: DataColumn<GradebookRow>[] = [
     { key: 'assignment', label: 'Assignment', render: row => <><strong>{row.assignmentTitle}</strong>{row.mockEvidence && <StatusBadge tone="info">Mock data</StatusBadge>}<span className="table-subtext">{row.learner}</span></> },
@@ -103,29 +124,45 @@ function Results({ assignment, token, jobs }: { assignment?: AssignmentSummary; 
     { key: 'ai-score', label: 'AI score', render: row => row.aiScore ? `${row.aiScore} / 10` : '—' },
     { key: 'final-score', label: 'Final score', render: row => row.finalScore ? <strong>{row.finalScore} / 10</strong> : '—' },
     { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
-    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={assignment ? '/lecturer/assignments/' + assignment.id + '/submissions/' + row.id + (jobs ? '#jobs' : '') : '/lecturer/submissions/' + row.id}>{jobs ? 'View jobs' : 'Review'}</Link> },
+    { key: 'action', label: '', className: 'table-action', render: row => <Link className="text-link" to={reviewPath(row) + (jobs ? '#jobs' : '')}>{jobs ? 'View jobs' : 'Review'}</Link> },
   ]
 
-  if (loading) return <FeedbackState kind="loading" title="Loading gradebook" message="Fetching submissions." />
-  if (error) return <FeedbackState kind="error" title="Gradebook unavailable" message={error}
+  if (loading) return <FeedbackState kind="loading" title="Loading submissions" message="Fetching assessment results." />
+  if (error) return <FeedbackState kind="error" title="Submissions unavailable" message={error}
     action={{ label: 'Try again', onClick: () => setRetry(n => n + 1) }} />
 
   const publishedCount = rows.filter(row => row.publication === 'Published').length
   const reviewCount = rows.filter(row => row.publication === 'Pending review').length
-  const riskCount = rows.filter(row => row.risk === 'High').length
+  const counts = riskCounts(rows)
+  const mockItems = assignment ? [] : [...new Set(allRows.map(row => row.assignmentTitle))].map(title => ({ id: title, title }))
   return <>
-    {!assignment && <PageHeader eyebrow="Mock data" title="Gradebook" description="Synthetic review preview. Changes remain local." />}
-    <div className="metric-grid metric-grid-four"><MetricCard label="Submissions" value={rows.length} detail={assignment?.title ?? "Mock data"} /><MetricCard label="Published" value={publishedCount} tone="accent" /><MetricCard label="Pending review" value={reviewCount} tone="warning" /><MetricCard label="High similarity" value={riskCount} tone="warning" /></div>
-    <Panel title="Assessment results" description="Similarity is a signal for human review."
+    {!assignment && <PageHeader eyebrow="Mock data" title={evidence ? evidenceTitle : 'Gradebook'} description="Synthetic review preview. Changes remain local." />}
+    {!assignment && <AssignmentBrowser items={mockItems} selected={mockItems.find(item => item.id === mockTitle)}
+      onSelect={title => { setMockTitle(title); setSearch(''); setRiskFilter('ALL'); setPublicationFilter('ALL') }} />}
+    {(assignment || mockTitle) && <>
+    <div className="metric-grid metric-grid-four">
+      <MetricCard label="Submissions" value={rows.length} detail={evidence ? counts.other + ' without a risk level' : assignment?.title ?? 'Mock data'} />
+      {evidence ? <>
+        <MetricCard label="High risk" value={counts.High} tone="warning" />
+        <MetricCard label="Medium risk" value={counts.Medium} />
+        <MetricCard label="Low risk" value={counts.Low} tone="accent" />
+      </> : <>
+        <MetricCard label="Published" value={publishedCount} tone="accent" />
+        <MetricCard label="Pending review" value={reviewCount} tone="warning" />
+        <MetricCard label="High similarity" value={counts.High} tone="warning" />
+      </>}
+    </div>
+    <Panel title={evidence ? 'Submission evidence' : 'Assessment results'} description="Similarity is a signal for human review."
       action={assignment && <RefreshStatus {...polling} />}>
       <div className="table-toolbar gradebook-filters">
-        <label className="search-field"><span aria-hidden="true">⌕</span><span className="sr-only">Search gradebook</span><input onChange={event => setSearch(event.target.value)} placeholder="Search student or assignment" value={search} /></label>
+        <label className="search-field"><span aria-hidden="true">⌕</span><span className="sr-only">{evidence ? 'Search submission evidence' : 'Search gradebook'}</span><input onChange={event => setSearch(event.target.value)} placeholder="Search student or assignment" value={search} /></label>
         <label className="gradebook-filter"><span>Similarity</span><select onChange={event => setRiskFilter(event.target.value as RiskFilter)} value={riskFilter}><option value="ALL">All</option><option value="High">High</option><option value="Medium">Medium</option><option value="Low">Low</option><option>No result</option><option>Scan failed</option><option>Unknown</option></select></label>
         <label className="gradebook-filter"><span>Publication</span><select onChange={event => setPublicationFilter(event.target.value as 'ALL' | GradebookRow['publication'])} value={publicationFilter}><option value="ALL">All</option><option value="Pending review">Pending review</option><option value="Published">Published</option><option value="Unpublished">Unpublished</option></select></label>
       </div>
-      <DataTable columns={columns} emptyTitle={rows.length ? 'No matching submissions' : 'No submissions'} emptyMessage={rows.length ? 'Change the search or filters to see other rows.' : 'No submissions yet.'} getRowKey={row => row.id} rows={filteredRows} />
-      <p className="table-footer-note">Pending and unpublished scores are shown only in this Lecturer interface.</p>
+      <DataTable columns={evidence ? evidenceColumns : columns} emptyTitle={rows.length ? 'No matching submissions' : 'No submissions'} emptyMessage={rows.length ? 'Change the search or filters to see other rows.' : 'No submissions yet.'} getRowKey={row => row.id} rows={filteredRows} />
+      <p className="table-footer-note">{evidence ? 'No result means the scan status is not yet confirmed. Open Similarity to check processing details.' : 'Pending and unpublished scores are shown only in this Lecturer interface.'}</p>
     </Panel>
+    </>}
   </>
 }
 

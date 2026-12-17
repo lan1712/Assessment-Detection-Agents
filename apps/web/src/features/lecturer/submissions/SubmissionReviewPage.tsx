@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/useAuth.ts'
 import { ApiReview } from './ApiReview.tsx'
 import { LockedPublication } from './PublishForm.tsx'
+import { UnavailableReview, useReviewSection } from './reviewSections.tsx'
 import { validScore } from './review.api.ts'
 import { useParams } from 'react-router'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
@@ -21,7 +22,7 @@ export function SubmissionReviewPage() {
   if (mode === 'mock') return <MockReview />
   if (!assignmentId || !submissionId || !accessToken) {
     return <><FeedbackState kind="error" title="Assignment required" message="Open this submission from the assignment gradebook." />
-      <LockedPublication message="Select a submission in Gradebook to review its score." /></>
+      <UnavailableReview message="Select a submission in Gradebook to review its score." /></>
   }
   return <ApiReview key={assignmentId + submissionId} assignment={assignmentId} submission={submissionId} token={accessToken} />
 }
@@ -58,12 +59,13 @@ function MockReview() {
   }, [submissionId])
 
   useEffect(() => { void loadReview() }, [loadReview])
+  useReviewSection(Boolean(!loading && !error && detail && review))
 
   if (loading || error || !detail || !review) return <>
     <PageHeader eyebrow="Lecturer workspace · Mock data" title="Submission review" />
     {loading ? <FeedbackState kind="loading" title="Loading mock review" message="Loading synthetic submission, similarity, and Viva details." /> :
       <FeedbackState kind="error" title="Submission review unavailable" message={error ?? 'Synthetic review data is incomplete.'} action={{ label: 'Try again', onClick: () => void loadReview() }} />}
-    <LockedPublication message="Mock review data is not available yet." />
+    <UnavailableReview message="Mock review data is not available yet." />
   </>
 
   const verdictLabel = detail.verdict.replace('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase())
@@ -76,7 +78,7 @@ function MockReview() {
       <div><span>Language</span><strong>{detail.language === 'cpp' ? 'C++' : 'Python'}</strong></div>
       <div><span>Test verdict</span><strong>{verdictLabel}</strong></div>
     </div>
-    <SimilarityReport report={similarity} />
+    <div id="similarity" tabIndex={-1}><SimilarityReport report={similarity} /></div>
     <div className="review-grid">
       <div className="review-main-column">
         <Panel title="Test case results" description="Synthetic test outcomes · no code is run by this page.">
@@ -98,7 +100,7 @@ function MockReview() {
       </aside>
     </div>
     <div className="review-grid review-actions-grid">
-      <VivaQuestions questions={questions} />
+      <VivaQuestions questions={questions} source={detail.source} emptyMessage="There are no synthetic prompts for this submission." />
       {!validScore(detail.ai_score) && !review.published ? <LockedPublication message="Waiting for a mock AI score." /> :
         <ReviewForm key={detail.submission_id} submissionId={detail.submission_id} aiScore={detail.ai_score} highRisk={similarity?.risk === 'High'} initialReview={review} />}
     </div>

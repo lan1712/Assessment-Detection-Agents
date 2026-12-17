@@ -23,6 +23,7 @@ export const lecturerNavigation: NavigationGroup[] = [
   ] },
   { label: 'Assessment', items: [
     { label: 'Gradebook', to: '/lecturer/gradebook', icon: '▦' },
+    { label: 'Similarity & Viva', to: '/lecturer/similarity-viva', icon: '◎' },
     { label: 'Batch upload', to: '/lecturer/batch-upload', icon: '↑' },
     { label: 'Job monitoring', to: '/lecturer/jobs', icon: '◷' },
   ] },

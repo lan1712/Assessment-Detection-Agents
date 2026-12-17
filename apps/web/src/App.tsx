@@ -64,6 +64,7 @@ function WorkspaceRoutes() {
         <Route path="/lecturer/assignments/:assignmentId/edit" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/new" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
         <Route path="/lecturer/gradebook" element={<RoleGuard role="lecturer"><GradebookPage /></RoleGuard>} />
+        <Route path="/lecturer/similarity-viva" element={<RoleGuard role="lecturer"><GradebookPage key="similarity" evidence /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId" element={
           <RoleGuard role="lecturer">
             <Suspense fallback={<FeedbackState kind="loading" title="Loading review" message="Fetching review tools." />}>

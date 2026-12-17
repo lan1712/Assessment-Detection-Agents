@@ -17,6 +17,49 @@ const token = 'synthetic'
 const base = '/api/v1/assignments/a/submissions/s'
 const ok = data => Response.json({ success: true, data })
 
+test('assignment browser lists available work and searches Vietnamese titles without accents', async () => {
+  const { AssignmentBrowser, searchAssignments } = await load('features/lecturer/gradebook/AssignmentBrowser.tsx')
+  const items = [
+    { id: 'a', title: 'Đồ thị', language: 'cpp', status: 'OPEN', deadline_at: null },
+    { id: 'b', title: 'Loops', language: 'python', status: 'CLOSED', deadline_at: null },
+  ]
+  assert.deepEqual(searchAssignments(items, '  DO THI '), [items[0]])
+  assert.deepEqual(searchAssignments(items, 'missing'), [])
+  assert.equal(searchAssignments(items, ' ').length, 2)
+  const render = props => renderToStaticMarkup(h(AssignmentBrowser, { items, ...props }))
+  assert.match(render({}), /Search assignments.*Đồ thị.*C\+\+.*Open.*Loops.*Python.*Closed/)
+  assert.match(render({ selected: items[1] }), /All assignments/)
+  assert.match(render({ items: [] }), /No assignments/)
+})
+
+test('Similarity & Viva is lecturer-only and counts all results separately from filters', async () => {
+  const { lecturerNavigation, studentNavigation } = await load('app/navigation.ts')
+  const links = groups => groups.flatMap(group => group.items).filter(item => item.to === '/lecturer/similarity-viva')
+  assert.equal(links(lecturerNavigation)[0]?.label, 'Similarity & Viva')
+  assert.equal(links(studentNavigation).length, 0)
+  const { riskCounts, filterSubmissions } = await load('features/lecturer/gradebook/submissionFilters.ts')
+  const rows = ['High', 'Low', 'No result', 'Medium', 'Unknown', 'Scan failed', 'High'].map((risk, i) =>
+    ({ risk, learner: 'Demo ' + i, assignmentTitle: 'Loops', publication: i ? 'Unpublished' : 'Published' }))
+  assert.deepEqual(riskCounts(rows), { High: 2, Low: 1, Medium: 1, other: 3 })
+  assert.deepEqual(filterSubmissions(rows, ' DEMO ', 'High', 'Unpublished'), [rows[6]])
+  assert.deepEqual(filterSubmissions(rows, '', 'No result', 'ALL'), [rows[2]])
+  assert.deepEqual(filterSubmissions(rows, '', 'Scan failed', 'ALL'), [rows[5]])
+})
+
+test('Viva remains visible before assessment and hides expected answers until expanded', async () => {
+  const { VivaQuestions } = await load('features/lecturer/submissions/components/VivaQuestions.tsx')
+  const render = props => renderToStaticMarkup(h(VivaQuestions, props))
+  const waiting = render({ questions: [], emptyMessage: 'Waiting for AI assessment.' })
+  assert.match(waiting, /Viva questions/)
+  assert.match(waiting, /Waiting for AI assessment/)
+  assert.doesNotMatch(waiting, /synthetic|<details/)
+  const html = render({ source: 'one\ntwo\n', questions: [{ question: 'Why?', expected_answer: 'Example',
+    evidence_lines: [{ from_line: 1, to_line: 2 }, { from_line: 0, to_line: 3 }] }] })
+  assert.match(html, /<details><summary>.*Expected answer.*Example/i)
+  assert.match(html, /1–2/)
+  assert.doesNotMatch(html, /0–3/)
+})
+
 test('tab restoration checks the cookie identity, isolates mock mode and forgets logout', async t => {
   const { rememberTab, restoreTab, forgetTab } = await load('features/auth/tabSession.ts')
   const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
