@@ -39,7 +39,13 @@ export async function listAllAssignments(token: string, signal?: AbortSignal): P
   for (let page = 2; page <= first.pagination.total_pages; page++) {
     signal?.throwIfAborted()
     const next = await listAssignments(token, page, 100, signal)
+    if (next.pagination.total_pages !== first.pagination.total_pages || next.pagination.total !== first.pagination.total) {
+      throw new Error('The assignment list changed. Refresh to see current assignments.')
+    }
     rows.push(...next.assignments)
+  }
+  if ((first.pagination.total !== undefined && rows.length !== first.pagination.total) || new Set(rows.map(item => item.id)).size !== rows.length) {
+    throw new Error('The assignment list changed. Refresh to see current assignments.')
   }
   return rows
 }

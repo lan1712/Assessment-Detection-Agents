@@ -408,7 +408,8 @@ test('status GETs propagate the cancellation signal, including paged gradebook',
   const { getMySubmission } = await load('features/student/submissions/submission.api.ts')
   const { getReview } = await load('features/lecturer/submissions/review.api.ts')
   const { gradebook } = await load('features/lecturer/gradebook/gradebook.api.ts')
-  const { signal } = new AbortController()
+  const controller = new AbortController()
+  const { signal } = controller
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push(options.signal)
@@ -420,7 +421,9 @@ test('status GETs propagate the cancellation signal, including paged gradebook',
   await getReview(token, 'a', 's', signal)
   await gradebook(token, 'a', 'Demo', signal)
   assert.equal(calls.length, 4)
-  assert.ok(calls.every(value => value === signal))
+  assert.ok(calls.every(value => !value.aborted))
+  controller.abort()
+  assert.ok(calls.every(value => value.aborted))
 })
 
 test('GET failures carry Retry-After to the polling scheduler', async t => {

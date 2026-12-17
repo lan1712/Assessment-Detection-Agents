@@ -1,4 +1,5 @@
-﻿import { useState } from 'react'
+import { formatScore } from '../../../shared/display.ts'
+import { useState } from 'react'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import type { PollState } from '../../../shared/polling.ts'
 import { ApiError } from '../../../shared/api/errors.ts'
@@ -41,7 +42,7 @@ export function PublishForm({ token, assignment, submission, evaluation, source,
   const [uncertain, setUncertain] = useState(false)
   if (evaluation?.publication_status === 'PUBLISHED') {
     return <Panel title="Review and publish" description="Published result">
-      <strong>Final score {evaluation.final_score ?? '—'} / 10</strong>
+      <strong>Final score {formatScore(evaluation.final_score)} / 10</strong>
       <p className="body-copy">{evaluation.review_event?.decision} {evaluation.review_event?.reason}</p>
     </Panel>
   }
@@ -93,7 +94,7 @@ export function PublishForm({ token, assignment, submission, evaluation, source,
       <fieldset disabled={busy || uncertain} className="assignment-form-list">
         <label className="field">Decision
           <select value={adjust ? 'ADJUST' : 'KEEP'} onChange={event => setAdjust(event.target.value === 'ADJUST')}>
-            <option value="KEEP">Keep AI score ({evaluation.ai_score})</option>
+            <option value="KEEP">Keep AI score ({formatScore(evaluation.ai_score)})</option>
             <option value="ADJUST">Adjust final score</option>
           </select>
         </label>

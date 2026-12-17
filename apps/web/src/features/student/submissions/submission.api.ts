@@ -41,6 +41,9 @@ export async function getMySubmission(token: string, assignmentId: string, signa
     if (!submission?.id || submission.assignment_id !== assignmentId) {
       throw new Error('The existing submission could not be confirmed.')
     }
+    if (!['ACCEPTED', 'JUDGING', 'WAITING_EVIDENCE', 'ASSESSING', 'PENDING_REVIEW', 'PUBLISHED', 'PROCESSING_ERROR'].includes(processing_status)) {
+      throw new Error('Submission status could not be confirmed.')
+    }
     const published = processing_status === 'PUBLISHED'
     return {
       submission, processing_status,

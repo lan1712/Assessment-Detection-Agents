@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useState } from 'react'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
@@ -31,7 +32,7 @@ export function ProcessingTimeline({ detail, beforeDeadline, updated, polling, s
     </div>
   }
   return <section id="jobs" tabIndex={-1} aria-label="Submission processing">
-    <Panel title="Processing timeline" description={'Last checked ' + new Date(updated).toLocaleString()}
+    <Panel title="Processing timeline" description={'Last checked ' + formatDateTime(updated, true)}
       action={<RefreshStatus {...polling} />}>
       <ol className="job-timeline">
         <li>{step(received)}</li>

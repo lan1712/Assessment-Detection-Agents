@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useContext, useEffect, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router'
 import { LeaveWarning } from '../../../layouts/AppShell.tsx'
@@ -281,7 +282,7 @@ function Wizard({ assignmentId }: { assignmentId?: string }) {
       {!joinCode && step === 3 && <div className="review-summary">
         <div><span>Title</span><strong>{draft?.title}</strong></div>
         <div><span>Language</span><strong>{draft?.language === 'cpp' ? 'C++' : 'Python'}</strong></div>
-        <div><span>Deadline</span><strong>{draft?.deadline_at ? new Date(draft.deadline_at).toLocaleString() : 'Not set'}</strong></div>
+        <div><span>Deadline</span><strong>{draft?.deadline_at ? formatDateTime(draft.deadline_at) : 'Not set'}</strong></div>
         <div><span>Test cases</span><strong>{testCases.length} configured</strong></div>
         <div><span>Rubric</span><strong>{criteria.length} criteria · {(rubricTotal / 100).toFixed(2)} points</strong></div>
         <p className="assignment-review-note">Opening locks assignment content and returns a join code once. Confirm the details before continuing.</p>

@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../../shared/display.ts'
 import { SubmittedSource } from '../../submissions/SubmittedSource.tsx'
 import { SubmissionProgress } from '../../submissions/SubmissionProgress.tsx'
 import { Link } from 'react-router'
@@ -25,7 +26,7 @@ export function SubmissionPreviewPanel({ assignment, submission, error = null }:
       <div className="submission-preview-grid">
         <div><span>Assignment</span><strong>{assignment.title}</strong></div>
         <div><span>Uploaded file</span><strong>{submission.submission.original_filename}</strong></div>
-        <div><span>Received</span><strong>{new Date(submission.submission.accepted_at).toLocaleString()}</strong></div>
+        <div><span>Received</span><strong>{formatDateTime(submission.submission.accepted_at)}</strong></div>
         <div><span>Status</span><strong><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge></strong></div>
       </div>
       <SubmissionProgress status={submission.processing_status} deadline={assignment.deadline_at} />

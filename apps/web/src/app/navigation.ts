@@ -29,6 +29,7 @@ export const lecturerNavigation: NavigationGroup[] = [
   ] },
 ]
 
-export function homeFor(role: UserRole) {
+export function homeFor(role: UserRole, from?: unknown) {
+  if (typeof from === 'string' && from.startsWith('/' + role + '/')) return from
   return role === 'student' ? '/student/dashboard' : '/lecturer'
 }

@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Panel } from '../../../shared/components/Panel.tsx'
@@ -77,7 +78,7 @@ export function ReviewOverview({ assignments, token }: { assignments: Assignment
       {!deadlines.length && <p className="body-copy">No upcoming deadlines.</p>}
       {deadlines.map(item => <Link key={item.id} className="overview-deadline" to={'/lecturer/assignments/' + encodeURIComponent(item.id)}>
         <strong>{item.title}</strong>
-        <time dateTime={item.deadline_at!}>{new Date(item.deadline_at!).toLocaleString()}</time>
+        <time dateTime={item.deadline_at!}>{formatDateTime(item.deadline_at!)}</time>
         <span>{countdown(item.deadline_at, now)}</span>
       </Link>)}
     </Panel>

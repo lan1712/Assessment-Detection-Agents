@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from 'react'
+import { formatScore } from '../../../shared/display.ts'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { getSource, type Source } from '../../../shared/api/source.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
@@ -10,7 +11,7 @@ import { Evidence } from './Evidence.tsx'
 import { PublishForm } from './PublishForm.tsx'
 import { VivaQuestions } from './components/VivaQuestions.tsx'
 import { UnavailableReview, useReviewSection } from './reviewSections.tsx'
-import { getReview, validScore, type ReviewDetail } from './review.api.ts'
+import { getReview, type ReviewDetail } from './review.api.ts'
 import { reviewDelay } from '../lecturerPresentation.ts'
 import { useBeforeDeadline } from '../../../shared/useBeforeDeadline.ts'
 import { evidenceSummary } from './evidenceSummary.ts'
@@ -103,7 +104,7 @@ export function ApiReview({ token, assignment, submission }: Props) {
           </div>
           {evaluation ?
             <Panel title="AI assessment" description={evaluation.publication_status?.replaceAll('_', ' ') ?? 'Status unavailable'}>
-              <div className="review-ai-score"><span>AI score</span><strong>{validScore(evaluation.ai_score) ? evaluation.ai_score : '—'} / 10</strong></div>
+              <div className="review-ai-score"><span>AI score</span><strong>{formatScore(evaluation.ai_score)} / 10</strong></div>
               {evaluation.criterion_scores?.map(item => (
                 <div className="review-test-card" key={item.criterion_key}>
                   <div>

@@ -64,6 +64,19 @@ type ApiRequestOptions = Omit<RequestInit, 'body'> & {
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(30000)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  try {
+    return await request<T>(path, { ...options, signal })
+  } catch (cause) {
+    if (options.signal?.aborted) throw options.signal.reason
+    if (timeout.aborted) throw new ApiError('Request timed out. Check the latest status before trying again.', 504, 'REQUEST_TIMEOUT')
+    if (cause instanceof TypeError) throw new TypeError('Connection failed. Check your network and try again.')
+    throw cause
+  }
+}
+
+async function request<T>(path: string, options: ApiRequestOptions): Promise<T> {
   if (!apiBaseUrl?.trim()) throw new ApiError('VITE_API_BASE_URL is not configured.', 0, 'API_NOT_CONFIGURED')
 
   const { token, body, headers: requestHeaders, ...requestOptions } = options
@@ -132,7 +145,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     const code = typeof record?.code === 'string' ? record.code : undefined
     const retry = response.headers.get('Retry-After')
     const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry ?? '') - Date.now()
-    throw new ApiError(message, response.status, code, Number.isFinite(wait) ? Math.max(0, wait) : undefined)
+    const delay = Number.isFinite(wait) ? Math.max(0, wait) : undefined
+    const safe = response.status === 403 ? 'You do not have permission to perform this action.'
+      : response.status === 429 ? 'Too many requests. ' + (delay ? 'Try again in ' + Math.ceil(delay / 1000) + ' seconds.' : 'Please try again later.')
+      : response.status >= 500 ? 'Service temporarily unavailable. Check the latest status before trying again.'
+      : message
+    throw new ApiError(safe, response.status, code, delay)
   }
 
   return payload as T

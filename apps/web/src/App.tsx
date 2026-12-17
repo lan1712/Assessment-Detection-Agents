@@ -83,7 +83,7 @@ function WorkspaceRoutes() {
 function GuestAuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user } = useAuth()
   const from = useLocation().state?.from
-  if (user) return <Navigate replace to={typeof from === 'string' && /^\/(student|lecturer)\//.test(from) ? from : homeFor(user.role)} />
+  if (user) return <Navigate replace to={homeFor(user.role, from)} />
   return <AuthPage mode={mode} />
 }
 
