@@ -21,6 +21,23 @@ import {
   type WorkerMode
 } from './policy.js';
 
+type FailureSource = 'QUEUE' | 'BULLMQ' | 'JOB' | 'POLL';
+
+// Only expose stable labels. Driver messages may include connection details or payloads.
+export function workerDiagnostic(source: FailureSource, error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  if (typeof code === 'string') {
+    if (['P1001', 'P1002', 'P1017', 'P2024'].includes(code)) return 'WORKER_DATABASE_UNAVAILABLE';
+    if (/^P[0-9]{4}$/.test(code)) return 'WORKER_DATABASE_ERROR';
+    if (
+      (source === 'QUEUE' || source === 'BULLMQ') &&
+      ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(code)
+    )
+      return 'WORKER_REDIS_UNAVAILABLE';
+  }
+  return source === 'JOB' ? 'WORKER_JOB_FAILED' : `WORKER_${source}_ERROR`;
+}
+
 function required(name: string) {
   const value = process.env[name];
   ensure(value, 'CONFIG_REQUIRED');
@@ -113,14 +130,15 @@ export async function startPipeline() {
     }
   };
   const names = [...new Set(Object.values(queueFor))];
-  const onError = () => console.error('WORKER_STORAGE_UNAVAILABLE');
+  const report = (source: FailureSource, queue?: string) => (error: unknown) =>
+    console.error(workerDiagnostic(source, error), source, queue ?? 'pipeline');
   const queues = new Map(
     names.map((name) => [
       name,
       new Queue(name, {
         prefix,
         connection: { ...connection, maxRetriesPerRequest: 1, enableOfflineQueue: false }
-      }).on('error', onError)
+      }).on('error', report('QUEUE', name))
     ])
   );
   // Single lane for Judge and Static. Don't claim a lease while waiting in this process.
@@ -137,8 +155,8 @@ export async function startPipeline() {
       },
       { connection, prefix, concurrency: 1 }
     )
-      .on('error', onError)
-      .on('failed', onError)
+      .on('error', report('BULLMQ', name))
+      .on('failed', (_job, error) => report('JOB', name)(error))
   );
 
   async function tick() {
@@ -188,14 +206,18 @@ export async function startPipeline() {
     });
     for (const job of pending) {
       const msg = delivery(job);
-      await queues
-        .get(queueFor[job.stage])!
-        .add(job.stage, msg, {
+      try {
+        await queues.get(queueFor[job.stage])!.add(job.stage, msg, {
           jobId: deliveryId(msg),
           attempts: 1,
           removeOnComplete: true,
           removeOnFail: true
         });
+      } catch (error) {
+        report('QUEUE', queueFor[job.stage])(error);
+        // Leave the database intent pending for the next poll.
+        return;
+      }
       await db.jobs.updateMany({
         where: {
           id: job.id,
@@ -212,7 +234,7 @@ export async function startPipeline() {
   function poll() {
     if (!active)
       active = tick()
-        .catch(onError)
+        .catch(report('POLL'))
         .finally(() => {
           active = undefined;
         });
