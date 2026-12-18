@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Jobs, Prisma, PrismaClient } from '@prisma/client';
 import { delivery, ensure, queueFor, type Delivery } from './policy.js';
-import { ServiceError, TransportNotSent, TransportUnknown } from '../integrations/shared/internal-http.js';
+import { AdapterError, ServiceError, TransportNotSent, TransportUnknown } from '../integrations/shared/internal-http.js';
 
 export type Tx = Prisma.TransactionClient;
 export type Save = (tx: Tx) => Promise<void | { pollMs: number }>;
@@ -144,7 +144,7 @@ export async function processDelivery(
         err instanceof TransportNotSent ||
         (err instanceof TransportUnknown && isIdempotentStage) ||
         (err instanceof ServiceError && err.retryable && isIdempotentStage);
-      const reason = err instanceof ServiceError ? err.code : err instanceof Error ? err.message : '';
+      const reason = err instanceof AdapterError ? err.code : err instanceof Error ? err.message : '';
       const code =
         err instanceof Error && err.constructor.name === 'MalformedResponse'
           ? 'INVALID_SCAN'
