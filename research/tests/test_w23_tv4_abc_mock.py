@@ -1,8 +1,8 @@
 <<<<<<< HEAD
-﻿import tempfile
+import tempfile
 import unittest
 =======
-﻿import unittest
+import unittest
 >>>>>>> origin/main
 from pathlib import Path
 

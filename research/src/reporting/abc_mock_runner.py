@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 from collections import defaultdict
@@ -154,16 +154,11 @@ def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str
             labels.append(f"{val:.2f}")
             numeric_vals.append(val)
 
-=======
-def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path) -> str:
-    out_file = Path(output_path)
->>>>>>> origin/main
     try:
         import matplotlib.pyplot as plt
     except ImportError:
         out_svg = out_file.with_suffix(".svg")
         out_svg.parent.mkdir(parents=True, exist_ok=True)
-<<<<<<< HEAD
         max_v = max(10.0, *(v + 1.0 for v in numeric_vals))
         colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
         bars_svg = []
@@ -184,20 +179,6 @@ def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path
             bars_svg.append(
                 f'<text x="{x + 35}" y="272" text-anchor="middle" font-size="13" font-family="sans-serif">{m}</text>'
             )
-=======
-        methods = ["A", "B", "C"]
-        vals = [float(method_scores.get(m, 0.0)) for m in methods]
-        max_v = max(10.0, *(v + 1.0 for v in vals))
-        colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
-        bars_svg = []
-        for idx, (m, v, col) in enumerate(zip(methods, vals, colors)):
-            x = 90 + idx * 150
-            h = (v / max_v) * 200.0
-            y = 250.0 - h
-            bars_svg.append(f'<rect x="{x}" y="{y:.1f}" width="70" height="{h:.1f}" fill="{col}" stroke="#334155" stroke-width="1.5"/>')
-            bars_svg.append(f'<text x="{x + 35}" y="{y - 8:.1f}" text-anchor="middle" font-size="13" font-family="sans-serif" font-weight="bold">{v:.2f}</text>')
-            bars_svg.append(f'<text x="{x + 35}" y="272" text-anchor="middle" font-size="13" font-family="sans-serif">{m}</text>')
->>>>>>> origin/main
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="310" viewBox="0 0 560 310">'
             '<rect width="100%" height="100%" fill="#FFFFFF"/>'
@@ -210,43 +191,22 @@ def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path
         out_svg.write_text(svg, encoding="utf-8")
         return str(out_svg)
 
-<<<<<<< HEAD
     out_file.parent.mkdir(parents=True, exist_ok=True)
     colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
     fig, ax = plt.subplots(figsize=(6.5, 3.8), dpi=150)
     bars = ax.bar(methods, numeric_vals, color=colors, edgecolor="#334155", linewidth=0.8)
     ax.set_ylim(0, max(10.0, *(v + 1.0 for v in numeric_vals)))
-=======
-    out_file = Path(output_path)
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-
-    methods = ["A", "B", "C"]
-    values = [float(method_scores.get(m, 0.0)) for m in methods]
-    colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
-
-    fig, ax = plt.subplots(figsize=(6.5, 3.8), dpi=150)
-    bars = ax.bar(methods, values, color=colors, edgecolor="#334155", linewidth=0.8)
-    ax.set_ylim(0, max(10.0, *(v + 1.0 for v in values)))
->>>>>>> origin/main
     ax.set_title("Smoke Mock A/B/C Scores (tv3_sum_01) [SOURCE_MODE: MOCK]", fontsize=10, fontweight="bold")
     ax.set_xlabel("Method")
     ax.set_ylabel("Total Score (MOCK)")
     ax.grid(axis="y", linestyle="--", alpha=0.4)
 
-<<<<<<< HEAD
     for m, bar, val, lbl in zip(methods, bars, numeric_vals, labels):
         y_pos = val + 0.15 if method_scores.get(m) is not None else 0.25
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             y_pos,
             lbl,
-=======
-    for bar, val in zip(bars, values):
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            val + 0.15,
-            f"{val:.2f}",
->>>>>>> origin/main
             ha="center",
             va="bottom",
             fontsize=9,
@@ -276,11 +236,7 @@ def render_abc_mock_markdown(
     def cell(m: str, fn) -> str:
         rep = method_reports.get(m)
         if not rep:
-<<<<<<< HEAD
             return "PENDING / N/A"
-=======
-            return "PENDING"
->>>>>>> origin/main
         return str(fn(rep))
 
     rows = [

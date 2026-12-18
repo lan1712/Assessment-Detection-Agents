@@ -1,4 +1,4 @@
-﻿# EVIDENCE LOG — W23-TV4 (`feature-w23-tv4-04`)
+# EVIDENCE LOG — W23-TV4 (`feature-w23-tv4-04`)
 
 ## #26 — Thực nghiệm Mock A/B/C (Smoke `tv3_sum_01`)
 - **Nguồn dữ liệu:** `services/ai-harness/tests/fixtures/scoring/validated.json` (`source_mode: "MOCK"`, không gọi API LLM thật).
