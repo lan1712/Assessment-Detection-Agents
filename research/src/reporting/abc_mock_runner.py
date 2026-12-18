@@ -2,7 +2,7 @@
 
 import json
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from pathlib import Path
 from typing import Iterable
 
@@ -24,10 +24,7 @@ def map_validated_fixture_records(records: Iterable[dict]) -> list[dict]:
         if method not in VALID_METHODS:
             continue
         raw_status = r.get("status")
-        if raw_status is not None and raw_status != "VALID":
-            status = str(raw_status)
-        else:
-            status = "VALID"
+        status = str(raw_status) if (raw_status is not None and raw_status != "VALID") else "VALID"
 
         output = r.get("output") or {}
         if status != "VALID":
@@ -69,17 +66,6 @@ def load_validated_abc_records(fixture_path: str | Path) -> list[dict]:
     return map_validated_fixture_records(data)
 
 
-def _sort_key(run: dict) -> tuple:
-    raw_score = run.get("score")
-    score_key = (0, str(Decimal(str(raw_score)))) if raw_score is not None else (1, "")
-    return (
-        str(run.get("sample_id", "")),
-        int(run.get("replicate_no", 0)),
-        str(run.get("status", "")),
-        score_key,
-    )
-
-
 def evaluate_method_mock(
     method: str,
     planned_count: int,
@@ -99,9 +85,12 @@ def evaluate_method_mock(
             raise ValueError(f"Run at index {idx} has source_mode={run_mode!r}, expected {EXPECTED_SOURCE_MODE!r}")
 
     status_summary = summarize_run_statuses(planned_count=planned_count, runs=run_list)
+    over_planned = max(0, len(run_list) - planned_count)
 
-    # Sắp xếp ổn định trước khi gom replicate và tính MAE để đảo thứ tự đầu vào không làm đổi kết quả
-    ordered_runs = sorted(run_list, key=_sort_key)
+    grouped_by_key: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    for r in run_list:
+        key = (str(r.get("sample_id", "")), int(r.get("replicate_no", 0)))
+        grouped_by_key[key].append(r)
 
     gt_map = {k: Decimal(str(v)) for k, v in (gt_by_sample or {}).items()}
     mae_pairs: list[tuple[Decimal, Decimal]] = []
@@ -109,17 +98,16 @@ def evaluate_method_mock(
     duplicate_samples: set[str] = set()
     duplicate_replicates = 0
 
-    for r in ordered_runs:
-        sample_id = str(r.get("sample_id", ""))
-        rep_no = int(r.get("replicate_no", 0))
-        status = r.get("status")
-        raw_score = r.get("score")
-
-        if rep_no in rep_map_by_sample[sample_id]:
-            duplicate_replicates += 1
+    for (sample_id, rep_no), bucket in sorted(grouped_by_key.items()):
+        if len(bucket) > 1:
+            duplicate_replicates += len(bucket) - 1
             duplicate_samples.add(sample_id)
+            rep_map_by_sample[sample_id][rep_no] = None
             continue
 
+        r = bucket[0]
+        status = r.get("status")
+        raw_score = r.get("score")
         if status == "VALID" and raw_score is not None:
             score_dec = Decimal(str(raw_score))
             rep_map_by_sample[sample_id][rep_no] = score_dec
@@ -129,7 +117,7 @@ def evaluate_method_mock(
             rep_map_by_sample[sample_id][rep_no] = None
 
     stability_counts = {"PASS": 0, "FAIL": 0, "INCOMPLETE": 0}
-    for sid, rep_scores in rep_map_by_sample.items():
+    for sid, rep_scores in sorted(rep_map_by_sample.items()):
         if sid in duplicate_samples:
             stability_counts["INCOMPLETE"] += 1
             continue
@@ -145,14 +133,12 @@ def evaluate_method_mock(
     return {
         "method": method,
         "source_mode": EXPECTED_SOURCE_MODE,
-        "statuses": status_summary,
+        "statuses": {**status_summary, "over_planned": over_planned},
         "mae": mae_value if mae_value is not None else "PENDING",
         "stability": stability_counts,
         "mae_pairs_count": len(mae_pairs),
         "duplicate_replicates": duplicate_replicates,
     }
-
-
 def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str | Path) -> str:
     out_file = Path(output_path)
     methods = ["A", "B", "C"]
@@ -168,11 +154,16 @@ def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str
             labels.append(f"{val:.2f}")
             numeric_vals.append(val)
 
+=======
+def save_abc_mock_chart(method_scores: dict[str, float], output_path: str | Path) -> str:
+    out_file = Path(output_path)
+>>>>>>> origin/main
     try:
         import matplotlib.pyplot as plt
     except ImportError:
         out_svg = out_file.with_suffix(".svg")
         out_svg.parent.mkdir(parents=True, exist_ok=True)
+<<<<<<< HEAD
         max_v = max(10.0, *(v + 1.0 for v in numeric_vals))
         colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
         bars_svg = []
@@ -193,6 +184,20 @@ def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str
             bars_svg.append(
                 f'<text x="{x + 35}" y="272" text-anchor="middle" font-size="13" font-family="sans-serif">{m}</text>'
             )
+=======
+        methods = ["A", "B", "C"]
+        vals = [float(method_scores.get(m, 0.0)) for m in methods]
+        max_v = max(10.0, *(v + 1.0 for v in vals))
+        colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
+        bars_svg = []
+        for idx, (m, v, col) in enumerate(zip(methods, vals, colors)):
+            x = 90 + idx * 150
+            h = (v / max_v) * 200.0
+            y = 250.0 - h
+            bars_svg.append(f'<rect x="{x}" y="{y:.1f}" width="70" height="{h:.1f}" fill="{col}" stroke="#334155" stroke-width="1.5"/>')
+            bars_svg.append(f'<text x="{x + 35}" y="{y - 8:.1f}" text-anchor="middle" font-size="13" font-family="sans-serif" font-weight="bold">{v:.2f}</text>')
+            bars_svg.append(f'<text x="{x + 35}" y="272" text-anchor="middle" font-size="13" font-family="sans-serif">{m}</text>')
+>>>>>>> origin/main
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="560" height="310" viewBox="0 0 560 310">'
             '<rect width="100%" height="100%" fill="#FFFFFF"/>'
@@ -205,22 +210,43 @@ def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str
         out_svg.write_text(svg, encoding="utf-8")
         return str(out_svg)
 
+<<<<<<< HEAD
     out_file.parent.mkdir(parents=True, exist_ok=True)
     colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
     fig, ax = plt.subplots(figsize=(6.5, 3.8), dpi=150)
     bars = ax.bar(methods, numeric_vals, color=colors, edgecolor="#334155", linewidth=0.8)
     ax.set_ylim(0, max(10.0, *(v + 1.0 for v in numeric_vals)))
+=======
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+
+    methods = ["A", "B", "C"]
+    values = [float(method_scores.get(m, 0.0)) for m in methods]
+    colors = ["#93C5FD", "#A7F3D0", "#FDE68A"]
+
+    fig, ax = plt.subplots(figsize=(6.5, 3.8), dpi=150)
+    bars = ax.bar(methods, values, color=colors, edgecolor="#334155", linewidth=0.8)
+    ax.set_ylim(0, max(10.0, *(v + 1.0 for v in values)))
+>>>>>>> origin/main
     ax.set_title("Smoke Mock A/B/C Scores (tv3_sum_01) [SOURCE_MODE: MOCK]", fontsize=10, fontweight="bold")
     ax.set_xlabel("Method")
     ax.set_ylabel("Total Score (MOCK)")
     ax.grid(axis="y", linestyle="--", alpha=0.4)
 
+<<<<<<< HEAD
     for m, bar, val, lbl in zip(methods, bars, numeric_vals, labels):
         y_pos = val + 0.15 if method_scores.get(m) is not None else 0.25
         ax.text(
             bar.get_x() + bar.get_width() / 2,
             y_pos,
             lbl,
+=======
+    for bar, val in zip(bars, values):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            val + 0.15,
+            f"{val:.2f}",
+>>>>>>> origin/main
             ha="center",
             va="bottom",
             fontsize=9,
@@ -250,7 +276,11 @@ def render_abc_mock_markdown(
     def cell(m: str, fn) -> str:
         rep = method_reports.get(m)
         if not rep:
+<<<<<<< HEAD
             return "PENDING / N/A"
+=======
+            return "PENDING"
+>>>>>>> origin/main
         return str(fn(rep))
 
     rows = [

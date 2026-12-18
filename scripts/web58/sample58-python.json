@@ -1,0 +1,26 @@
+{
+  "language": "python",
+  "problem_statement": "Read two integers between -1000 and 1000 from stdin and print their sum.",
+  "source_code": "\"\"\"Read two signed integers and print their sum.\"\"\"\n\nimport sys\n\n\ndef read_pair(stream):\n    fields = stream.read().split()\n    if len(fields) != 2:\n        raise ValueError(\"Expected two integers\")\n    return int(fields[0]), int(fields[1])\n\n\ndef add(left, right):\n    \"\"\"Return the sum of the two operands.\"\"\"\n    return left + right\n\n\ndef write_result(stream, value):\n    stream.write(str(value))\n    stream.write(\"\\n\")\n\n\ndef main():\n    try:\n        left, right = read_pair(sys.stdin)\n    except ValueError:\n        return 1\n\n    result = add(left, right)\n    write_result(sys.stdout, result)\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main())\n",
+  "rubric": {
+    "criteria": [
+      {
+        "criterion_key": "correctness",
+        "label": "correctness",
+        "description": "correctness",
+        "max_score": "5.00",
+        "ordinal": 1
+      },
+      {
+        "criterion_key": "style",
+        "label": "style",
+        "description": "style",
+        "max_score": "5.00",
+        "ordinal": 2
+      }
+    ]
+  },
+  "similarity_evidence": {
+    "provider_profile_sha256": "20ee6548fd180299781c238b03a4706aeba9ce7f031004a903f70e04a32a51b7"
+  }
+}

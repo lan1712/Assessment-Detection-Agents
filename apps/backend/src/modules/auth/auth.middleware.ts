@@ -36,6 +36,7 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
     if (!match) { fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return; }
     let subject: string;
     let expiresAt: number;
+    let sid: string | undefined;
     try {
       const claims = jwt.verify(match[1]!, config.jwtSecret, {
         algorithms: ['HS256'], issuer: config.jwtIssuer, audience: config.jwtAudience, maxAge: 3600
@@ -46,6 +47,10 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
       }
       subject = claims.sub;
       expiresAt = claims.exp!;
+      if (claims.sid !== undefined) {
+        if (typeof claims.sid !== 'string' || !/^[0-9a-f-]{36}$/i.test(claims.sid)) { fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return; }
+        sid = claims.sid;
+      }
     } catch (error) {
       const expired = error instanceof jwt.TokenExpiredError;
       fail(res, 401, expired ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID', expired ? 'Token đã hết hạn.' : 'Token không hợp lệ.');
@@ -54,6 +59,9 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
     if (!config.revocations) { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời không sẵn sàng.'); return; }
     try {
       if (await config.revocations.isRevoked(match[1]!)) { fail(res, 401, 'TOKEN_INVALID', 'Token không hợp lệ.'); return; }
+      if (sid && (!config.sessions || !await config.sessions.isActive(sid, subject))) {
+        fail(res, config.sessions ? 401 : 503, config.sessions ? 'TOKEN_INVALID' : 'SERVICE_UNAVAILABLE', 'Phiên đăng nhập không hợp lệ.'); return;
+      }
     } catch { fail(res, 503, 'SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời không sẵn sàng.'); return; }
     let user: AuthUser | null;
     try { user = await users.findById(subject); }
@@ -65,6 +73,7 @@ export function authenticate(users: UserRepository, config: AuthConfig): Request
     res.locals.user = user;
     res.locals.authToken = match[1]!;
     res.locals.tokenExpiresAt = expiresAt;
+    res.locals.authSessionId = sid;
     next();
   };
 }

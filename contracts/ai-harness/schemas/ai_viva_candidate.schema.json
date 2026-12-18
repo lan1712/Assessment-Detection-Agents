@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "question_type": {
+      "enum": [
+        "CODE_UNDERSTANDING",
+        "ALGORITHM_REASONING",
+        "BEHAVIOR_CHANGE"
+      ]
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "expected_answer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "evidence_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from_line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 262144
+          },
+          "to_line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 262144
+          }
+        },
+        "required": [
+          "from_line",
+          "to_line"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 262144
+    }
+  },
+  "required": [
+    "question_type",
+    "question",
+    "expected_answer",
+    "evidence_lines"
+  ],
+  "additionalProperties": false
+}

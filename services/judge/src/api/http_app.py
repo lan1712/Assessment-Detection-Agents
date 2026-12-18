@@ -21,6 +21,7 @@ from api.integration import (
 
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
+MAX_RESPONSE_BYTES = 1024 * 1024
 
 
 class BodyTooLargeError(ValueError):
@@ -80,6 +81,8 @@ def create_app(
     contract: RC1Contract,
     api_key: str,
     mock_verdict: str = "AC",
+    integration=None,
+    readiness_check=None,
 ) -> FastAPI:
     """Create a local Mock application."""
 
@@ -99,7 +102,11 @@ def create_app(
         debug=False,
     )
 
-    app.state.integration = LocalIntegration(contract)
+    app.state.integration = (
+        LocalIntegration(contract)
+        if integration is None
+        else integration
+    )
 
     def error_response(
         status,
@@ -194,10 +201,17 @@ def create_app(
                     payload,
                 )
 
-            return JSONResponse(
+            response = JSONResponse(
                 status_code=200,
                 content=result,
             )
+
+            if len(response.body) > MAX_RESPONSE_BYTES:
+                raise ResponseContractError(
+                    "Service response exceeds byte limit"
+                )
+
+            return response
 
         except ResponseContractError:
             return error_response(
@@ -207,7 +221,16 @@ def create_app(
                 request_id,
             )
 
-        except JudgeTechnicalError:
+        except JudgeTechnicalError as exc:
+            if integration is not None:
+                return error_response(
+                    503,
+                    "JUDGE_UNAVAILABLE",
+                    "Native Judge is unavailable",
+                    request_id,
+                    retryable=exc.retryable,
+                )
+
             status, payload = create_technical_error(
                 request_id
             )
@@ -281,6 +304,30 @@ def create_app(
 
     @app.get("/health/ready")
     async def ready(request: Request):
+        if readiness_check is None:
+            return health(request, "ready")
+
+        request_id = str(uuid4())
+
+        if not authenticated(request):
+            return unauthorized(request_id)
+
+        try:
+            available = await run_in_threadpool(
+                readiness_check
+            )
+        except Exception:
+            available = False
+
+        if available is not True:
+            return error_response(
+                503,
+                "JUDGE_UNAVAILABLE",
+                "Judge is not ready",
+                request_id,
+                retryable=False,
+            )
+
         return health(request, "ready")
 
     return app

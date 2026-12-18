@@ -12,7 +12,7 @@ function serviceError(res: Response, code: 'SERVICE_UNAVAILABLE' | 'IDEMPOTENCY_
   else if (code === 'INVALID_JOIN_CODE') fail(res, 400, code, 'Mã tham gia không hợp lệ hoặc đã hết hạn.');
   else if (code === 'INVALID_DEADLINE') fail(res, 422, code, 'Cần deadline ở tương lai để mở bài.');
   else if (code === 'INVALID_TEST_CASES') fail(res, 422, code, 'Cần ít nhất một test case trước khi mở bài.');
-  else if (code === 'INVALID_RUBRIC') fail(res, 422, code, 'Rubric cần 1–10 tiêu chí, key duy nhất, điểm dương tối đa hai số thập phân và tổng 10.');
+  else if (code === 'INVALID_RUBRIC') fail(res, 422, code, 'Rubric cần 1–10 tiêu chí, key duy nhất có correctness, điểm dương tối đa hai số thập phân và tổng 10.');
   else fail(res, 503, code, 'Dịch vụ tạm thời không sẵn sàng.');
 }
 

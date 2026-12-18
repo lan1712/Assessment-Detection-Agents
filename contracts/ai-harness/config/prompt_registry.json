@@ -1,0 +1,50 @@
+{
+  "entries": [
+    {
+      "version": "v1",
+      "methods": [
+        "A",
+        "B"
+      ],
+      "effective_file": "v1.effective.md",
+      "sha256": "c7b0b815c9b44d8c8c9e4ae9468476f6a0c89a635c52cce913d6eac8ab4bd3be",
+      "source_files": [
+        "v1.md"
+      ],
+      "git_ref": null,
+      "status": "DRAFT_NOT_RELEASED"
+    },
+    {
+      "version": "v2",
+      "methods": [
+        "C",
+        "OFFICIAL"
+      ],
+      "effective_file": "v2.effective.md",
+      "sha256": "7e4812bd18e9109a9e7bd4bbef0628c1c8498e204a98a265596f43e74a960ce9",
+      "source_files": [
+        "v2.md"
+      ],
+      "git_ref": null,
+      "status": "DRAFT_NOT_RELEASED"
+    },
+    {
+      "version": "v3",
+      "methods": [
+        "C",
+        "OFFICIAL"
+      ],
+      "effective_file": "v3.effective.md",
+      "sha256": "bcc4c12b9cb1c7cf869af9613b6b72c057f3a971f1f24263c857e1dd16a5c85d",
+      "source_files": [
+        "v2.md",
+        "v3.md"
+      ],
+      "git_ref": null,
+      "status": "DRAFT_NOT_RELEASED"
+    }
+  ],
+  "freeze_at": "T3",
+  "reuse_on_retry": true,
+  "released_version": null
+}

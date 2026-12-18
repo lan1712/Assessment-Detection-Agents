@@ -28,3 +28,7 @@ local-evidence/
 *.tsbuildinfo
 research/results/local/
 /TRA_CUU/
+apps/backend/TRA_CUU/
+apps/web/ui.docx
+apps/web/TV5_Frontend_W23_LITE_REVIEW
+apps/web/prompt-claude-2.md

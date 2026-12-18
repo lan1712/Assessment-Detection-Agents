@@ -183,7 +183,7 @@ and `deployment_epoch`.
 
 - JSON Schema validation establishes structural conformance to the RC1 component schemas only.
 - Source SHA-256 consistency was checked against the exact UTF-8 source_code bytes in the three request fixtures.
-- Canonical calculation rules for `test_set_hash` remain unresolved.
+- Worker/Python canonical UTF-8 test-set hashing was verified with 12 synthetic vectors, including Vietnamese text. Native Judge does not independently recompute `test_set_hash`; the normative contract requirement remains pending confirmation.
 - Mock runtime and memory metrics are illustrative, not measured execution evidence.
 - No actual compilation, source execution, Isolate execution, or resource-limit enforcement was performed.
 - OpenAPI 1.1 RC1 remains a review candidate, not an approved baseline.
@@ -199,3 +199,26 @@ The current PoC results are available for review. This update does not independe
 Mock/Contract PoC implementation and the listed local checks have passed.
 
 Actual Judge/Isolate execution remains outside the verified scope and requires the authorized environment and applicable security-gate approval.
+
+
+## Native Judge MVP - Current Status
+
+Native C++17 and Python execution through Isolate has been
+validated on a dedicated Linux VM using synthetic fixtures.
+
+- Full regression: 881 passed.
+- Native HTTP integration: 20/20 passed.
+- Static HTTP and failure-handling checks passed.
+- CPU, memory, output and disk quota enforcement tested.
+- No host execution fallback.
+
+Deployment reference:
+[Native deployment guide](deploy/native/README.md).
+
+Verification results:
+[Native verification evidence](deploy/native/EVIDENCE.md).
+
+Earlier mock-only descriptions above represent historical
+development stages, not the current Native MVP capability.
+
+Synthetic Worker SANDBOX integration has been verified with Native Judge through PR #85. Independent security review and formal Security Gate approval remain pending. Not approved for real submissions.
