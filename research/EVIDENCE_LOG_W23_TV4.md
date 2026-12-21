@@ -1,23 +1,40 @@
-# EVIDENCE LOG — W23-TV4 (`feature-w23-tv4-04`)
+# Nhật ký kiểm tra TV4 · PR #99
 
-## #26 — Thực nghiệm Mock A/B/C (Smoke `tv3_sum_01`)
-- **Nguồn dữ liệu:** `services/ai-harness/tests/fixtures/scoring/validated.json` (`source_mode: "MOCK"`, không gọi API LLM thật).
-- **Ánh xạ 3 phương án A/B/C:** Đã trích xuất đúng `method` (`A`, `B`, `C`), `repair_rounds` (`0`), `source_mode` (`MOCK`), `scores` từ `output.criterion_scores`, và `viva_count` (`0`) cho mẫu smoke `tv3_sum_01`.
-- **Đầu ra báo cáo nháp:** `research/results/synthetic/abc_smoke_mock_report.md` (giữ `MAE = PENDING (0)` do chưa có GT consensus độc lập; `Stability INCOMPLETE = 1` do mới có 1 replicate/phương án; không quy đổi `INVALID` / `missing` thành `0`).
-- **Trạng thái môi trường test:** Các test của `test_w23_tv4_metrics.py` và `test_w23_tv4_abc_mock.py` pass; chạy `discover -s research\tests` vướng `test_handoff_table.py` do môi trường Python hiện tại thiếu `jsonschema` (chờ chuẩn hóa Python 3.12 + `jsonschema`).
+Bản local trên `a2e36f4`, chỉ trong `research/`. Phạm vi gồm #57 và smoke MOCK #26. Chờ review độc lập, chưa nghiệm thu E2E hay đóng issue.
 
-## #57 — Dataset MVP (20 mẫu synthetic)
-- **Số lượng:** 20 mẫu (10 C++ `syn_cpp_01..10`, 10 Python `syn_py_01..10`), đạt mốc mục tiêu 20–30 bài cho MVP.
-- **Tính toàn vẹn & nguồn gốc:** Toàn bộ mã nguồn viết tay offline, không dùng AI sinh dữ liệu; `source_sha256` đã được tính trực tiếp từ file và khớp 100% trong `research/datasets/manifests/synthetic_w23_manifest.json` (3 trường `rubric_sha256`, `test_set_sha256`, `evidence_sha256` giữ `0000...` theo quy ước manifest hiện tại).
-<<<<<<< HEAD
+## Lỗi ban đầu
 
-## Cập nhật tiến độ #57 & #26
-- **#26:** Chặn replicate trùng tính Stability PASS và chặn tính lặp MAE; kiểm tra chặt `method` và `source_mode == "MOCK"`; biểu đồ hiển thị `PENDING / N/A` thay vì mặc định `0` khi thiếu dữ liệu.
-- **#57 (Ground Truth & expected_verdict):** Khung GT đã mở rộng 20 mẫu (`individual_draft.csv` và `consensus_draft.csv`) để chia lô chấm độc lập trong nhóm (chưa tự chấm điểm bừa); `expected_verdict` và 3 hash phụ giữ trạng thái chờ xác nhận E2E/reviewer và file chuẩn từng hạng mục.
+- `python -B -m unittest discover -s research/tests` trả exit 1. Python 3.12.14 thiếu jsonschema. Dùng môi trường 3.12.10 của AI Harness đã có dependency vẫn lỗi cú pháp vì dấu merge trong test. Nhật ký cũ cũng có dấu merge.
+- `round_pct_dec2(1, 32)` báo NameError. Đã dùng hàm làm tròn hiện có trong offline_metrics. Test trước sửa còn phát hiện lượt trùng che lượt thiếu, chấp nhận dữ liệu thiếu nguồn MOCK và điểm không hợp lệ.
+- Test dữ liệu ban đầu phát hiện thiếu kế hoạch chạy thử, thiếu đối chiếu hash tệp ứng viên, ghép cặp khác ngôn ngữ và chỉ một vị trí chấm mỗi bài.
 
-## Tiến độ thực tế #57 & #26 (chưa bịa số liệu/hash/verdict)
-- **#57 Ground Truth (`individual_draft.csv` & `consensus_draft.csv`):** Đã mở rộng khung 20 mẫu (đã chia đề xuất 4 lô chấm độc lập), **chưa có điểm chấm thực sự** vì chờ nhóm châm chéo độc lập và thống nhất consensus.
-- **#57 `expected_verdict` & 3 hash (`rubric_sha256`, `test_set_sha256`, `evidence_sha256`):** `expected_verdict` đang ở trạng thái chờ xác nhận E2E/reviewer; 3 hash phụ giữ `0000...` do chưa có file chuẩn tương ứng trên đĩa.
-- **#26:** Sắp xếp ổn định đầu vào tránh MAE đổi khi đảo thứ tự có replicate trùng, đảm bảo replicate trùng luôn cho `INCOMPLETE`.
-=======
->>>>>>> origin/main
+## Chạy lại từ gốc repo bằng Python 3.12.10
+
+Dùng Python đã cài dependency của AI Harness. Các lệnh dưới đây chỉ gọi fixture MOCK và đọc mã mẫu như văn bản.
+
+```powershell
+python -B -m unittest discover -s research/tests
+python -B -m research.src.reporting.handoff_table services/ai-harness/tests/fixtures/scoring/validated.json contracts/ai-harness/schemas/ai_validated_output.schema.json tv3_sum_01
+Push-Location services/ai-harness
+try {
+    $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = "1"
+    $env:TV3_SCHEMA_DIR = (Resolve-Path '../../contracts/ai-harness/schemas').Path
+    python -B -m pytest -q -p no:cacheprovider tests/unit/test_scoring.py tests/unit/test_viva_prompt.py tests/unit/test_evidence_pipeline.py tests/unit/test_grade_v1.py tests/unit/test_provider_policy.py --tb=short
+} finally {
+    Pop-Location
+}
+```
+
+| Kiểm tra | Exit | Kết quả |
+| --- | --- | --- |
+| unittest research | 0 | 27 test đạt, bao gồm tái tạo bảng và SVG, kiểm tra dữ liệu và Viva MOCK |
+| handoff_table | 0 | Mẫu tv3_sum_01 có A 8.00, B 7.00, C 7.50. Cả ba VALID |
+| pytest AI Harness | 0 | 149 test đạt trên 5 file đã liệt kê |
+
+## #26 · Smoke A/B/C
+
+[Bảng và biểu đồ](results/synthetic/abc_smoke_mock_report.md) dùng một lượt mỗi phương pháp, MAE chờ điểm chuẩn, độ ổn định chưa đủ 5 lượt. Bản ghi trùng cùng mẫu và số lượt làm mất hiệu lực cả lượt đó. Không dùng để tính MAE, không bù lượt còn thiếu. Không suy ra phương pháp tốt nhất từ mẫu này.
+
+## #57 · Bộ 20 mẫu
+
+Xem [kết quả và các bước còn chờ](results/synthetic/e2e_dataset_verification_report.md). Cần hai người chấm độc lập, bằng chứng sandbox và review thực tế. Đề nghị Vũ rà dữ liệu, Huy rà kết quả Judge và Lân rà báo cáo trước khi hợp nhất.

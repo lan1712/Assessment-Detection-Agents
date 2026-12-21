@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterable
 
 from research.src.metrics.offline_metrics import (
     EXPECTED_REPLICATES,
+    fmt_dec2,
     metric_mae,
     stability_status,
     summarize_run_statuses,
@@ -17,12 +18,27 @@ VALID_METHODS = ("A", "B", "C")
 EXPECTED_SOURCE_MODE = "MOCK"
 
 
+def _run_key(row: dict) -> tuple[str, int]:
+    sample = row.get("sample_id")
+    replicate = row.get("replicate_no", 1)
+    if not isinstance(sample, str) or not sample.strip():
+        raise ValueError("Missing sample_id")
+    if type(replicate) is not int or replicate not in EXPECTED_REPLICATES:
+        raise ValueError("Expected an integer replicate_no in 1..5")
+    return sample, replicate
+
+
 def map_validated_fixture_records(records: Iterable[dict]) -> list[dict]:
     mapped: list[dict] = []
     for r in records:
         method = r.get("method")
-        if method not in VALID_METHODS:
+        if r.get("source_mode") != EXPECTED_SOURCE_MODE:
+            raise ValueError("Expected explicit MOCK fixture")
+        if method == "OFFICIAL":
             continue
+        if method not in VALID_METHODS:
+            raise ValueError("Unknown fixture method")
+        sample_id, rep_no = _run_key(r)
         raw_status = r.get("status")
         status = str(raw_status) if (raw_status is not None and raw_status != "VALID") else "VALID"
 
@@ -40,13 +56,12 @@ def map_validated_fixture_records(records: Iterable[dict]) -> list[dict]:
             total_score = output.get("total_score")
             viva_count = len(output.get("viva_questions") or [])
 
-        rep_no = int(r.get("replicate_no", 1))
         mapped.append(
             {
-                "sample_id": str(r.get("sample_id", "")),
+                "sample_id": sample_id,
                 "replicate_no": rep_no,
                 "method": method,
-                "source_mode": str(r.get("source_mode", "MOCK")),
+                "source_mode": EXPECTED_SOURCE_MODE,
                 "repair_rounds": int(r.get("repair_rounds", 0)),
                 "status": status,
                 "scores": criterion_scores,
@@ -66,6 +81,16 @@ def load_validated_abc_records(fixture_path: str | Path) -> list[dict]:
     return map_validated_fixture_records(data)
 
 
+def _score(value: object) -> Decimal:
+    try:
+        score = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ValueError("Invalid score") from exc
+    if not score.is_finite() or not 0 <= score <= 10:
+        raise ValueError("Expected finite score on the 0–10 scale")
+    return score
+
+
 def evaluate_method_mock(
     method: str,
     planned_count: int,
@@ -78,38 +103,38 @@ def evaluate_method_mock(
     run_list = list(runs)
     for idx, r in enumerate(run_list):
         run_method = r.get("method")
-        if run_method is not None and run_method != method:
+        if run_method != method:
             raise ValueError(f"Run at index {idx} has method={run_method!r}, expected {method!r}")
-        run_mode = r.get("source_mode", EXPECTED_SOURCE_MODE)
+        run_mode = r.get("source_mode")
         if run_mode != EXPECTED_SOURCE_MODE:
             raise ValueError(f"Run at index {idx} has source_mode={run_mode!r}, expected {EXPECTED_SOURCE_MODE!r}")
 
-    status_summary = summarize_run_statuses(planned_count=planned_count, runs=run_list)
+    grouped_by_key: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    for row in run_list:
+        grouped_by_key[_run_key(row)].append(row)
+
+    # A duplicate invalidates its entire slot. It cannot replace a missing slot.
+    slots = [bucket[0] if len(bucket) == 1 else {"status": "INVALID"}
+             for bucket in grouped_by_key.values()]
+    status_summary = summarize_run_statuses(planned_count=planned_count, runs=slots)
     over_planned = max(0, len(run_list) - planned_count)
 
-    grouped_by_key: dict[tuple[str, int], list[dict]] = defaultdict(list)
-    for r in run_list:
-        key = (str(r.get("sample_id", "")), int(r.get("replicate_no", 0)))
-        grouped_by_key[key].append(r)
-
-    gt_map = {k: Decimal(str(v)) for k, v in (gt_by_sample or {}).items()}
+    gt_map = {k: _score(v) for k, v in (gt_by_sample or {}).items()}
     mae_pairs: list[tuple[Decimal, Decimal]] = []
     rep_map_by_sample: dict[str, dict[int, Decimal | None]] = defaultdict(dict)
-    duplicate_samples: set[str] = set()
     duplicate_replicates = 0
 
     for (sample_id, rep_no), bucket in sorted(grouped_by_key.items()):
         if len(bucket) > 1:
             duplicate_replicates += len(bucket) - 1
-            duplicate_samples.add(sample_id)
             rep_map_by_sample[sample_id][rep_no] = None
             continue
 
         r = bucket[0]
         status = r.get("status")
         raw_score = r.get("score")
-        if status == "VALID" and raw_score is not None:
-            score_dec = Decimal(str(raw_score))
+        if status == "VALID":
+            score_dec = _score(raw_score)
             rep_map_by_sample[sample_id][rep_no] = score_dec
             if sample_id in gt_map:
                 mae_pairs.append((score_dec, gt_map[sample_id]))
@@ -117,16 +142,8 @@ def evaluate_method_mock(
             rep_map_by_sample[sample_id][rep_no] = None
 
     stability_counts = {"PASS": 0, "FAIL": 0, "INCOMPLETE": 0}
-    for sid, rep_scores in sorted(rep_map_by_sample.items()):
-        if sid in duplicate_samples:
-            stability_counts["INCOMPLETE"] += 1
-            continue
-        has_exact_five = set(rep_scores.keys()) == set(EXPECTED_REPLICATES) and len(rep_scores) == 5
-        if not has_exact_five:
-            stability_counts["INCOMPLETE"] += 1
-            continue
-        st = stability_status(rep_scores)
-        stability_counts[st] = stability_counts.get(st, 0) + 1
+    for rep_scores in rep_map_by_sample.values():
+        stability_counts[stability_status(rep_scores)] += 1
 
     mae_value = metric_mae(mae_pairs) if mae_pairs else "PENDING"
 
@@ -139,6 +156,8 @@ def evaluate_method_mock(
         "mae_pairs_count": len(mae_pairs),
         "duplicate_replicates": duplicate_replicates,
     }
+
+
 def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str | Path) -> str:
     out_file = Path(output_path)
     methods = ["A", "B", "C"]
@@ -154,9 +173,13 @@ def save_abc_mock_chart(method_scores: dict[str, float | None], output_path: str
             labels.append(f"{val:.2f}")
             numeric_vals.append(val)
 
-    try:
-        import matplotlib.pyplot as plt
-    except ImportError:
+    # Explicit SVG output is reproducible with or without matplotlib installed.
+    if out_file.suffix.lower() != ".svg":
+        try:
+            import matplotlib.pyplot as plt
+        except ImportError:
+            out_file = out_file.with_suffix(".svg")
+    if out_file.suffix.lower() == ".svg":
         out_svg = out_file.with_suffix(".svg")
         out_svg.parent.mkdir(parents=True, exist_ok=True)
         max_v = max(10.0, *(v + 1.0 for v in numeric_vals))
@@ -245,7 +268,9 @@ def render_abc_mock_markdown(
         ("Valid runs", lambda r: r["statuses"]["valid"], "status == VALID & score != None"),
         ("Invalid runs", lambda r: r["statuses"]["invalid"], "Không quy về 0"),
         ("Technical errors", lambda r: r["statuses"]["technical_error"], "Lỗi kỹ thuật / timeout"),
-        ("Missing runs", lambda r: r["statuses"]["missing"], "planned - len(runs)"),
+        ("Missing runs", lambda r: r["statuses"]["missing"], "Số lượt dự kiến còn thiếu theo ID và replicate"),
+        ("Duplicate runs", lambda r: r["duplicate_replicates"], "Bản ghi thừa cùng ID và replicate"),
+        ("Over planned", lambda r: r["statuses"]["over_planned"], "Số bản ghi vượt kế hoạch"),
         ("MAE (pairs)", lambda r: f"{r['mae']} ({r['mae_pairs_count']})", "Cần GT consensus độc lập"),
         ("Stability PASS", lambda r: r["stability"]["PASS"], "5 replicate phân biệt 1..5, spread <= 0.50"),
         ("Stability FAIL", lambda r: r["stability"]["FAIL"], "5 replicate phân biệt 1..5, spread > 0.50"),
@@ -268,4 +293,4 @@ def round_pct_dec2(num: int, den: int) -> str:
     if den <= 0:
         return "N/A (0/0)"
     pct = (Decimal(num) * Decimal("100")) / Decimal(den)
-    return f"{pct.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}% ({num}/{den})"
+    return f"{fmt_dec2(pct)}% ({num}/{den})"
