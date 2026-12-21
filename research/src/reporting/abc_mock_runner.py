@@ -294,3 +294,57 @@ def round_pct_dec2(num: int, den: int) -> str:
         return "N/A (0/0)"
     pct = (Decimal(num) * Decimal("100")) / Decimal(den)
     return f"{fmt_dec2(pct)}% ({num}/{den})"
+
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def reproduce(records: list[dict], out: Path) -> None:
+    """Regenerate just the TV3 single-sample mock, never an official assessment."""
+    from jsonschema import Draft202012Validator
+    from referencing import Registry
+    from research.src.reporting.handoff_table import summarize
+
+    schema = ROOT / "contracts/ai-harness/schemas/ai_validated_output.schema.json"
+    validator = Draft202012Validator(json.loads(schema.read_bytes()), registry=Registry())
+    summary = summarize(records, "tv3_sum_01", validator.is_valid)
+    if any(status != "VALID" for _, status, _ in summary):
+        raise ValueError("Expected complete schema-valid MOCK A/B/C")
+    for row in records:
+        if row["method"] == "OFFICIAL":
+            continue
+        if row.get("status", "VALID") != "VALID" or row.get("replicate_no", 1) != 1:
+            raise ValueError("Expected one valid replicate per method")
+        output = row["output"]
+        criteria = output["criterion_scores"]
+        if (len({c["criterion_key"] for c in criteria}) != len(criteria)
+                or any(_score(c["score"]) > _score(c["max_score"]) for c in criteria)
+                or sum(_score(c["score"]) for c in criteria) != _score(output["total_score"])):
+            raise ValueError("Inconsistent criterion scores")
+
+    rows = map_validated_fixture_records(records)
+    reports = {r["method"]: evaluate_method_mock(r["method"], 1, [r]) for r in rows}
+    scores = {r["method"]: float(r["score"]) for r in rows}
+    chart = "abc_smoke_mock_chart.svg"
+    text = render_abc_mock_markdown(reports, "Smoke tv3_sum_01 / #26", chart)
+    out.mkdir(parents=True, exist_ok=False)
+    save_abc_mock_chart(scores, out / chart)
+    (out / "abc_smoke_mock_report.md").write_text(text, encoding="utf-8", newline="\n")
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description=reproduce.__doc__)
+    parser.add_argument("--out", type=Path, required=True, help="New local directory")
+    args = parser.parse_args()
+    fixture = ROOT / "services/ai-harness/tests/fixtures/scoring/validated.json"
+    try:
+        reproduce(json.loads(fixture.read_bytes()), args.out)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        parser.exit(1, f"Mock report error: {exc}\n")
+    print(f"MOCK tv3_sum_01 A/B/C. MAE pending. Stability incomplete. Output: {args.out}")
+
+
+if __name__ == "__main__":
+    main()

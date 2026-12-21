@@ -1,6 +1,6 @@
-# Nhật ký kiểm tra TV4 · PR #99
+# Nhật ký kiểm tra TV4 · PR #117
 
-Bản local trên `a2e36f4`, chỉ trong `research/`. Phạm vi gồm #57 và smoke MOCK #26. Chờ review độc lập, chưa nghiệm thu E2E hay đóng issue.
+Tiếp quản PR #99 từ `a2e36f4`, chỉ trong `research/`. Phạm vi gồm #57 và smoke MOCK #26. Chờ review độc lập, chưa nghiệm thu E2E hay đóng issue.
 
 ## Lỗi ban đầu
 
@@ -27,7 +27,7 @@ try {
 
 | Kiểm tra | Exit | Kết quả |
 | --- | --- | --- |
-| unittest research | 0 | 27 test đạt, bao gồm tái tạo bảng và SVG, kiểm tra dữ liệu và Viva MOCK |
+| unittest research | 0 | 37 test đạt, bao gồm tái tạo bảng và SVG, kiểm tra dữ liệu và Viva MOCK |
 | handoff_table | 0 | Mẫu tv3_sum_01 có A 8.00, B 7.00, C 7.50. Cả ba VALID |
 | pytest AI Harness | 0 | 149 test đạt trên 5 file đã liệt kê |
 
@@ -37,4 +37,12 @@ try {
 
 ## #57 · Bộ 20 mẫu
 
-Xem [kết quả và các bước còn chờ](results/synthetic/e2e_dataset_verification_report.md). Cần hai người chấm độc lập, bằng chứng sandbox và review thực tế. Đề nghị Vũ rà dữ liệu, Huy rà kết quả Judge và Lân rà báo cáo trước khi hợp nhất.
+Xem [kết quả và các bước còn chờ](results/synthetic/e2e_dataset_verification_report.md). Cần hai người chấm độc lập, bằng chứng sandbox và review thực tế. Đề nghị Huy đối chiếu lượt chạy Judge, người kiểm tra độc lập rà dữ liệu và báo cáo trước khi hợp nhất.
+
+## Kiểm tra bổ sung cho PR #117
+
+Hai lần chạy test trước khi thêm các hàm mới trả exit 1 do thiếu module native_handoff và hàm reproduce. Sau khi bổ sung, 8 test đối chiếu Native Judge và 2 test tái tạo A/B/C đều đạt trong bộ 37 test trên. Các dòng JSONL trong test đều là mô phỏng tạo trong bộ nhớ hoặc thư mục tạm.
+
+- `python -B -m research.src.reporting.native_handoff ../judge57-offline/inputs.json` trả exit 0 trên bản gốc lưu riêng. Đủ 20 yêu cầu, 80 ca dự kiến. Chưa nhận JSONL từ Huy. Xem [cách đối chiếu](README.md).
+- `python -B -m research.src.reporting.abc_mock_runner --out research/results/local/abc-117` trả exit 0. Bảng Markdown và SVG khớp từng byte với bản tham chiếu. Chọn thư mục mới cho lần chạy sau.
+- [Kế hoạch chấm](ground_truth/REVIEW_PLAN_57.md) phân biệt 5 ca BT01 với 7 ca smoke và ghi rõ các tiêu chí đề xuất cho 06–10 đang chờ duyệt.
