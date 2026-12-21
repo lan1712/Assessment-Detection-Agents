@@ -1,0 +1,12 @@
+{
+  "name": "assessment-detection-agents",
+  "compatibility_date": "2026-01-01",
+  "main": "./worker.mjs",
+  "assets": {
+    "directory": "../../web/dist",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "codentity-staging", "database_id": "8b66b477-2f21-48cc-b876-1fe5ea3bacbf" }
+  ]
+}
