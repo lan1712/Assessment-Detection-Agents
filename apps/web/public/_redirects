@@ -1,0 +1,7 @@
+/login / 200
+/register / 200
+/lecturer / 200
+/lecturer/* / 200
+/student / 200
+/student/* / 200
+/403 / 200

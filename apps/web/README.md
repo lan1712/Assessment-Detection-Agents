@@ -1,4 +1,4 @@
-﻿# Codentity web
+# Codentity web
 
 One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
@@ -106,6 +106,22 @@ During a temporary service outage, retry restoration on the same URL. If logout 
 
 ### Student overview and submission checks
 
-- Dashboard and My assignments check up to 12 joined assignments at a time (three concurrent status reads). The overview prioritizes upcoming deadlines. Check more assignments to expand coverage; missing status is not evidence of a missing submission.
-- My results searches and filters the current page (eight assignments). Only published results display feedback, test totals and rubric bars. An adjusted result without criterion scores does not generate a breakdown.
+- Dashboard checks up to 12 joined assignments at a time (three concurrent status reads). The overview prioritizes upcoming deadlines. Check more assignments to expand coverage; missing status is not evidence of a missing submission.
+- My results shows eight assignments per page. Only published results display feedback, test totals and rubric bars. An adjusted result without criterion scores does not generate a breakdown.
 - Review a single UTF-8 source file and confirm before upload. The browser checks the submission window again at confirmation; the server decides acceptance. An uncertain upload must be reconciled, never automatically replayed.
+
+### Steps 27–29: assignment details, list navigation and reliability
+
+- Student assignment details check the signed-in student's receipt before offering Submit. Closed assignments without a receipt cannot be submitted. Failed status reads expose Retry, not a new upload. The latest known receipt remains visible while polling.
+- Lecturer assignments (20 per page), My assignments (12) and My results (8) search across assignment metadata, ignoring case and Vietnamese accents. Filters, sort and page live in the URL. Returning from assignment details restores the list query.
+- Normally only the visible student page needs submission reads. Applying a submission status filter checks all matching assignments in batches of 12 with at most three simultaneous lookups. A rate limit stops further batches. Refresh rechecks the list; statuses cached while browsing are not a live workspace total.
+- API requests have a 30-second timeout in addition to shorter caller deadlines. Expired sessions can replay reads, never writes. Check the latest receipt or publication decision after an ambiguous write.
+
+### Step 30: workspace display
+
+- Dates use local time (DD/MM/YYYY HH:mm). Job monitoring keeps seconds for the last successful check. Grade displays retain hundredths; formatting never changes submission or publication payloads.
+- Tables switch to labeled rows when the table container is 660 px wide or narrower. The same controls and semantic column headings remain available. Loading placeholders respect reduced motion.
+
+### Step 31: switching accounts
+
+After switching accounts, sign-in restores a protected deep link only if it belongs to the new role. Direct wrong-role access still returns the 403 screen.

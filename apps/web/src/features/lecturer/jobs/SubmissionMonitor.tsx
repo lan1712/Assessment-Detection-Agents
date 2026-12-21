@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
@@ -39,7 +40,7 @@ export function SubmissionMonitor({ assignment, rows, updated, polling }: Props)
       <MetricCard label="Pending review" value={count('Pending review')} />
       <MetricCard label="Published" value={count('Published')} tone="accent" />
     </div>
-    <Panel title="Submission monitoring" description={'Last checked ' + new Date(updated).toLocaleString()}
+    <Panel title="Submission monitoring" description={'Last checked ' + formatDateTime(updated, true)}
       action={<RefreshStatus {...polling} />}>
       <div className="table-toolbar gradebook-filters">
         <label className="search-field"><input type="search" aria-label="Search students" placeholder="Search student name or code"

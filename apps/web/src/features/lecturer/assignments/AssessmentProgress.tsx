@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../../shared/display.ts'
 import { useEffect, useState } from 'react'
 import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
@@ -19,7 +20,7 @@ function Deadline({ assignment }: { assignment: AssignmentSummary }) {
   }, [end, now, open])
   return <div className="assignment-deadline">
     <strong>{open || end <= now ? countdown(assignment.deadline_at, now) : 'Submissions closed'}</strong>
-    {Number.isFinite(end) && <time dateTime={assignment.deadline_at!}>{new Date(end).toLocaleString()}</time>}
+    {Number.isFinite(end) && <time dateTime={assignment.deadline_at!}>{formatDateTime(end)}</time>}
     {open && end > now && <span>Similarity scanning is scheduled after the deadline. AI assessment requires test, code analysis and scan results.</span>}
     {open && end <= now && <span>The deadline has passed. Check Job monitoring for processing status.</span>}
   </div>

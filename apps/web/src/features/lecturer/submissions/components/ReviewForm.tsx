@@ -1,3 +1,4 @@
+import { formatDateTime, formatScore } from '../../../../shared/display.ts'
 import { useEffect, useState } from 'react'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -72,13 +73,13 @@ export function ReviewForm({ submissionId, aiScore, highRisk, initialReview }: {
     <Panel title="Lecturer review and publication" description="Mock workflow · score and note changes remain local to this browser session.">
       {issue && !review.published && <p role="alert">Publication blocked: {issue}</p>}
       <div className="review-state-row"><span>Review state</span><StatusBadge tone={review.published ? 'positive' : review.reviewed ? 'info' : 'pending'}>{review.published ? 'Mock published' : review.reviewed ? 'Reviewed' : 'Needs review'}</StatusBadge></div>
-      <label className="field review-score-field">Final score (0–10)<input inputMode="decimal" max="10" min="0" onChange={event => { setScore(event.target.value); setMessage(null) }} placeholder={aiScore ?? '0.00'} step="0.01" type="number" value={score} /><span className="field-hint">AI suggestion: {aiScore ? `${aiScore} / 10` : 'not available'}. Enter the final score for this synthetic review.</span></label>
+      <label className="field review-score-field">Final score (0–10)<input inputMode="decimal" max="10" min="0" onChange={event => { setScore(event.target.value); setMessage(null) }} placeholder={aiScore ?? '0.00'} step="0.01" type="number" value={score} /><span className="field-hint">AI suggestion: {aiScore ? `${formatScore(aiScore)} / 10` : 'not available'}. Enter the final score for this synthetic review.</span></label>
       <label className="field">Lecturer note<textarea onChange={event => { setNote(event.target.value); setMessage(null) }} placeholder="Write a synthetic review note…" rows={3} value={note} /></label>
       {highRisk && <label className="review-confirm-check"><input checked={similarityReviewed} disabled={review.published} onChange={event => { setSimilarityReviewed(event.target.checked); setMessage(null) }} type="checkbox" /><span>I reviewed the highlighted similarity evidence in context. A similarity signal is not a misconduct finding.</span></label>}
       {!validScore.test(score) && <p className="review-validation" role="alert">Enter a score from 0 to 10 with up to two decimal places.</p>}
       {error && <FeedbackState kind="error" title="Mock review action failed" message={error} />}
       {message && <p className="inline-note" role="status">{message}</p>}
-      {review.published_at && <p className="review-published-at">Mock published {new Date(review.published_at).toLocaleString()}.</p>}
+      {review.published_at && <p className="review-published-at">Mock published {formatDateTime(review.published_at)}.</p>}
       <div className="form-actions review-actions"><button className="button button-secondary" disabled={!canSave} onClick={() => void saveReview()} type="button">{busy ? 'Saving…' : 'Save mock review'}</button><button className="button button-primary" disabled={!canPublish} onClick={() => setConfirmPublish(true)} type="button">Publish mock result</button></div>
       {!review.reviewed && <p className="field-hint">Save the review before publication. High-risk items must also have similarity review confirmed.</p>}
     </Panel>

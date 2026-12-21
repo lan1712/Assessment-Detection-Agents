@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Jobs, PrismaClient, SandboxTestResultsStatus, SandboxResultsVerdict } from '@prisma/client';
 import { JudgeAdapter } from '../integrations/judge/judge-adapter.js';
-import { digest, isObj, sha256Hex } from '../integrations/shared/internal-http.js';
+import { digest, isObj, ServiceError, sha256Hex } from '../integrations/shared/internal-http.js';
 import { clock, type Save, type Tx } from '../processing/jobs.js';
 import { correctness, ensure, type WorkerMode } from '../processing/policy.js';
 
@@ -30,10 +30,12 @@ export async function judge(
   const { language, source_code, source_sha256, assignment_id } = sub;
   ensure(sha256Hex(source_code) === source_sha256);
   const ready = await api.ready();
-  ensure(
-    ready.status === 200 && isObj(ready.body) && ready.body.status === 'ready',
-    mode === 'MOCK' ? 'MOCK_NOT_READY' : 'JUDGE_NOT_READY'
-  );
+  const notReady = mode === 'MOCK' ? 'MOCK_NOT_READY' : 'JUDGE_NOT_READY';
+  // Only the readiness GET has run. Retry temporary unavailability within the job budget.
+  if (ready.status === 503) throw new ServiceError(503, notReady, true, null);
+  if (ready.status === 401 || ready.status === 403)
+    throw new ServiceError(ready.status, 'JUDGE_AUTH_FAILED', false, null);
+  ensure(ready.status === 200 && isObj(ready.body) && ready.body.status === 'ready', notReady);
   const common = { language, source_code, source_sha256 };
   if (job.stage === 'STATIC') {
     const { data: d } = await api.static(job, common);

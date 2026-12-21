@@ -14,6 +14,15 @@ const vite = await createServer({
 })
 after(() => vite.close())
 
+test('sign-in restores only destinations belonging to the new role', async () => {
+  const { homeFor } = await vite.ssrLoadModule('/src/app/navigation.ts')
+  assert.equal(homeFor('student', '/lecturer/assignments/new'), '/student/dashboard')
+  assert.equal(homeFor('lecturer', '/student/results'), '/lecturer')
+  assert.equal(homeFor('student', '/student/results?page=2#score'), '/student/results?page=2#score')
+  assert.equal(homeFor('lecturer', '/lecturer/gradebook?assignment=a'), '/lecturer/gradebook?assignment=a')
+  assert.equal(homeFor('student', '//other.invalid/student/results'), '/student/dashboard')
+})
+
 test('jobs show explicit mock loading and disable unsupported actions', async () => {
   const { JobMonitoringPage } = await vite.ssrLoadModule('/src/features/lecturer/jobs/JobMonitoringPage.tsx')
   const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(JobMonitoringPage)))
