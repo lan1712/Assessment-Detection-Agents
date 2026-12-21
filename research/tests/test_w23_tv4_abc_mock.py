@@ -1,9 +1,5 @@
-<<<<<<< HEAD
-import tempfile
+﻿import tempfile
 import unittest
-=======
-import unittest
->>>>>>> origin/main
 from pathlib import Path
 
 from research.src.metrics.offline_metrics import (
@@ -16,10 +12,7 @@ from research.src.reporting.abc_mock_runner import (
     load_validated_abc_records,
     map_validated_fixture_records,
     render_abc_mock_markdown,
-<<<<<<< HEAD
     save_abc_mock_chart,
-=======
->>>>>>> origin/main
 )
 
 
@@ -34,7 +27,6 @@ class W23Tv4AbcMockTest(unittest.TestCase):
         self.assertEqual(stability_status(["1.00", "1.00", "1.00", "1.00"]), "INCOMPLETE")
         self.assertEqual(stability_status(["1.00", None, "1.00", "1.00", "1.00"]), "INCOMPLETE")
 
-<<<<<<< HEAD
     def test_duplicate_replicate_order_invariant_mae_and_incomplete_stability(self):
         runs_order_1 = [
             {"sample_id": "syn_py_01", "replicate_no": 1, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"},
@@ -52,6 +44,16 @@ class W23Tv4AbcMockTest(unittest.TestCase):
         self.assertEqual(res_1["stability"]["PASS"], 0)
         self.assertEqual(res_1["stability"]["INCOMPLETE"], 1)
         self.assertEqual(res_1["duplicate_replicates"], 1)
+
+    def test_over_planned_valid_runs_reported(self):
+        runs = [
+            {"sample_id": "syn_py_01", "replicate_no": i, "method": "A", "source_mode": "MOCK", "status": "VALID", "score": "7.00"}
+            for i in range(1, 7)
+        ]
+        res = evaluate_method_mock("A", planned_count=5, runs=runs, gt_by_sample=None)
+        self.assertEqual(res["statuses"]["planned"], 5)
+        self.assertEqual(res["statuses"]["valid"], 6)
+        self.assertEqual(res["statuses"]["over_planned"], 1)
 
     def test_rejects_mismatched_method_and_non_mock_source_mode(self):
         with self.assertRaises(ValueError):
@@ -74,17 +76,6 @@ class W23Tv4AbcMockTest(unittest.TestCase):
             self.assertTrue(generated.exists())
             content = generated.read_text(encoding="utf-8")
             self.assertIn("PENDING / N/A", content)
-=======
-    def test_duplicate_replicate_not_counted_as_pass(self):
-        # 5 dòng nhưng trùng replicate_no=1 cả 5 lần -> không phải 5 replicate độc lập -> INCOMPLETE
-        dup_runs = [
-            {"sample_id": "syn_py_01", "replicate_no": i, "status": "VALID", "score": "7.00"}
-            for i in [1, 1, 1, 1, 1]
-        ]
-        res = evaluate_method_mock("A", planned_count=5, runs=dup_runs, gt_by_sample={"syn_py_01": "7.00"})
-        self.assertEqual(res["stability"]["PASS"], 0)
-        self.assertEqual(res["stability"]["INCOMPLETE"], 1)
->>>>>>> origin/main
 
     def test_invalid_run_excluded_from_valid_and_mae(self):
         runs = [
