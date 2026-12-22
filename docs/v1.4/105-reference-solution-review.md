@@ -8,6 +8,13 @@ Một phiên bản đề có một lời giải chuẩn Python hoặc C++. Lời
 
 Test khớp được đánh dấu đã kiểm chứng. Với test lệch, giảng viên thấy đáp án đề xuất và output thực tế để rà lại đề, lời giải hoặc xóa test. Bộ test vẫn cần quyết định duyệt riêng. Kết quả chạy chỉ chứng minh hai output khớp trên input đã thử. Giảng viên chịu trách nhiệm về tính đúng của lời giải chuẩn.
 
+## Quy tắc chấm đã thống nhất cho MVP
+
+- Lời giải của giảng viên dùng để kiểm chứng đầu ra trước khi duyệt test. Khi chấm tính đúng, Judge dùng đáp án của bộ test đã duyệt.
+- Sinh viên được chọn thuật toán và cách viết. Hiệu năng được đánh giá theo giới hạn thời gian, bộ nhớ và tiêu chí công bố trong đề. Thời gian chạy bài mẫu không phải ngưỡng chấm.
+- AI đánh giá chất lượng mã theo rubric đã công bố. Độ giống với mã hoặc thuật toán của giảng viên không phải tiêu chí cho điểm.
+- MVP so đầu ra cho đề có một đáp án xác định trên mỗi input theo quy tắc so sánh của Judge. Đề chấp nhận nhiều đáp án hợp lệ cần bộ kiểm tra điều kiện đúng trước khi mở chấm tự động.
+
 ## Thay đổi cần rà
 
 - **Nghĩa · D1 và API.** Đề xuất lưu một lời giải theo revision_id, gồm ngôn ngữ, mã nguồn và phiên bản nội dung. Cho phép lưu hoặc thay thế khi còn nháp. Thay lời giải phải hủy trạng thái verified và selected phụ thuộc vào lời giải cũ trong cùng giao dịch. Sau duyệt, sửa qua revision mới.
@@ -21,3 +28,4 @@ Test khớp được đánh dấu đã kiểm chứng. Với test lệch, giản
 3. Kiểm tra lỗi biên dịch, timeout và Judge offline. Giảng viên thấy nguyên nhân, bộ test chưa đủ điều kiện vẫn bị chặn duyệt.
 4. Kiểm tra giảng viên khác và Student không đọc được lời giải hoặc output ẩn. Student chỉ chạy thử test công khai đã chọn của phiên bản đã duyệt.
 5. Dữ liệu Mock chỉ phục vụ test tích hợp. Trên staging, chỉ kết quả Native Judge thật qua sandbox đã kiểm tra mới có thể xác minh test Gemini. Khi chưa có Judge, giữ bản nháp và cho phép tiếp tục sau.
+6. Với cùng đề và bộ test đã duyệt, một bài dùng sắp xếp và một bài dùng phép so sánh đều đạt cùng điểm tính đúng nếu vượt qua toàn bộ test trong giới hạn đã công bố.
