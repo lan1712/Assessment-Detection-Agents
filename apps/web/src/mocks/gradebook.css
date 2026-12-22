@@ -1,3 +1,5 @@
+.comparison-reason { display: inline-block; max-width: 24ch; white-space: normal; line-height: 1.4; }
+
 .publication-dialog {
   width: min(500px, 94vw);
   max-height: 90dvh;
@@ -14,6 +16,8 @@
 .publication-dialog h2 { margin: 6px 0; }
 .publication-dialog p:not(.eyebrow, .field-error) { color: var(--text-soft); margin: 0; line-height: 1.5; }
 .publication-dialog fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.publication-dialog:has(.mock-pair) { width: min(740px, 94vw); }
+.publication-dialog li + li { margin-top: 10px; }
 .publication-dialog ol { padding-left: 20px; margin: 6px 0 12px; }
 .publication-dialog .field, .publication-dialog select { min-width: 0; width: 100%; }
 .publication-dialog .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

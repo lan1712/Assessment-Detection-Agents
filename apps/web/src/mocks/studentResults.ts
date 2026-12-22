@@ -35,7 +35,7 @@ export const presentation = {
   WAITING_DEADLINE: ['Waiting for deadline', 'pending', 'Grading is complete. Your score can be published once the deadline passes.'],
   PENDING_REVIEW: ['Pending review', 'pending', 'Your lecturer needs to review this result before publication.'],
   HELD: ['On hold', 'neutral', 'Your lecturer has paused publication.'],
-  MEET_LECTURER: ['Meet lecturer', 'pending', 'Contact your lecturer to arrange a meeting.'],
+  MEET_LECTURER: ['Meet lecturer', 'pending', 'Gặp giảng viên để vấn đáp'],
   FAILED: ['Processing failed', 'danger', 'Contact your lecturer for help. You do not need to resubmit.'],
   PUBLISHED: ['Published', 'positive', ''],
 } satisfies Record<StudentResult['status'], [string, StatusTone, string]>

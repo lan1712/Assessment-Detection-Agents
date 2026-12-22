@@ -12,6 +12,7 @@ import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { MatchedCodeViewer } from './components/MatchedCodeViewer.tsx'
 import { ReviewForm } from './components/ReviewForm.tsx'
+import { ReportPair } from '../../../mocks/PairComparison.tsx'
 import { SimilarityReport } from './components/SimilarityReport.tsx'
 import { VivaQuestions } from './components/VivaQuestions.tsx'
 import { getMockReviewState, getMockSimilarityReport, getMockSubmissionDetail, getMockVivaQuestions } from './submissionReview.mock.api.ts'
@@ -79,7 +80,9 @@ function MockReview() {
       <div><span>Language</span><strong>{detail.language === 'cpp' ? 'C++' : 'Python'}</strong></div>
       <div><span>Test verdict</span><strong>{verdictLabel}</strong></div>
     </div>
-    <div id="similarity" tabIndex={-1}><SimilarityReport report={similarity} /></div>
+    <div id="similarity" tabIndex={-1}><SimilarityReport report={similarity} />
+      <ReportPair detail={detail} report={similarity} />
+    </div>
     <div className="review-grid">
       <div className="review-main-column">
         <Panel title="Test case results" description="Synthetic test outcomes · no code is run by this page.">

@@ -3,6 +3,17 @@ import type { GradebookRow } from '../shared/api/v2/types.ts'
 import { normalize } from '../shared/normalize.ts'
 import type { readSchedule } from './deliveries.ts'
 import type { Receipt } from './languages.ts'
+import { presentation } from './studentResults.ts'
+
+export const riskLabels = {
+  low: 'Low', medium: 'Medium', high: 'High', unknown: 'Not assessed',
+  NO_PEER: 'Không có bài cùng ngôn ngữ để so sánh', PROVIDER_ERROR: 'Lỗi dịch vụ so sánh',
+}
+
+export function reviewLabel(row: Grade) {
+  const status = row.held ? 'HELD' : row.status
+  return status === 'PENDING_REVIEW' ? 'Chờ giảng viên duyệt' : presentation[status][0]
+}
 
 export type Context = { delivery: string; assignment: string; title: string; room: string; className: string; deadline?: string }
 export type Grade = Context & Omit<GradebookRow, 'submission_id' | 'student_id' | 'revision'> & { assessment?: Assessment }

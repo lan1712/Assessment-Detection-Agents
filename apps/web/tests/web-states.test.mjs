@@ -123,3 +123,70 @@ test('editor exposes only editable regions as inputs and renders code as text', 
   assert.doesNotMatch(render({ ...config, editable_lines: [] }), /<textarea/)
   assert.match(render({ ...config, template: '', editable_lines: [] }), /<textarea/)
 })
+
+test('high-risk Mock review shows two lecturer-only walkthroughs and gates publication', async () => {
+  const { PublicationDialog } = await vite.ssrLoadModule('/src/mocks/PublicationDialog.tsx')
+  const { presentation, ownResults } = await vite.ssrLoadModule('/src/mocks/studentResults.ts')
+  const assessment = { scenario: 'high', proposed: 9, revision: 1, held: false }
+  const render = (language, scenario = 'high') => renderToStaticMarkup(createElement(PublicationDialog,
+    { row: { language, assessment: { ...assessment, scenario }, status: 'MEET_LECTURER' } }))
+  for (const language of ['python', 'cpp']) {
+    const html = render(language)
+    assert.match(html, /not the submitted code/)
+    assert.equal(html.match(/Expected answer/g)?.length, 2)
+    assert.match(html, /Line 2/)
+    assert.match(html, /Line 3/)
+    assert.match(html, language === 'python' ? /print\(total\)/ : /std::cout/)
+    assert.match(html, /required[^>]*name="viva"/)
+    assert.match(html, /type="submit"[^>]*disabled/)
+  }
+  for (const scenario of ['medium', 'low', 'NO_PEER']) {
+    assert.doesNotMatch(render('cpp', scenario), /Expected answer|name="viva"|type="submit"[^>]*disabled/)
+  }
+  const [row] = ownResults([{ id: 'a' }], [{ assignmentId: 'a', student: 's', assessment }], 's')
+  assert.deepEqual(row.result, { status: 'MEET_LECTURER' })
+  assert.equal(presentation[row.result.status][2], 'Gặp giảng viên để vấn đáp')
+})
+
+test('Mock gradebook pairs identify synthetic peers and highlight both sides only for scored scenarios', async () => {
+  const { PublicationDialog } = await vite.ssrLoadModule('/src/mocks/PublicationDialog.tsx')
+  function review(scenario, language) {
+    const row = { language, status: 'PENDING_REVIEW', student_code: 'demo01', assessment: { scenario, proposed: 8, revision: 1 } }
+    return renderToStaticMarkup(createElement(PublicationDialog, { row }))
+  }
+  for (const [risk, percent] of [['high', 87], ['medium', 43], ['low', 12]]) {
+    for (const lang of ['cpp', 'python']) {
+      const html = review(risk, lang)
+      assert.ok(html.includes(percent + '%'), risk)
+      assert.ok(html.includes('REF-' + lang.toUpperCase()))
+      assert.match(html, /demo01/)
+      assert.match(html, /not the submitted code/)
+      assert.equal(html.match(/<figure/g)?.length, 2)
+      assert.ok(html.match(/<mark/g)?.length >= 2)
+    }
+  }
+  assert.doesNotMatch(review('NO_PEER', 'cpp'), /REF-|%|<mark/)
+})
+
+test('Similarity & Viva pairs preserve separate line numbers, reject invalid evidence and skip missing reports', async () => {
+  const { submissionReviewFixtures, similarityFixtures } = await vite.ssrLoadModule('/src/mocks/fixtures/submissionReviews.ts')
+  const { ReportPair } = await vite.ssrLoadModule('/src/mocks/PairComparison.tsx')
+  const id = 'submission-synthetic-02'
+  const detail = submissionReviewFixtures[id]
+  const report = similarityFixtures[id]
+  const show = (data, source = detail) => renderToStaticMarkup(createElement(ReportPair, { detail: source, report: data }))
+  const html = show(report)
+  assert.match(html, /Synthetic Student 02/)
+  assert.match(html, /Synthetic reference B/)
+  assert.match(html, /Lines 5–8, 12–14/)
+  assert.match(html, /Lines 6–9, 13–15/)
+  assert.equal(html.match(/<mark/g)?.length, 14)
+  assert.equal(html.match(/<mark><small[^>]*>\d+<\/small>int main/g)?.length, 2)
+  for (const bad of [{ similarity_percent: 101 }, { matched_ranges: [{start_line: 0, end_line: 8}] },
+    { matched_ranges: [{ start_line: 2, end_line: 99 }] }]) {
+    assert.doesNotMatch(show({ ...report, ...bad }), /<mark|%/)
+  }
+  assert.equal(show(null), '')
+  assert.equal(show(report, submissionReviewFixtures['submission-synthetic-01']), '')
+  assert.equal(show(similarityFixtures['submission-synthetic-04'], submissionReviewFixtures['submission-synthetic-04']), '')
+})

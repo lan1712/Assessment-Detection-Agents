@@ -11,6 +11,7 @@ import type { GradebookRow } from '../lecturer.types.ts'
 import { gradebookDelay, publicationTone } from '../lecturerPresentation.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
+import { similarityFixtures } from '../../../mocks/fixtures/submissionReviews.ts'
 import { getMockGradebook } from './gradebook.mock.api.ts'
 import { filterSubmissions, riskCounts } from './submissionFilters.ts'
 import { AssignmentBrowser } from './AssignmentBrowser.tsx'
@@ -117,7 +118,13 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
     { key: 'student', label: 'Student', render: row => <><strong>{row.learner}</strong>
       {row.mockEvidence && <StatusBadge tone="info">Mock data</StatusBadge>}
       {!assignment && <span className="table-subtext">{row.assignmentTitle}</span>}</> },
-    { key: 'risk', label: 'Similarity risk', render: row => <StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge> },
+    { key: 'risk', label: 'Similarity risk', render: row => {
+      const report = !assignment && similarityFixtures[row.id]
+      return <><StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge>
+        {report && report.similarity_percent !== null && report.compared_with &&
+          <span className="table-subtext">{report.similarity_percent}% vs {report.compared_with}</span>}
+      </>
+    } },
     { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
     { key: 'evidence', label: 'Review', render: row => <div className="evidence-links">
       <Link className="text-link" state={{ fromEvidence: true }} to={reviewPath(row) + '#similarity'}>Similarity</Link>

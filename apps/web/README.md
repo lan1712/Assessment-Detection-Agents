@@ -212,6 +212,10 @@ Open Gradebook from the sidebar or a delivery schedule row. The latter selects t
 
 ## Step 36.12: Publication workflow (Mock only)
 
+**37.3.5 · Pair comparison (Lecturer Mock).** In Similarity & Viva, choose Array basics → Synthetic Student 02 → Similarity. Compare 87% against Synthetic reference B, including lines 5–8 and 12–14 against 6–9 and 13–15. In Gradebook → Review, assessed C++ and Python receipts use fixed example references (12%, 43%, 87% for Low, Medium, High). NO_PEER has no percentage or pair. Neither view scans code or attributes a match to a real classmate.
+
+**37.3.4 · In-person Viva.** Save a High mock assessment, then reopen **Gradebook → Review**. The lecturer sees two questions with expected answers and numbered Python or C++ sample lines. Mock receipts do not store source: this example is not evidence from the submission. KEEP and ADJUST require confirmation again when switching decisions. Before publication the Student result shows “Gặp giảng viên để vấn đáp” without a score. This is UI separation only: browser storage is shared, not a security boundary.
+
 Use separate Lecturer and Student tabs in the same browser profile and origin. Use synthetic data only. Open a submitted row in **Gradebook → Review**, not View examples or Review demo. Pick a synthetic scenario and proposed score, then save. Reopen Review for each decision. Student **My results** updates across tabs and after refresh.
 
 - Hold blocks publication until released. Keep publishes the proposed score. Adjust and Revoke require a private reason, validated but deliberately not persisted. Feedback is visible only with a published score. High risk requires confirmation of an in-person Viva on every publication. No peer has no risk rating and requires manual review.

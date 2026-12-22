@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { mockOverlap } from './PairComparison.tsx'
 import { runDue } from './publicationStore.ts'
 import { PublicationDialog } from './PublicationDialog.tsx'
 import { Link, useSearchParams } from 'react-router'
@@ -13,12 +14,9 @@ import { readSchedule } from './deliveries.ts'
 import { useMockStore } from './useMockStore.ts'
 import { labels } from './languages.ts'
 import { presentation } from './studentResults.ts'
-import { lecturerRows, filterGrades, queues, exampleGrades, type Context, type Grade } from './gradebook.ts'
+import { lecturerRows, filterGrades, queues, exampleGrades, riskLabels, reviewLabel, type Context, type Grade } from './gradebook.ts'
 import './studentAssignments.css'
 import './gradebook.css'
-
-const riskLabels = { low: 'Low', medium: 'Medium', high: 'High', NO_PEER: 'No peer',
-  PROVIDER_ERROR: 'Check unavailable', unknown: 'Not assessed' }
 
 function choices(rows: Context[], key: 'room' | 'assignment') {
   const names = new Map(rows.map(row => [row[key], key === 'room' ? row.className : row.title]))
@@ -91,15 +89,16 @@ export default function LecturerGradebook() {
     { key: 'assignment', label: 'Assignment', render: row => <>{assignments.get(row.assignment)}
       <span className="table-subtext">{rooms.get(row.room)}</span>
       {row.deadline && <span className="table-subtext">Due {formatDateTime(row.deadline)}</span>}</> },
-    { key: 'risk', label: 'Similarity', render: row => <StatusBadge
+    { key: 'risk', label: 'Similarity', render: row => row.reason
+      ? <span className="comparison-reason">{riskLabels[row.reason]}</span> : <StatusBadge
       tone={row.risk === 'high' ? 'danger' : row.risk === 'medium' ? 'pending' : row.risk === 'low' ? 'info' : 'neutral'}>
-      {riskLabels[row.reason ?? row.risk ?? 'unknown']}</StatusBadge> },
+      {riskLabels[row.risk ?? 'unknown'] + (row.assessment && row.risk ? ' · ' + mockOverlap[row.risk] + '% mock' : '')}</StatusBadge> },
     { key: 'proposed', label: 'Proposed', render: row => formatScore(row.proposed_score) },
     { key: 'final', label: 'Final', render: row => row.status === 'PUBLISHED'
       ? <strong>{formatScore(row.final_score)}</strong> : '—' },
     { key: 'status', label: 'Publication', render: row => {
-      const [label, tone] = presentation[row.held ? 'HELD' : row.status]
-      return <><StatusBadge tone={tone}>{label}</StatusBadge>
+      const [, tone] = presentation[row.held ? 'HELD' : row.status]
+      return <><StatusBadge tone={tone}>{reviewLabel(row)}</StatusBadge>
         {row.status === 'MEET_LECTURER' && <span className="table-subtext">Viva required</span>}
         {row.status === 'PUBLISHED' && row.publication_method === 'AUTO' && <span className="table-subtext">Automatic</span>}</>
     } },
