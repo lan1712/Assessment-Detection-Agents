@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, Link, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
+import { createBrowserRouter, matchPath, Link, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
 import { AuthPage } from './features/auth/pages/AuthPage.tsx'
 import { useAuth } from './features/auth/useAuth.ts'
 import { AppShell, WorkspaceError } from './layouts/AppShell.tsx'
+import { isUuid } from './shared/api/v2/response.ts'
 import { V2Overview } from './app/V2Overview.tsx'
 import { homeFor } from './app/navigation.ts'
 import { StudentDashboard } from './features/student/StudentDashboard.tsx'
@@ -24,6 +25,9 @@ import { JobMonitoringPage } from './features/lecturer/jobs/JobMonitoringPage.ts
 import { FeedbackState } from './shared/components/FeedbackState.tsx'
 
 const DeliveryWorkspace = lazy(() => import('./mocks/DeliveryWorkspace.tsx'))
+const V2Submission = lazy(() => import('./features/student/submissions/V2Submission.tsx'))
+const V2Gradebook = lazy(() => import('./features/lecturer/gradebook/V2Gradebook.tsx'))
+const V2Assignments = lazy(() => import('./features/lecturer/assignments/v2/Assignments.tsx'))
 const V2Classes = lazy(() => import('./features/classes/V2Classes.tsx'))
 const ClassWorkspace = lazy(() => import('./mocks/ClassWorkspace.tsx'))
 const LanguageWorkspace = lazy(() => import('./mocks/LanguageWorkspace.tsx'))
@@ -52,15 +56,28 @@ function WorkspaceRoutes() {
   }
 
   if (workspace === 'v2') {
+    const deliveryId = matchPath('/student/assignments/:deliveryId', location.pathname)?.params.deliveryId
     const home = homeFor(user.role)
     const denied = location.pathname.startsWith(user.role === 'student' ? '/lecturer' : '/student')
     return <AppShell>
       {location.pathname === '/' ? <Navigate replace to={home} />
         : denied || location.pathname === '/403' ? <WorkspaceError role={user.role} code={403} />
+        : v2 && user.role === 'student' && isUuid(deliveryId)
+          ? <Suspense fallback={<p role="status">Loading assignment…</p>}>
+              <V2Submission key={user.id + deliveryId} api={v2} id={deliveryId} />
+            </Suspense>
+        : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva'].includes(location.pathname)
+          ? <Suspense fallback={<p role="status">Loading gradebook…</p>}>
+              <V2Gradebook key={user.id + location.pathname} api={v2} evidence={location.pathname.endsWith('/similarity-viva')} />
+            </Suspense>
+        : v2 && user.role === 'lecturer' && ['/lecturer/assignments', '/lecturer/assignments/new'].includes(location.pathname)
+          ? <Suspense fallback={<p role="status">Loading assignments…</p>}>
+              <V2Assignments key={user.id} api={v2} create={location.pathname.endsWith('/new')} />
+            </Suspense>
         : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">Loading classes…</p>}>
             <V2Classes key={user.id} api={v2} role={user.role} />
           </Suspense>
-        : v2 && (location.pathname === home || (user.role === 'student' && location.pathname === '/student/assignments')) ? <V2Overview key={user.id} api={v2} role={user.role} />
+        : v2 && (location.pathname === home || (user.role === 'student' && ['/student/assignments', '/student/submit'].includes(location.pathname))) ? <V2Overview key={user.id} api={v2} role={user.role} />
         : <section className="panel workspace-error">
             <h1>Not available in TV5 v2 yet</h1>
             <p>This page is not connected to the v2 API.</p>

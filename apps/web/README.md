@@ -2,6 +2,38 @@
 
 One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
+## 37.3.13 · Lecturer similarity, Viva and publication (TV5 v2)
+
+In Gradebook or Similarity & Viva, select a class and delivery, then **Review** beside a student. The URL identifies the submission, not the source or draft feedback. Refresh retrieves current evidence from the staging Worker; unsaved input and Viva confirmation are not persisted.
+
+- Select a comparison by student code and percentage. Highlighted ranges are read-only, with source and peer oriented to the selected student. A missing peer differs from a failed scan. Only a confirmed NO_PEER result can use the single-submission exception.
+- For high risk, check 2–3 questions, expected answers and referenced lines. Confirm the oral Viva only after conducting it. Holding a score prevents publication; releasing a low-risk hold can restore eligibility for automatic publication.
+- Keep the proposed score or adjust to 0–10 (up to two decimals) with a private reason. Use **Feedback for student** for the separate public comment. Confirm publication for the indicated student. After an uncertain or stale write, refresh and inspect the current status instead of resending. Published results are read-only here.
+- Synthetic local example: two students submit the same supported Python sample in one delivery. Start Grade Now and run the staging scheduled handler. Review each student separately. Mock similarity and Viva evidence do not constitute a misconduct finding.
+
+## 37.3.12 · Lecturer Gradebook and Grade Now (TV5 v2)
+
+Use the synthetic staging Worker from 37.3.10. Go to Lecturer → Gradebook and select a class and delivery, or choose **Open gradebook** beside an existing delivery in Assignments. Search by student code. Proposed scores are not published scores.
+
+- Before the current deadline, a scheduled or open delivery can change its local deadline and AUTO/MANUAL mode. Save or refresh to discard edits before grading.
+- **Grade Now** previews the class, assignment and recipient counts. Confirming closes submissions immediately, including for students who have not submitted. Cancel leaves the delivery unchanged. A closed but ungraded delivery with submissions can still be graded. Refresh after a stale preview or an uncertain write; the UI never repeats a write automatically.
+- The backend scheduled handler must run to process the batch. The UI reads the gradebook and batch every three seconds during active grading for up to 20 additional checks. Use **Refresh gradebook** for new arrivals, automatic batches, later publication or a stopped poll. Waiting for deadline, pending review and Viva required are not publication. Open Review on an individual row for publication.
+
+## 37.3.11 · Student solution and receipt (TV5 v2)
+
+Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the delivery ID. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate in-memory drafts. A template requires the original line count and unchanged locked lines.
+
+Run code accepts two integers from −1000 to 1000. Run public tests reports a percentage, not a grade. Both use the staging simulator, which matches known samples and never executes uploaded code. Submit solution sends the current editor contents once after confirmation. Save the returned receipt ID before leaving: on reload the result endpoint confirms prior submission but does not return the receipt ID. If submission is uncertain, check status rather than resending it.
+
+## 37.3.10 · Assignments, verified tests and class delivery
+
+Use the TV5 v2 settings below with the **staging Worker running locally** (apps/backend/staging/worker.mjs), not the narrower local-v14-worker.mjs (#106). Keep VITE_STAGE_AUTH=0 for the TV5 UI. Use only synthetic accounts in separate browser profiles. No Gemini call or code execution is part of this workflow.
+
+1. Add students to a class before delivery. Lecturer → Create assignment → Use sum sample. The backend accepts plain text only; rich HTML stays in Mock. Choose C++, Python or both. Leave templates blank for free editing or set editable line ranges like 2-4, 7. Use compatible sample code when testing: staging rejects arbitrary submissions.
+2. Set unique rubric keys and a total of 10.00 points. Save draft. The server returns revision IDs; there is no revision-detail endpoint to restore the authoring form. Search by title in Assignments and open a revision to retrieve its test set after reload.
+3. Generate Mock tests, delete unwanted draft cases, select 1–10 verified tests with at least one PUBLIC case and approve. Approval locks that revision. Test generation is limited to the backend's sample catalog. Only the sum problem can be delivered by this simulator.
+4. Select a class, opening time and future deadline (local time), then choose MANUAL or AUTO. Confirm delivery; current members receive it. Refresh deliveries before repeating an uncertain write. Student → My assignments lists the delivery ID, schedule and status, not hidden test cases.
+
 ## 37.3.9 · TV5 v2 classrooms
 
 Enable TV5 v2 as described below. The Mock classrooms remain separate: a Mock code cannot join an API class. Use separate browser profiles for Lecturer and Student because the server refresh cookie is shared across tabs.
@@ -28,7 +60,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 53738 --strictPort
 
 TV5_DEV_BACKEND is a shell variable for the Vite proxy, default http://127.0.0.1:3000. It applies to auth, assignments and v2. Use a trusted local target only. Restart Vite when changing flags. A deployed build needs its own same-origin reverse proxy, not the Vite dev server.
 
-Priority: explicit mock → API staging (VITE_STAGE_AUTH=1) → TV5 v2 (VITE_TV5_V2=1) → existing v1. The v2 overview reads only the signed-in lecturer's classes or student's deliveries. Delivery ID and delivery status are not assignment title or personal grading status. Routes outside the overview, assignment list and classroom tools show an unavailable message; there is no fallback to v1 assignments or Mock. Clear TV5_DEV_BACKEND and VITE_TV5_V2 when returning to the default v1 backend.
+Priority: explicit mock → API staging (VITE_STAGE_AUTH=1) → TV5 v2 (VITE_TV5_V2=1) → existing v1. The v2 overview reads only the signed-in lecturer's classes or student's deliveries. Delivery ID and delivery status are not assignment title or personal grading status. Routes outside the overview, assignment, delivery and classroom tools show an unavailable message; there is no fallback to v1 assignments or Mock. Clear TV5_DEV_BACKEND and VITE_TV5_V2 when returning to the default v1 backend.
 
 Smoke: sign in with a synthetic account, reload the overview, visit the other role's route (403), then sign out and reload. Only the account ID, role and mode are kept in the API tab marker. Cookie renewal must match that identity. Expired sessions return to login; a forbidden list does not end a valid session.
 

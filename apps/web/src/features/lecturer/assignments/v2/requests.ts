@@ -1,0 +1,54 @@
+import { useEffect, useRef, useState } from 'react'
+import { ApiError } from '../../../../shared/api/errors.ts'
+import { InputError } from './model.ts'
+
+export function useAction() {
+  const lock = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run(action: () => Promise<void>) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    try { await action() }
+    catch (cause) { setError(message(cause)) }
+    finally { lock.current = false; setBusy(false) }
+  }
+  return { busy, error, run, clear: () => setError('') }
+}
+
+export function useList<T>(read: (signal: AbortSignal) => Promise<T>) {
+  const [value, setValue] = useState<T>()
+  const [error, setError] = useState('')
+  const [version, bump] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    setValue(undefined)
+    setError('')
+    void read(signal).then(next => {
+      if (!signal.aborted) setValue(next)
+    }).catch(cause => { if (!signal.aborted) setError(message(cause)) })
+    return () => controller.abort()
+  }, [read, version])
+  return { value, error, reload: () => bump(n => n + 1) }
+}
+
+function message(error: unknown) {
+  if (error instanceof InputError) return error.message
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'SYNTHETIC_SAMPLE_REQUIRED': return 'This simulator does not support that problem. Use the sum sample.'
+      case 'LIMIT_REACHED': case 'NO_MORE_TESTS': return 'No more sample tests are available for this revision.'
+      case 'NO_RECIPIENTS': return 'Add students to the class before delivery.'
+      case 'INVALID_TEST_SET': return 'Choose verified Mock tests including at least one public test.'
+      case 'STALE_PREVIEW': case 'IMMUTABLE': return 'This revision is no longer editable. Refresh assignments.'
+      case 'SESSION_RENEWED': return 'Session renewed. Please submit again.'
+    }
+    if (error.status === 403) return 'You do not have access to this resource.'
+    if (error.status === 404) return 'Resource unavailable. Check the selected revision and v2 Worker.'
+    if (error.status === 422 || error.status === 400) return 'Check the submitted values and test limits.'
+  }
+  return 'Could not confirm the result. Refresh the list before trying again.'
+}

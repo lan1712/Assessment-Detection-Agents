@@ -1,0 +1,5 @@
+.v2-comparison .code-panel { min-width: 0; }
+.v2-comparison pre { max-height: 28rem; }
+.v2-question { padding: 1rem 0; overflow-wrap: anywhere; }
+.v2-question + .v2-question { border-top: 1px solid var(--border); }
+.v2-question p { margin: .4rem 0 0; }

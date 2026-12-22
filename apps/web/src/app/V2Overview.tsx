@@ -46,7 +46,7 @@ export function V2Overview({ api, role }: { api: V2Client; role: UserRole }) {
         : <DataTable rows={data.rows} getRowKey={row => row.id}
           emptyTitle="No assignments yet" emptyMessage="Assignments shared with you will appear here."
           columns={[
-            { key: 'id', label: 'Delivery ID', render: row => row.id },
+            { key: 'id', label: 'Delivery ID', render: row => <Link className="text-link" to={'/student/assignments/' + row.id}>{row.id}</Link> },
             { key: 'status', label: 'Delivery status', render: row => row.status },
             { key: 'opens', label: 'Opens', render: row => formatDateTime(row.opens_at) },
             { key: 'deadline', label: 'Due date', render: row => formatDateTime(row.deadline_at) },
