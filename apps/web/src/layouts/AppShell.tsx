@@ -35,11 +35,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [])
   if (!user) return null
   const role: UserRole = user.role
-  const baseGroups = role === 'student' ? studentNavigation : lecturerNavigation
+  const staging = mode === 'api' && import.meta.env.VITE_STAGE_AUTH === '1'
+  const baseGroups: typeof lecturerNavigation = staging ? [{
+    label: 'Staging v1.4',
+    items: role === 'student'
+      ? [{ to: '/student/dashboard', label: 'Bài tập của tôi', icon: '▤' }]
+      : [
+          { to: '/lecturer', end: true, label: 'Lớp và đề bài', icon: '▤' },
+          { to: '/lecturer/gradebook', label: 'Bảng điểm', icon: '▦' },
+        ],
+  }] : role === 'student' ? studentNavigation : lecturerNavigation
   const groups = mode !== 'mock' ? baseGroups : baseGroups.map((group, index) =>
     index === 0 ? { ...group, items: [...group.items, {
       label: role === 'student' ? 'My classes' : 'Classrooms', to: '/' + role + '/classes', icon: '▥',
     }, ...(role === 'lecturer' ? [{ label: 'Class deliveries', to: '/lecturer/deliveries', icon: '\u25a7' }] : [])] } : group)
+
 
   const handleLogout = async () => {
     if (warning && !window.confirm(warning)) return
@@ -64,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClick={() => drawer.current?.showModal()}>Menu</button>
         <Link aria-label="Codentity AI home" className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : 'Auth PoC API'}</span>
+          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : import.meta.env.VITE_STAGE_AUTH==='1' ? 'D1 · MOCK' : 'Auth PoC API'}</span>
           <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button"><span aria-hidden="true">{isDark ? '☀' : '◐'}</span><span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span></button>
           <button className="button button-secondary logout-button" disabled={loading} onClick={handleLogout} type="button">Log out</button>
         </div>
