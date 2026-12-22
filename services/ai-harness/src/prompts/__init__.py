@@ -17,9 +17,9 @@ _TOOL_FIELDS = {
 }
 
 
-def build_prompt(method: str, inputs: dict[str, Any]) -> str:
+def build_prompt(method: str, inputs: dict[str, Any], *, instructions: str = _INSTRUCTIONS) -> str:
     selected = build_evidence(method, inputs)
-    prompt = {"instructions": _INSTRUCTIONS, "method": method, "data": selected}
+    prompt = {"instructions": instructions, "method": method, "data": selected}
     if method == "C":
         prompt["tool_results"] = {
             tool: selected.pop(field) for tool, field in _TOOL_FIELDS.items()

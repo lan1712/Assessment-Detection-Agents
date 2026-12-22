@@ -29,7 +29,7 @@ export function validRubric(value: unknown): value is RubricCriterion[] {
     if (score <= 0) return false;
     cents += score;
   }
-  return cents === 1000;
+  return cents === 1000 && keys.has('correctness');
 }
 
 export function validMetadata(body: Record<string, unknown>, partial: boolean): boolean {

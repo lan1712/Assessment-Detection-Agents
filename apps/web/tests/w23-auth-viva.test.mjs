@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import bcrypt from 'bcryptjs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter, Route, Routes } from 'react-router'
 import { tsImport } from 'tsx/esm/api'
 import { createServer } from 'vite'
 
@@ -20,7 +19,9 @@ async function loadWeb(t, baseUrl) {
     server: { middlewareMode: true, hmr: false, watch: null },
   })
   t.after(() => vite.close())
-  return path => vite.ssrLoadModule('/src/' + path)
+  return path => vite.ssrLoadModule(path === '@react-router'
+    ? '/tests/fixtures/react-router.ts'
+    : '/src/' + path)
 }
 
 test('loginWithApi reads login and me from the local Auth router', async t => {
@@ -53,24 +54,57 @@ test('loginWithApi reads login and me from the local Auth router', async t => {
     { status: 401, code: 'INVALID_CREDENTIALS' })
 })
 
-test('Viva fixture appears in lecturer review and stays out of student assignment details', async t => {
+test('Lecturer-only Viva prompts and expected answers stay out of student assignment details', async t => {
   const load = await loadWeb(t, '/')
-  const { SubmissionReviewPage } = await load('features/lecturer/submissions/SubmissionReviewPage.tsx')
-  const { AssignmentDetailPage } = await load('features/student/assignments/AssignmentDetailPage.tsx')
-  const { vivaQuestions } = await load('mocks/fixtures/viva.ts')
-  function render(component, path, url) {
+  const { MemoryRouter, Route, Routes } = await load('@react-router')
+  const { VivaQuestions } = await load('features/lecturer/submissions/components/VivaQuestions.tsx')
+  const { AssignmentDetailPage, AssignmentDetailContent } = await load('features/student/assignments/AssignmentDetailPage.tsx')
+  const { AuthContext } = await load('features/auth/AuthProvider.tsx')
+  const { getMockVivaQuestions } = await load('features/lecturer/submissions/submissionReview.mock.api.ts')
+  const vivaQuestions = await getMockVivaQuestions('submission-synthetic-02', { delayMs: 0 })
+  function render(component, path, url, authValue = null) {
+    const route = createElement(Routes, null, createElement(Route, { path, element: createElement(component) }))
     return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [url] },
-      createElement(Routes, null, createElement(Route, { path, element: createElement(component) }))))
+      authValue ? createElement(AuthContext.Provider, { value: authValue }, route) : route))
   }
-  const review = render(SubmissionReviewPage, '/lecturer/submissions/:submissionId', '/lecturer/submissions/demo-01')
-  const detail = render(AssignmentDetailPage, '/student/assignments/:assignmentId', '/student/assignments/assignment-01')
-  assert.match(detail, /Problem statement/)
-  assert.match(review, /Viva prompts/)
+  const authValue = {
+    mode: 'api', user: { id: 'synthetic-student', username: 'student.demo', displayName: 'Synthetic Student', role: 'student' },
+    accessToken: 'synthetic-token', loading: false, error: null, statusMessage: null,
+    signIn: async () => {}, registerDemo: async () => {}, signOut: async () => {}, clearError: () => {}, clearStatus: () => {},
+  }
+  const review = renderToStaticMarkup(createElement(VivaQuestions, { questions: vivaQuestions }))
+  const loading = render(AssignmentDetailPage, '/student/assignments/:assignmentId', '/student/assignments/assignment-01', authValue)
+  const detail = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/student/assignments/synthetic-assignment'] },
+    createElement(AssignmentDetailContent, { detail: {
+    assignment: { id: 'synthetic-assignment', title: 'Synthetic assignment', language: 'cpp', status: 'OPEN', deadline_at: null },
+    statement: 'Solve the synthetic sample problem.', template_code: '',
+    test_cases: [
+      { input_text: 'public input', expected_output: 'public output', is_public: true },
+      { input_text: 'hidden input', expected_output: 'hidden output', is_public: false },
+    ], rubric: [],
+  } })))
+  assert.match(loading, /Loading assignment/)
+  assert.match(detail, /Solve the synthetic sample problem/)
+  assert.match(detail, /public input/)
+  assert.doesNotMatch(detail, /hidden input|hidden output/)
+  assert.match(review, /Viva questions/)
   assert.ok(vivaQuestions.length >= 2 && vivaQuestions.length <= 3)
   assert.equal(new Set(vivaQuestions).size, vivaQuestions.length)
   for (const question of vivaQuestions) {
-    const item = renderToStaticMarkup(question)
-    assert.ok(question.trim() && review.includes(item))
-    assert.ok(!detail.includes(item))
+    assert.ok(question.question.trim() && review.includes(question.question))
+    assert.ok(question.expected_answer.trim() && review.includes(question.expected_answer))
+    assert.ok(!detail.includes(question.question) && !detail.includes(question.expected_answer))
   }
+})
+
+test('assignment wizard invalidates progress from the first affected step', async t => {
+  const load = await loadWeb(t, '/')
+  const { invalidateWizardProgress, assignmentDraftResumeStep } = await load('features/lecturer/assignments/assignmentWizardProgress.ts')
+  assert.equal(invalidateWizardProgress(3, 0), 0, 'changing basic info returns the wizard to step 1')
+  assert.equal(invalidateWizardProgress(3, 1), 1, 'changing test cases returns the wizard to step 2')
+  assert.equal(invalidateWizardProgress(2, 2), 2, 'changing rubric preserves access through the rubric step')
+  assert.equal(invalidateWizardProgress(0, 1), 0, 'progress never advances when invalidated')
+  assert.equal(assignmentDraftResumeStep(0, 2), 1, 'missing test cases must be completed before a saved rubric')
+  assert.equal(assignmentDraftResumeStep(2, 0), 2, 'configured test cases resume at rubric')
+  assert.equal(assignmentDraftResumeStep(2, 2), 3, 'a fully configured draft resumes at review')
 })

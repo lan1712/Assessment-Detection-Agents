@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { UserRole } from '../../../app/navigation.ts'
 import { useAuth } from '../useAuth.ts'
 
@@ -7,9 +7,11 @@ type AuthPageProps = { mode: 'login' | 'register' }
 
 export function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === 'register'
-  const { mode: authMode, signIn, registerDemo, error, loading, clearError } = useAuth()
+  const navigate = useNavigate()
+  const { mode: authMode, signIn, registerDemo, error, statusMessage, loading, clearError, clearStatus } = useAuth()
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
+  const [studentCode, setStudentCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [showPasswordError, setShowPasswordError] = useState(false)
@@ -18,12 +20,16 @@ export function AuthPage({ mode }: AuthPageProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     clearError()
+    clearStatus()
     if (isRegister && password !== confirmation) {
       setShowPasswordError(true)
       return
     }
     try {
-      if (isRegister) await registerDemo(name, username, password, role)
+      if (isRegister) {
+        await registerDemo(name, username, password, role, studentCode)
+        if (authMode === 'api') navigate('/login', { replace: true })
+      }
       else await signIn(username, password, role)
     } catch {
       // AuthProvider exposes a safe message for the form.
@@ -47,20 +53,24 @@ export function AuthPage({ mode }: AuthPageProps) {
         <div className="auth-card">
           <span className="auth-kicker">{isRegister ? 'CREATE YOUR ACCOUNT' : 'WELCOME BACK'}</span>
           <h2>{isRegister ? 'Get started' : 'Sign in to your workspace'}</h2>
-          <p className="auth-subtitle">{isRegister ? 'Create a demo profile to preview the registration flow.' : 'Enter your username and password to continue.'}</p>
-          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'The Auth PoC does not expose registration. Switch to mock mode to preview this flow.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
+          <p className="auth-subtitle">{import.meta.env.VITE_STAGE_AUTH === '1'
+            ? 'Staging · Use the issued demo credentials only. Never enter real names, student IDs or personal passwords.'
+            : isRegister ? authMode === 'api' ? 'Register a Student account with the Auth PoC.' : 'Create a synthetic demo profile to preview registration.' : 'Enter your username and password to continue.'}</p>
+          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'Registration creates a Student account through the Auth PoC. Use synthetic information.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
           {error && <div className="auth-error" role="alert">{error}</div>}
+          {statusMessage && <div className="auth-success" role="status">{statusMessage}</div>}
           <form className="auth-form" onSubmit={handleSubmit}>
             {isRegister && <label className="auth-field">Full name<input autoComplete="name" onChange={(event) => setName(event.target.value)} placeholder="e.g. Alex Nguyen" required value={name}/></label>}
             <label className="auth-field">Username<input autoComplete="username" onChange={(event) => { setUsername(event.target.value); clearError() }} placeholder="Enter your username" required value={username}/></label>
-            <label className="auth-field">Password<input autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={6} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required type="password" value={password}/></label>
+            {isRegister && authMode === 'api' && <label className="auth-field">Student code<input autoComplete="off" maxLength={64} onChange={(event) => setStudentCode(event.target.value)} placeholder="Enter your student code" required value={studentCode}/></label>}
+            <label className="auth-field">Password<input autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={isRegister && authMode === 'api' ? 12 : 6} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required type="password" value={password}/></label>
             {isRegister && <label className="auth-field">Confirm password<input autoComplete="new-password" minLength={6} onChange={(event) => { setConfirmation(event.target.value); setShowPasswordError(false) }} placeholder="Re-enter your password" required type="password" value={confirmation}/>{showPasswordError && <span className="auth-field-error">Passwords do not match.</span>}</label>}
             {authMode === 'mock' && <label className="auth-field">Demo workspace role<select onChange={(event) => setRole(event.target.value as UserRole)} value={role}><option value="student">Student</option><option value="lecturer">Lecturer</option></select></label>}
             {!isRegister && authMode === 'mock' && <div className="auth-form-meta"><span className="auth-remember">Mock login accepts any non-empty username and password.</span></div>}
-            <button className="auth-submit" disabled={loading || (isRegister && authMode === 'api')} type="submit">{loading ? 'Please wait…' : isRegister ? 'Create demo account' : 'Sign in'}<span aria-hidden="true">→</span></button>
+            <button className="auth-submit" disabled={loading} type="submit">{loading ? 'Please wait…' : isRegister ? authMode === 'api' ? 'Create Student account' : 'Create demo account' : 'Sign in'}<span aria-hidden="true">→</span></button>
           </form>
           <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to Codentity AI?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>
-          <p className="auth-legal">{authMode === 'api' ? 'Auth PoC · no registration endpoint' : 'Synthetic demo · session is not persisted'}</p>
+          <p className="auth-legal">{authMode === 'api' ? 'Your session can be restored on this browser until it expires or you log out.' : 'Synthetic demo · session is not persisted'}</p>
         </div>
         <p className="auth-copyright">© 2026 Codentity AI · Assessment workspace</p>
       </section>

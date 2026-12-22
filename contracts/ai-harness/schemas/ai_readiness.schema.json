@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "enum": [
+        "ready",
+        "not_ready"
+      ]
+    },
+    "deployment_epoch": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "service_instance_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "status",
+    "deployment_epoch",
+    "service_instance_id"
+  ],
+  "additionalProperties": false
+}

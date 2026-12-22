@@ -1,0 +1,6 @@
+web58-*.txt
+web58-sum.*
+*.status
+*.end
+*.stop
+__pycache__/

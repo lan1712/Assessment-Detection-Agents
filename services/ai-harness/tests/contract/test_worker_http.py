@@ -3,19 +3,17 @@ import json
 import os
 from pathlib import Path
 import shutil
-import socket
 import subprocess
-from threading import Thread
-from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
-import uvicorn
+import httpx
 
 from src.main import create_app
 
 
-def test_node_worker_smoke(tmp_path, monkeypatch):
+@pytest.mark.parametrize("adapter", ["SCRIPT", "GEMINI"])
+def test_node_worker_smoke(tmp_path, monkeypatch, adapter, loopback_server):
     if not os.getenv("TV3_SCHEMA_DIR") or not os.getenv("TV3_SNAPSHOT_VECTORS"):
         pytest.skip("Set TV3_SCHEMA_DIR and TV3_SNAPSHOT_VECTORS to private RC2 paths")
     node = shutil.which("node")
@@ -30,23 +28,28 @@ def test_node_worker_smoke(tmp_path, monkeypatch):
     path.write_text(json.dumps(script), encoding="utf-8")
     monkeypatch.setenv("AI_HARNESS_MOCK_SCRIPT", str(path))
     monkeypatch.setenv("AI_HARNESS_MODE", "MOCK")
+    monkeypatch.setenv("AI_HARNESS_MOCK_ADAPTER", adapter)
+    monkeypatch.setenv("GEMINI_API_KEY", "ignored-in-tests")
+    targets = []
+    original = httpx.MockTransport.handle_request
+
+    def observe(transport, request):
+        assert request.url.host == "generativelanguage.googleapis.com"
+        assert request.headers["x-goog-api-key"] == "test-only"
+        body = json.loads(request.content)
+        data = json.loads(body["contents"][0]["parts"][0]["text"])
+        targets.append(data["target"])
+        assert "ignored-in-tests" not in str(body)
+        return original(transport, request)
+
+    monkeypatch.setattr(httpx.MockTransport, "handle_request", observe)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request",
+                        lambda *_: pytest.fail("unexpected network request"))
     monkeypatch.setenv("AI_HARNESS_LOCAL_KEY", uuid4().hex)
     monkeypatch.setenv("AI_HARNESS_LOCAL_EPOCH", str(uuid4()))
 
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        monkeypatch.setenv("AI_HARNESS_TEST_PORT", str(sock.getsockname()[1]))
-        config = uvicorn.Config(create_app(), access_log=False, log_level="error", ws="none")
-        server = uvicorn.Server(config)
-        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        thread.start()
-        try:
-            timeout = monotonic() + 10
-            while thread.is_alive() and not server.started and monotonic() < timeout:
-                sleep(0.02)
-            assert server.started
-            subprocess.run([node, str(here / "mock_worker.mjs")], check=True, timeout=25)
-        finally:
-            server.should_exit = True
-            thread.join(10)
-            assert not thread.is_alive()
+    with loopback_server(create_app()) as port:
+        monkeypatch.setenv("AI_HARNESS_TEST_PORT", str(port))
+        subprocess.run([node, str(here / "mock_worker.mjs")], check=True, timeout=25)
+        assert targets == (["style", "feedback", "viva"] if adapter == "GEMINI" else [])
+        print("Mock adapter", adapter, "Gemini requests", len(targets))

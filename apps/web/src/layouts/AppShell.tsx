@@ -1,41 +1,85 @@
-import type { ReactNode } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router'
-import { lecturerNavigation, studentNavigation, type UserRole } from '../app/navigation.ts'
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
+import { homeFor, lecturerNavigation, studentNavigation, type UserRole } from '../app/navigation.ts'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { useTheme } from '../shared/hooks/useTheme.ts'
 
+export const LeaveWarning = createContext<(message: string) => void>(() => {})
+
+export function WorkspaceError({ code, role }: { code: 403 | 404; role: UserRole }) {
+  return <section className="panel workspace-error">
+    <p className="eyebrow">Error {code}</p>
+    <h1>{code === 403 ? 'Access denied' : 'Page not found'}</h1>
+    <p>{code === 403 ? 'Your account does not have access to this page.' : 'Check the address or return to your workspace.'}</p>
+    <Link className="button button-primary" to={homeFor(role)}>Back to overview</Link>
+  </section>
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const { user, signOut, mode } = useAuth()
+  const { user, signOut, mode, loading, error } = useAuth()
   const { isDark, toggleTheme } = useTheme()
+  const [warning, setWarning] = useState('')
+  const drawer = useRef<HTMLDialogElement>(null)
+  const location = useLocation()
+  useEffect(() => {
+    drawer.current?.close()
+    document.getElementById('main-content')?.focus({ preventScroll: true })
+    if (!location.hash) window.scrollTo(0, 0)
+  }, [location.pathname, location.hash])
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 761px)')
+    const close = () => { if (desktop.matches) drawer.current?.close() }
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
+  }, [])
   if (!user) return null
   const role: UserRole = user.role
-  const groups = role === 'student' ? studentNavigation : lecturerNavigation
+  const groups: typeof lecturerNavigation = import.meta.env.VITE_STAGE_AUTH==='1' && mode==='api' ? [{label:'Staging v1.4',items:role==='student'?[{to:'/student/dashboard',label:'Bài tập của tôi',icon:'▤'}]:[{to:'/lecturer',end:true,label:'Lớp và đề bài',icon:'▤'},{to:'/lecturer/gradebook',label:'Bảng điểm',icon:'▦'}]}] : role === 'student' ? studentNavigation : lecturerNavigation
 
-  const handleLogout = () => {
-    signOut()
-    navigate('/login', { replace: true })
+  const handleLogout = async () => {
+    if (warning && !window.confirm(warning)) return
+    if (!await signOut()) return
+    navigate('/login', { replace: true, state: { signedOut: true } })
   }
 
+  const navigation = <nav aria-label="Main navigation" className="sidebar-navigation">
+    {groups.map(group => <section className="nav-group" key={group.label}>
+      <h2>{group.label}</h2>
+      {group.items.map(item => <NavLink className={({ isActive }) => 'nav-link' + (isActive ? ' is-active' : '')}
+        end={item.end} key={item.to} to={item.to} onClick={() => drawer.current?.close()}>
+        <span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{item.label}</span>
+      </NavLink>)}
+    </section>)}
+  </nav>
   return (
     <div className="app-root" data-theme={isDark ? 'dark' : 'light'}>
+      <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
       <header className="topbar">
-        <Link aria-label="Codentity AI home" className="topbar-brand" to={role === 'student' ? '/student/assignments' : '/lecturer'}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
+        <button className="menu-trigger button button-secondary" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
+          onClick={() => drawer.current?.showModal()}>Menu</button>
+        <Link aria-label="Codentity AI home" className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : 'Auth PoC API'}</span>
+          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : import.meta.env.VITE_STAGE_AUTH==='1' ? 'D1 · MOCK' : 'Auth PoC API'}</span>
           <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button"><span aria-hidden="true">{isDark ? '☀' : '◐'}</span><span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span></button>
-          <button className="button button-secondary logout-button" onClick={handleLogout} type="button">Log out</button>
+          <button className="button button-secondary logout-button" disabled={loading} onClick={handleLogout} type="button">Log out</button>
         </div>
       </header>
+      <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label="Workspace menu">
+        <div className="menu-heading"><strong>Codentity AI</strong>
+          <button type="button" onClick={() => drawer.current?.close()}>Close</button></div>
+        {navigation}
+      </dialog>
       <div className="workspace-layout">
         <aside aria-label={`${role} navigation`} className="sidebar">
           <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>Every code has an identity.</span></div></div>
-          <nav aria-label="Main navigation" className="sidebar-navigation">
-            {groups.map((group) => <section className="nav-group" key={group.label}><h2>{group.label}</h2>{group.items.map((item) => <NavLink className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`} end={item.end} key={item.to} to={item.to}><span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{item.label}</span></NavLink>)}</section>)}
-          </nav>
+          {navigation}
           <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>
         </aside>
-        <main className="main-content" id="main-content"><div className="content-wrap">{children}</div></main>
+        <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
+          {error && <p role="alert">{error}</p>}
+          <LeaveWarning.Provider value={setWarning}>{children}</LeaveWarning.Provider>
+        </div></main>
       </div>
     </div>
   )

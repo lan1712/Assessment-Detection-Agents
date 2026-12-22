@@ -1,40 +1,48 @@
-﻿# Evidence Log — W23 TV4 (Nguyen Vu | Dataset & Evaluation)
+# Nhật ký kiểm tra TV4 · PR #117
 
-- **Branch làm việc:** `feature-w23-tv4-01` (Issue `#8`)
-- **Mốc review / demo P0:** `11/12/2026`
-- **Trạng thái Gate:** G0 / G0-04 / G0-07 **OPEN** (chưa phê duyệt triển khai chính thức, chỉ chuẩn bị artifact synthetic/offline).
+Tiếp quản PR #99 từ `a2e36f4`, chỉ trong `research/`. Phạm vi gồm #57 và smoke MOCK #26. Chờ review độc lập, chưa nghiệm thu E2E hay đóng issue.
 
-## 1. Kiểm tra môi trường & cấu hình repo
-- `Get-Content .python-version` -> `3.12`
-- `py -0p` -> `-V:3.13 * C:\Program Files\Python313\python.exe` (Blocker môi trường: máy hiện chỉ có Python 3.13, chưa có Python 3.12 và chưa cài `jsonschema` theo lockfile G0-04).
-- `python -c "import jsonschema; print(jsonschema.__version__)"` -> `ModuleNotFoundError: No module named 'jsonschema'`
-- Tuân thủ phạm vi `research/`, chỉ dùng dữ liệu synthetic, không gọi API thật, không tự push/merge khi chưa được phép.
+## Lỗi ban đầu
 
-## 2. W23-TV4-01 — Dataset Preparation (10 mẫu synthetic)
-- **Artifacts đã tạo:**
-  - 5 mẫu C++: `research/datasets/synthetic/cpp/syn_cpp_01.cpp` .. `syn_cpp_05.cpp`
-  - 5 mẫu Python: `research/datasets/synthetic/python/syn_py_01.py` .. `syn_py_05.py`
-  - Manifest: `research/datasets/manifests/synthetic_w23_manifest.json` (UTF-8 không BOM, đủ 13 trường bắt buộc của `dataset_manifest_item.schema.json`, SHA-256 thực tế cho từng file nguồn).
-- **Lệnh kiểm thử & kết quả:**
-  - `python -c "import json; m=json.load(open('research/datasets/manifests/synthetic_w23_manifest.json', encoding='utf-8-sig')); req={'sample_id','family_id','split','language','source_sha256','rubric_sha256','test_set_sha256','evidence_sha256','provenance','permission_ref','origin_label','risk_level','similarity_mode'}; assert len(m)==10; [(_:=set(x.keys())==req or (_:=1/0)) for x in m]; assert len({x['sample_id'] for x in m})==10; print('OK:', len(m), 'samples')"`
-  - Kết quả: `OK: 10 samples`
+- `python -B -m unittest discover -s research/tests` trả exit 1. Python 3.12.14 thiếu jsonschema. Dùng môi trường 3.12.10 của AI Harness đã có dependency vẫn lỗi cú pháp vì dấu merge trong test. Nhật ký cũ cũng có dấu merge.
+- `round_pct_dec2(1, 32)` báo NameError. Đã dùng hàm làm tròn hiện có trong offline_metrics. Test trước sửa còn phát hiện lượt trùng che lượt thiếu, chấp nhận dữ liệu thiếu nguồn MOCK và điểm không hợp lệ.
+- Test dữ liệu ban đầu phát hiện thiếu kế hoạch chạy thử, thiếu đối chiếu hash tệp ứng viên, ghép cặp khác ngôn ngữ và chỉ một vị trí chấm mỗi bài.
 
-## 3. W23-TV4-02 — Ground Truth Template
-- **Artifacts đã tạo (sao chép nguyên bản từ template chuẩn, không bịa điểm, không dùng AI tạo GT):**
-  - `research/ground_truth/templates/ground_truth.json`
-  - `research/ground_truth/templates/ground_truth_individual.csv`
-  - `research/ground_truth/templates/ground_truth_consensus.csv`
+## Chạy lại từ gốc repo bằng Python 3.12.10
 
-## 4. W23-TV4-03 — Evaluation Toolkit, Unit Test & Bảng A/B/C
-- **Artifacts:**
-  - Khung bảng đánh giá: `research/results/synthetic/ABC_evaluation_table_template.md`
-  - Unit test thuần chuẩn Python: `research/tests/test_w23_tv4_metrics.py`
-  - Công cụ tham chiếu offline: `AI_Evaluation_Offline_REVIEW` (`src/review.py`, `evaluate_offline.py`, `tests/test_review.py`) — giữ ngoài repo public theo quy định `README.md`.
-- **Lệnh kiểm thử & kết quả:**
-  - `python -m unittest discover -s research\tests -v`
-  - Kết quả: `Ran 3 tests in 0.001s` -> `OK`, `ExitCode: 0` (kiểm thử `metric_mae`, `stability` PASS/FAIL/INCOMPLETE, và đếm `valid`/`invalid`/`technical_error`/`missing` không quy đổi về `0`).
+Dùng Python đã cài dependency của AI Harness. Các lệnh dưới đây chỉ gọi fixture MOCK và đọc mã mẫu như văn bản.
 
-## 5. Blockers & Người cần hỗ trợ
-1. **Môi trường Python & dependency pin (G0-04 OPEN):** Máy local đang dùng Python 3.13 và chưa có lockfile cài `jsonschema` để chạy trọn bộ `unittest` của gói offline. Cần xác nhận từ trưởng nhóm / G0-04 trước khi tạo venv hoặc pin dependency.
-2. **Ground Truth Consensus (W23-TV4-02):** Cần ít nhất 2 thành viên chấm độc lập (`blind_to_ai: true`) và thống nhất điểm trước khi có file `ground_truth.json` hợp lệ.
-3. **Mock AI Fixtures (W23-TV4-04 — P1):** Chờ nhận mock output từ TV3 để chạy dry run bảng A/B/C (ghi rõ không phải kết quả LLM thật).
+```powershell
+python -B -m unittest discover -s research/tests
+python -B -m research.src.reporting.handoff_table services/ai-harness/tests/fixtures/scoring/validated.json contracts/ai-harness/schemas/ai_validated_output.schema.json tv3_sum_01
+Push-Location services/ai-harness
+try {
+    $env:PYTEST_DISABLE_PLUGIN_AUTOLOAD = "1"
+    $env:TV3_SCHEMA_DIR = (Resolve-Path '../../contracts/ai-harness/schemas').Path
+    python -B -m pytest -q -p no:cacheprovider tests/unit/test_scoring.py tests/unit/test_viva_prompt.py tests/unit/test_evidence_pipeline.py tests/unit/test_grade_v1.py tests/unit/test_provider_policy.py --tb=short
+} finally {
+    Pop-Location
+}
+```
+
+| Kiểm tra | Exit | Kết quả |
+| --- | --- | --- |
+| unittest research | 0 | 37 test đạt, bao gồm tái tạo bảng và SVG, kiểm tra dữ liệu và Viva MOCK |
+| handoff_table | 0 | Mẫu tv3_sum_01 có A 8.00, B 7.00, C 7.50. Cả ba VALID |
+| pytest AI Harness | 0 | 149 test đạt trên 5 file đã liệt kê |
+
+## #26 · Smoke A/B/C
+
+[Bảng và biểu đồ](results/synthetic/abc_smoke_mock_report.md) dùng một lượt mỗi phương pháp, MAE chờ điểm chuẩn, độ ổn định chưa đủ 5 lượt. Bản ghi trùng cùng mẫu và số lượt làm mất hiệu lực cả lượt đó. Không dùng để tính MAE, không bù lượt còn thiếu. Không suy ra phương pháp tốt nhất từ mẫu này.
+
+## #57 · Bộ 20 mẫu
+
+Xem [kết quả và các bước còn chờ](results/synthetic/e2e_dataset_verification_report.md). Cần hai người chấm độc lập, bằng chứng sandbox và review thực tế. Đề nghị Huy đối chiếu lượt chạy Judge, người kiểm tra độc lập rà dữ liệu và báo cáo trước khi hợp nhất.
+
+## Kiểm tra bổ sung cho PR #117
+
+Hai lần chạy test trước khi thêm các hàm mới trả exit 1 do thiếu module native_handoff và hàm reproduce. Sau khi bổ sung, 8 test đối chiếu Native Judge và 2 test tái tạo A/B/C đều đạt trong bộ 37 test trên. Các dòng JSONL trong test đều là mô phỏng tạo trong bộ nhớ hoặc thư mục tạm.
+
+- `python -B -m research.src.reporting.native_handoff ../judge57-offline/inputs.json` trả exit 0 trên bản gốc lưu riêng. Đủ 20 yêu cầu, 80 ca dự kiến. Đã đối chiếu thêm JSONL do TV1 gửi trong Task57-Results.zip bằng cùng CLI với hai đối số. Exit 0, nhận đủ 20 bài, 20 verdict khớp, 80/80 ca đạt. Kết quả này chỉ áp dụng cho bộ smoke 80 ca. Xem [cách đối chiếu](README.md).
+- `python -B -m research.src.reporting.abc_mock_runner --out research/results/local/abc-117` trả exit 0. Bảng Markdown và SVG khớp từng byte với bản tham chiếu. Chọn thư mục mới cho lần chạy sau.
+- [Kế hoạch chấm](ground_truth/REVIEW_PLAN_57.md) phân biệt 5 ca BT01 với 7 ca smoke và ghi rõ các tiêu chí đề xuất cho 06–10 đang chờ duyệt.

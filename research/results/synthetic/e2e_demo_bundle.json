@@ -1,0 +1,132 @@
+{
+  "source_mode": "MOCK",
+  "manifest_total_samples": 20,
+  "manifest_sha256": "5791a882ba41d8c6d0408bb4c55db595271af9cfab47e2ce9348fcab2191c062",
+  "demo_items_count": 6,
+  "demo_items": [
+    {
+      "sample_id": "syn_cpp_01",
+      "language": "cpp",
+      "risk_level": "LOW",
+      "source_sha256": "31911b381c3891112de38e4be13a65ac45bc98e8e3dc27319871ce65fcfc24e2",
+      "expected_verdict": "AC",
+      "rubric_status": "PENDING_REVIEW",
+      "evidence_status": "PENDING_FILE_HASH",
+      "problem": "count_primes",
+      "observed_verdict": "NOT_RUN",
+      "test_set_status": "PENDING_REVIEW"
+    },
+    {
+      "sample_id": "syn_cpp_02",
+      "language": "cpp",
+      "risk_level": "LOW",
+      "source_sha256": "fde3c0d9e5375e88d005897d6ff45a990532392d844a7ca6f84a86e9961ab743",
+      "expected_verdict": "AC",
+      "rubric_status": "PENDING_REVIEW",
+      "evidence_status": "PENDING_FILE_HASH",
+      "problem": "count_primes",
+      "observed_verdict": "NOT_RUN",
+      "test_set_status": "PENDING_REVIEW"
+    },
+    {
+      "sample_id": "syn_cpp_10",
+      "language": "cpp",
+      "risk_level": "HIGH",
+      "source_sha256": "55a6af703a523839c50b3a761f376fa05362cfcf8f0b341b9787110b5d44d606",
+      "line_count": 30,
+      "expected_verdict": "AC",
+      "matched_lines": [
+        {
+          "from_line": 18,
+          "to_line": 20
+        }
+      ],
+      "problem": "grid_min_path_sum",
+      "observed_verdict": "NOT_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_set_status": "PENDING_FILE_HASH"
+    },
+    {
+      "sample_id": "syn_py_01",
+      "language": "python",
+      "risk_level": "LOW",
+      "source_sha256": "eb4fb514df62bf3fe38b4f4f27b495756e478d285b2aea33d35f40fd5eb9b1f6",
+      "expected_verdict": "AC",
+      "rubric_status": "PENDING_REVIEW",
+      "test_set_status": "PENDING_REVIEW",
+      "evidence_status": "PENDING_FILE_HASH",
+      "problem": "count_primes",
+      "observed_verdict": "NOT_RUN"
+    },
+    {
+      "sample_id": "syn_py_02",
+      "language": "python",
+      "risk_level": "LOW",
+      "source_sha256": "fd622ed1ed75caf52d6e421c7030668b344a5960879cfdaedd0ce621566f7b5a",
+      "expected_verdict": "AC",
+      "rubric_status": "PENDING_REVIEW",
+      "test_set_status": "PENDING_REVIEW",
+      "evidence_status": "PENDING_FILE_HASH",
+      "problem": "count_primes",
+      "observed_verdict": "NOT_RUN"
+    },
+    {
+      "sample_id": "syn_py_10",
+      "language": "python",
+      "risk_level": "HIGH",
+      "source_sha256": "6c3120fc8f17c0ec82b8ba04e57097c156b20ac34b5953330db905da7eb21aa6",
+      "line_count": 17,
+      "expected_verdict": "AC",
+      "matched_lines": [
+        {
+          "from_line": 11,
+          "to_line": 12
+        }
+      ],
+      "problem": "grid_min_path_sum",
+      "observed_verdict": "NOT_RUN",
+      "rubric_status": "PENDING_FILE_HASH",
+      "test_set_status": "PENDING_FILE_HASH"
+    }
+  ],
+  "grounding_rule": "MOCK theo từng bài. Chỉ dùng dòng thuộc đúng tệp nguồn để thử Viva. Không suy ra cặp trùng lặp hay kết luận gian lận.",
+  "scoring_rule": "Không thay điểm thiếu hoặc không hợp lệ bằng 0. Stability cần đủ 5 lượt độc lập. MAE chờ điểm đồng thuận.",
+  "anti_leakage_checks": [
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "A",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "B",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "C",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    },
+    {
+      "fixture_sample_id": "tv3_sum_01",
+      "method": "OFFICIAL",
+      "source_mode": "MOCK",
+      "feedback_has_markdown_code_fence": false,
+      "viva_count": 0
+    }
+  ],
+  "smoke_plan_sha256": "0c8dd8752f316e2a28ecc10a92977d6cce367c07435079f74c8832671438b1ee",
+  "verdict_scope": "SMOKE_ONLY",
+  "bt01_candidates": {
+    "status": "PENDING_REVIEW",
+    "problem": "count_primes",
+    "rubric_sha256": "f29bef42f30c0a99b63145f2ac231e27e8f22e5a09ba85b201c8249059a03b3b",
+    "test_cases_sha256": "d6356b56d19627032025b48fbefea29622490738e15315493e226a84f1c603dc"
+  }
+}

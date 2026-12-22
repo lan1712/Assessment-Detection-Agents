@@ -1,0 +1,129 @@
+{
+  "source_mode": "MOCK",
+  "scope": "SMOKE_ONLY",
+  "observed_verdict": "NOT_RUN",
+  "groups": [
+    {
+      "problem": "count_primes",
+      "mode": "stdin",
+      "samples": [
+        "syn_cpp_01",
+        "syn_cpp_02",
+        "syn_cpp_03",
+        "syn_cpp_04",
+        "syn_cpp_05",
+        "syn_py_01",
+        "syn_py_02",
+        "syn_py_03",
+        "syn_py_04",
+        "syn_py_05"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "0\n",
+          "stdout": "0\n"
+        },
+        {
+          "stdin": "2\n",
+          "stdout": "0\n"
+        },
+        {
+          "stdin": "3\n",
+          "stdout": "1\n"
+        },
+        {
+          "stdin": "10\n",
+          "stdout": "4\n"
+        },
+        {
+          "stdin": "11\n",
+          "stdout": "4\n"
+        },
+        {
+          "stdin": "12\n",
+          "stdout": "5\n"
+        },
+        {
+          "stdin": "100\n",
+          "stdout": "25\n"
+        }
+      ]
+    },
+    {
+      "problem": "binary_search_first",
+      "mode": "fixed_example",
+      "samples": [
+        "syn_cpp_06",
+        "syn_py_06"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "",
+          "stdout": "1\n"
+        }
+      ]
+    },
+    {
+      "problem": "max_subarray_sum",
+      "mode": "fixed_example",
+      "samples": [
+        "syn_cpp_07",
+        "syn_py_07"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "",
+          "stdout": "6\n"
+        }
+      ]
+    },
+    {
+      "problem": "palindrome_alnum",
+      "mode": "fixed_example",
+      "samples": [
+        "syn_cpp_08",
+        "syn_py_08"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "",
+          "stdout": "1\n"
+        }
+      ]
+    },
+    {
+      "problem": "count_ge_threshold",
+      "mode": "fixed_example",
+      "samples": [
+        "syn_cpp_09",
+        "syn_py_09"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "",
+          "stdout": "3\n"
+        }
+      ]
+    },
+    {
+      "problem": "grid_min_path_sum",
+      "mode": "fixed_example",
+      "samples": [
+        "syn_cpp_10",
+        "syn_py_10"
+      ],
+      "expected_verdict": "AC",
+      "cases": [
+        {
+          "stdin": "",
+          "stdout": "7\n"
+        }
+      ]
+    }
+  ]
+}

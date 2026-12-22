@@ -20,3 +20,11 @@ test('Join Code có secret riêng, không dùng JWT_SECRET làm khóa lưu mã',
   assert.throws(() => auth.loadConfig({ ...env, JOIN_CODE_SECRET: '' }));
   assert.throws(() => auth.loadConfig({ ...env, JOIN_CODE_SECRET: env.JWT_SECRET }));
 });
+
+test('Refresh config: TTL hữu hạn, Origin exact loopback; không wildcard/remote', () => {
+  const env = { APP_PROFILE: 'synthetic', DATABASE_URL: 'mysql://poc:test@127.0.0.1:3308/w23_auth_poc', JWT_SECRET: 'synthetic-only-secret-01234567890123456789', JWT_ISSUER: 'tests', JWT_AUDIENCE: 'tests', REDIS_URL: 'redis://:synthetic-only-password-0123456789012345@127.0.0.1:6380/0', JOIN_CODE_SECRET: 'synthetic-join-only-secret-0123456789012345' };
+  const defaults = auth.loadConfig(env); assert.equal(defaults.refreshTtlSeconds, 604800);
+  assert.deepEqual(auth.loadConfig({ ...env, AUTH_TRUSTED_ORIGINS: 'http://127.0.0.1:5175', REFRESH_TOKEN_TTL_SECONDS: '3600' }).trustedOrigins, ['http://127.0.0.1:5175']);
+  for (const value of ['0', 'NaN', '604801', '60.5']) assert.throws(() => auth.loadConfig({ ...env, REFRESH_TOKEN_TTL_SECONDS: value }));
+  for (const value of ['*', 'https://remote.invalid', 'http://localhost:5173/path', 'http://user:pass@localhost:5173', 'null', '']) assert.throws(() => auth.loadConfig({ ...env, AUTH_TRUSTED_ORIGINS: value }));
+});
