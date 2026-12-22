@@ -1,0 +1,50 @@
+const {DatabaseSync} = require('node:sqlite')
+const fs = require('node:fs')
+const assert = require('node:assert/strict')
+const read = f => fs.readFileSync(__dirname + '/' + f,'utf8').replaceAll('\r\n','\n').trim()
+const auth = read('00-staging.sql')
+assert.equal(auth,read('../../../apps/backend/staging/schema.sql'))
+const upgrade = ['01-domain.review.sql','02-guards.review.sql'].map(read).join('\n')
+const tables = db => db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").get().n
+const accounts = db => ['demo_slots','demo_users','demo_sessions'].map(name =>
+  db.prepare('SELECT * FROM '+name+' ORDER BY 1').all())
+const check = db => {
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+}
+const db = new DatabaseSync(':memory:')
+db.exec('PRAGMA foreign_keys=ON')
+db.exec(auth)
+db.exec(`
+  INSERT INTO demo_slots VALUES ('s','STUDENT',hex(randomblob(32))),('t','LECTURER',hex(randomblob(32)));
+  INSERT INTO demo_users VALUES ('1','s','Demo 1','DEMO01'),('2','t','Demo T',NULL);
+  INSERT INTO demo_sessions VALUES ('1',hex(randomblob(32)),hex(randomblob(32)),1,2);
+`)
+const before = accounts(db)
+assert.equal(tables(db),3)
+check(db)
+const path = require('node:path')
+const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'review05-'))
+const backup = path.join(tmp,'before.sqlite')
+process.on('exit',()=>{
+  if (fs.existsSync(backup)) fs.unlinkSync(backup)
+  fs.rmdirSync(tmp)
+})
+db.prepare('VACUUM INTO ?').run(backup)
+db.exec('BEGIN')
+assert.throws(()=>db.exec(upgrade+'\nCREATE TABLE classes(id TEXT);'),/already exists/)
+db.exec('ROLLBACK')
+assert.equal(tables(db),3)
+assert.deepEqual(accounts(db),before)
+db.exec('BEGIN;\n'+upgrade+'\nCOMMIT;')
+assert.equal(tables(db),24)
+assert.deepEqual(accounts(db),before)
+check(db)
+const restored = new DatabaseSync(backup,{readOnly:true})
+restored.exec('PRAGMA foreign_keys=ON')
+assert.equal(tables(restored),3)
+assert.deepEqual(accounts(restored),before)
+check(restored)
+restored.close()
+db.close()
+console.log('OK local SQLite 3 -> 24, injected failure rollback, restored 3, auth rows unchanged, FK and integrity')

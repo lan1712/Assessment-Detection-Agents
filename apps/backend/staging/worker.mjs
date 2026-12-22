@@ -1,3 +1,6 @@
+import {api} from './api.mjs'
+import {tick} from './grading.mjs'
+import {error} from './core.mjs'
 const cookieName = '__Host-codentity_stage'
 const profile = 'u.id,u.username,u.display_name,u.student_code,s.role'
 const users = 'demo_users u JOIN demo_slots s ON s.username=u.username'
@@ -37,8 +40,9 @@ async function issue(db, userId, previous, now) {
   return response(200,{success:true,data:{user,access_token:access,token_type:'Bearer',expires_in:accessTTL}},refresh)
 }
 
-async function handle(req,db,handleV2) {
+async function handle(req,db,geminiConfig,handleV2) {
   const url = new URL(req.url)
+  const v2=url.pathname.startsWith('/api/v2/')
   const route = req.method+' '+url.pathname
   const now = Math.floor(Date.now()/1000)
   if (req.method !== 'GET' && req.headers.get('Origin') !== url.origin) return denied()
@@ -79,33 +83,32 @@ async function handle(req,db,handleV2) {
     return cookie && tokenPattern.test(cookie) ? issue(db,null,await digest(cookie),now) : invalid()
   }
   const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  if (!token) return invalid()
+  if (!token) return v2 ? error('UNAUTHENTICATED',401) : invalid()
   const hash = await digest(token)
   const user = await db.prepare('SELECT '+profile+' FROM '+users+
     ' JOIN demo_sessions d ON d.user_id=u.id WHERE d.access_hash=? AND d.access_until>?').bind(hash,now).first()
-  if (!user) return invalid()
-  if (handleV2 && url.pathname.startsWith('/api/v2/')) return handleV2(req,db,user)
+  if (!user) return v2 ? error('UNAUTHENTICATED',401) : invalid()
+  if(v2) return handleV2(req,db,user,geminiConfig)
   if (route === 'GET /api/v1/auth/me') return response(200,{success:true,data:user})
   if (route === 'POST /api/v1/auth/logout') {
     if (req.headers.get('X-Auth-Request') !== '1') return denied()
     await db.prepare('DELETE FROM demo_sessions WHERE access_hash=?').bind(hash).run()
     return response(200,{success:true,data:{logged_out:true}},'')
   }
-  // Stage 1 has no assignments. Block mutations even for the matching role.
+  // Legacy v1 assignment routes stay disabled. Staging uses v2.
   if (route === 'GET /api/v1/assignments') return response(200,{success:true,data:[],
     pagination:{page:1,limit:20,total:0,total_pages:0}})
   if (route === 'POST /api/v1/assignments' && user.role !== 'LECTURER') return denied()
   if (route === 'POST /api/v1/assignments/join' && user.role !== 'STUDENT') return denied()
-  return fail(501,'STAGING_AUTH_ONLY','Only account testing is enabled in staging.')
+  return fail(501,'STAGING_AUTH_ONLY','Use the staging v2 workspace.')
 }
 
-// Injection is used only by the local review entrypoint; production has no v2 handler.
-export function createWorker(handleV2) { return {
+export function createWorker(handleV2 = api) { return {
+  async scheduled(controller,env){await tick(env.DB)},
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB,handleV2) }
+    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN,handleV2) }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
 } }
-
 export default createWorker()

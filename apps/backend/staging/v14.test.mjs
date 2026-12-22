@@ -291,15 +291,16 @@ test('explicit null recipient list is invalid rather than silently selecting the
   assert.equal(s.db.prepare('SELECT count(*) n FROM deliveries').get().n,0)
 })
 
-test('default staging entrypoint never enables v2, and malformed/oversized local bodies fail safely',async t=>{
+test('default staging supports v2 classes, and rejected local requests do not create extra classes',async t=>{
   const s=setup();t.after(s.close)
   const request=body=>new Request('https://local.example/api/v2/classes',{method:'POST',body,
     headers:{Origin:'https://local.example',Authorization:'Bearer '+s.people.teacher.token,
       'Content-Type':'application/json','Idempotency-Key':randomUUID()}})
-  assert.equal((await productionWorker.fetch(request('{"name":"A"}'),{DB:s.DB})).status,501)
+  assert.equal((await productionWorker.fetch(request('{"name":"A"}'),{DB:s.DB})).status,201)
+  assert.equal(typeof productionWorker.scheduled,'function')
   assert.equal((await worker.fetch(request('{invalid'),{DB:s.DB})).status,400)
   assert.equal((await worker.fetch(request(JSON.stringify({name:'x'.repeat(17000)})),{DB:s.DB})).status,413)
-  assert.equal(s.db.prepare('SELECT count(*) n FROM classes').get().n,0)
+  assert.equal(s.db.prepare('SELECT count(*) n FROM classes').get().n,1)
   assert.deepEqual(Object.keys((await s.call('teacher','/classes/not-an-id',{method:'PATCH',body:{name:'A'}})).body).sort(),['code','request_id'])
 })
 

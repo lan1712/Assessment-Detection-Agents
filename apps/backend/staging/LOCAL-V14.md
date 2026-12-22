@@ -6,8 +6,8 @@ The branch is `V14-tv2-05`, based on `5eb27a6`.
 This document records requirements, design, implementation progress and testing.
 
 `local-v14-worker.mjs` is the review entrypoint. The existing Wrangler configuration
-continues to select `worker.mjs`, which enables only the existing authentication
-behavior. No remote configuration, schema, migration, frontend or Worker schedule
+continues to select `worker.mjs`, which serves authentication, the staging v2 API from #122,
+and scheduled publication. No remote configuration, schema, migration, frontend or Worker schedule
 is changed. Shared schema/DTO adoption still needs TV2, TV6 and consumer review.
 
 ## Behavior
