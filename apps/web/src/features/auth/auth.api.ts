@@ -11,7 +11,7 @@ function mapAuthUser(response: AuthMeResponse): AuthUser {
 // Serialize cookie changes even when several tabs reload together.
 let queue = Promise.resolve()
 function authLock<T>(action: () => Promise<T>): Promise<T> {
-  const result = queue.then(() => typeof navigator !== 'undefined' && navigator.locks
+  const result = queue.then(async () => typeof navigator !== 'undefined' && navigator.locks
     ? navigator.locks.request('codentity-auth-session', action) : action())
   queue = result.then(() => {}, () => {})
   return result

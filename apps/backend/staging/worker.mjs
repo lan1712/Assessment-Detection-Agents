@@ -40,7 +40,7 @@ async function issue(db, userId, previous, now) {
   return response(200,{success:true,data:{user,access_token:access,token_type:'Bearer',expires_in:accessTTL}},refresh)
 }
 
-async function handle(req,db,geminiConfig) {
+async function handle(req,db,geminiConfig,handleV2) {
   const url = new URL(req.url)
   const v2=url.pathname.startsWith('/api/v2/')
   const route = req.method+' '+url.pathname
@@ -88,7 +88,7 @@ async function handle(req,db,geminiConfig) {
   const user = await db.prepare('SELECT '+profile+' FROM '+users+
     ' JOIN demo_sessions d ON d.user_id=u.id WHERE d.access_hash=? AND d.access_until>?').bind(hash,now).first()
   if (!user) return v2 ? error('UNAUTHENTICATED',401) : invalid()
-  if(v2) return api(req,db,user,geminiConfig)
+  if(v2) return handleV2(req,db,user,geminiConfig)
   if (route === 'GET /api/v1/auth/me') return response(200,{success:true,data:user})
   if (route === 'POST /api/v1/auth/logout') {
     if (req.headers.get('X-Auth-Request') !== '1') return denied()
@@ -103,11 +103,12 @@ async function handle(req,db,geminiConfig) {
   return fail(501,'STAGING_AUTH_ONLY','Use the staging v2 workspace.')
 }
 
-export default {
+export function createWorker(handleV2 = api) { return {
   async scheduled(controller,env){await tick(env.DB)},
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN) }
+    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN,handleV2) }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
-}
+} }
+export default createWorker()
