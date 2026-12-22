@@ -36,7 +36,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
         {
           name: 'stage',
           modules: [
-            ...['worker', 'api', 'core', 'teaching', 'grading', 'simulation'].map(
+            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation'].map(
               (m) => base + m + '.mjs',
             ),
             'contracts/staging-samples.mjs',
@@ -165,6 +165,45 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   )
   await teacher('/revisions/' + custom.revision_id + '/test-drafts', { count: 4 }, 422)
   assert.equal((await teacher('/revisions/' + custom.revision_id + '/tests')).tests.length, 0)
+  const gemPath = '/revisions/' + custom.revision_id + '/test-drafts'
+  const gemContext = {
+    ...query(db),
+    user: ctx.user,
+    body: { count: 4 },
+    parts: gemPath.slice(1).split('/'),
+    op: 'POST /revisions/:id/test-drafts',
+    gemini: {
+      key: id(),
+      approval: createHash('sha256').update('Synthetic exercise about graphs').digest('hex'),
+      config: 'offline',
+    },
+  }
+  await writeContext(
+    gemContext,
+    new Request(origin + gemPath, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': gemContext.gemini.key },
+    }),
+    gemPath,
+    gemContext.body,
+  )
+  let calls = 0
+  gemContext.gemini.generate = async () => {
+    calls++
+    const row = { input: '3 2', expected_output: 'fake', visibility: 'PUBLIC' }
+    return [row, row, { ...row, input: '7', visibility: 'HIDDEN' }]
+  }
+  assert.equal((await revisions(gemContext)).status, 202)
+  assert.equal((await revisions(gemContext)).status, 202)
+  assert.equal(calls, 1)
+  const drafts = (await teacher('/revisions/' + custom.revision_id + '/tests')).tests
+  assert.equal(drafts.length, 2)
+  assert.ok(drafts.every((t) => !t.verified))
+  await teacher(
+    '/revisions/' + custom.revision_id + '/approve',
+    { test_ids: drafts.map((t) => t.id) },
+    422,
+  )
   const { maximumStatement } = await import('../../contracts/staging-samples.mjs')
   const maxDraft = await teacher('/revisions', { ...draft, statement: maximumStatement }, 201)
   const maxPath = '/revisions/' + maxDraft.revision_id

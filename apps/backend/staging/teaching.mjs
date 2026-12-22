@@ -1,3 +1,4 @@
+import { generate } from './gemini105.mjs'
 import { check, fields, found, hash, id, iso, json, now, text, date } from './core.mjs'
 export const asDelivery = (d) => ({
   id: d.id,
@@ -214,6 +215,82 @@ export function validatedDrafts(statement, rows, seen, count) {
   }
   return result
 }
+async function geminiDrafts(ctx, r) {
+  const { gemini, body, q, all, save } = ctx
+  check(gemini.config, 'GEMINI_NOT_CONFIGURED', 503)
+  check(gemini.approval === (await hash(r.statement)), 'SYNTHETIC_CONFIRMATION_REQUIRED', 422)
+  check(Number.isInteger(body.count) && body.count >= 1 && body.count <= 10)
+  const items = await all('SELECT ordinal,input FROM tests WHERE revision_id=? ORDER BY ordinal', r.id)
+  check(items.length < 10, 'LIMIT_REACHED', 409)
+  const count = Math.min(body.count, 10 - items.length)
+  const job = id()
+  // Claim before sending. No automatic retries on ambiguous upstream outcomes.
+  const claim = await q(
+    `INSERT OR IGNORE INTO jobs(id,job_key,generation,stage,revision_id,state,available_at,attempts,max_attempts,provider,lease_owner,lease_until)
+ SELECT ?,?,1,'TEST_GEN',?,'RUNNING',unixepoch(),1,1,'GEMINI',?,unixepoch()+60
+ WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE revision_id=? AND stage='TEST_GEN' AND state='RUNNING' AND lease_until>unixepoch()) AND ` +
+      latest,
+    job,
+    'GEMINI:' + r.id + ':' + gemini.key,
+    r.id,
+    job,
+    r.id,
+    r.assessment_id,
+    r.version,
+  ).run()
+  check(claim.meta.changes === 1, 'GENERATION_CONFLICT', 409)
+  try {
+    const candidates = await (gemini.generate ?? generate)(gemini.config, r.statement, count)
+    const history = await all(
+      "SELECT evidence_json FROM jobs WHERE revision_id=? AND stage='TEST_GEN' AND evidence_json IS NOT NULL",
+      r.id,
+    )
+    const seen = new Set([
+      ...items.map((t) => t.input),
+      ...history.flatMap((j) => JSON.parse(j.evidence_json).inputs ?? []),
+    ])
+    const rows = candidates.filter((t) => {
+      if (seen.has(t.input)) return false
+      seen.add(t.input)
+      return true
+    })
+    check(rows.length, 'NO_MORE_TESTS', 409)
+    const start = items.at(-1)?.ordinal ?? 0
+    const ops = rows.map((t, i) =>
+      q(
+        "INSERT INTO tests VALUES(?,?,?,?,?,?,'GEMINI',0,0)",
+        id(),
+        r.id,
+        start + i + 1,
+        t.visibility,
+        t.input,
+        t.expected_output,
+      ),
+    )
+    ops.push(
+      q(
+        `UPDATE jobs SET state='SUCCEEDED',lease_until=NULL,lease_owner=NULL,result_hash=?,evidence_json=?
+ WHERE id=? AND state='RUNNING' AND lease_until>unixepoch() AND ` + latest,
+        await hash(JSON.stringify(rows)),
+        JSON.stringify({ inputs: rows.map((t) => t.input) }),
+        job,
+        r.assessment_id,
+        r.version,
+      ),
+    )
+    return await save(ops, { task_id: job }, 202, r.id)
+  } catch (e) {
+    const code = e instanceof Response ? (await e.clone().json()).code : 'AI_OUTCOME_UNKNOWN'
+    await q(
+      "UPDATE jobs SET state='FAILED',lease_owner=NULL,lease_until=NULL,error_code=? WHERE id=? AND state='RUNNING'",
+      ['FREE_TIER_UNVERIFIED', 'AI_RATE_LIMIT', 'INVALID_EVIDENCE'].includes(code)
+        ? code
+        : 'AI_OUTCOME_UNKNOWN',
+      job,
+    ).run()
+    throw e
+  }
+}
 export async function revisions(ctx) {
   const {
     one,
@@ -340,6 +417,7 @@ export async function revisions(ctx) {
   check(await one('SELECT 1 WHERE ' + latest, r.assessment_id, r.version), 'STALE_PREVIEW', 409)
   if (op === 'POST /revisions/:id/test-drafts') {
     fields(b, 'count')
+    if (ctx.gemini) return geminiDrafts(ctx, r)
     check(isSum(r.statement) || r.statement === maximumStatement, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
     check(Number.isInteger(b.count) && b.count >= 1 && b.count <= 10)
     const items = await all('SELECT ordinal,input FROM tests WHERE revision_id=? ORDER BY ordinal', rid)

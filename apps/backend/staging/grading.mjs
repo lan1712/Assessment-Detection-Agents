@@ -59,6 +59,9 @@ export async function grade(ctx, d, auto = false) {
 export async function tick(db) {
   const ctx = query(db)
   await db.batch([
+    ctx.q(
+      "UPDATE jobs SET state='FAILED',error_code='AI_OUTCOME_UNKNOWN',lease_until=NULL,lease_owner=NULL WHERE stage='TEST_GEN' AND provider='GEMINI' AND state='RUNNING' AND lease_until<=unixepoch()",
+    ),
     ctx.q("UPDATE deliveries SET status='OPEN' WHERE status='SCHEDULED' AND opens_at<=unixepoch()"),
     ctx.q(
       "UPDATE deliveries SET status='CLOSED',closed_at=deadline_at WHERE status='OPEN' AND deadline_at<=unixepoch()",

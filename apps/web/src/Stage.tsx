@@ -15,7 +15,7 @@ type Delivery = {
   revision_id: string
 }
 type Revision = { revision_id: string; title: string; approved: boolean; version: number }
-type Test = { id: string; input: string; expected_output: string; visibility: string }
+type Test = { verified: boolean; id: string; input: string; expected_output: string; visibility: string }
 type Score = {
   submission_id: string
   student_code: string
@@ -60,18 +60,37 @@ function explain(e: unknown) {
       return 'Cần test công khai và đáp án hợp lệ. Hãy tải lại và kiểm tra bộ test.'
     if (e.code === 'NO_MORE_TESTS' || e.code === 'LIMIT_REACHED')
       return 'Đã hết mẫu mới hoặc bộ test đã đủ 10 ca.'
+    if (e.code === 'GEMINI_NOT_CONFIGURED') return 'Gemini chưa được bật trên Worker. Chưa tạo test.'
+    if (e.code === 'FREE_TIER_UNVERIFIED')
+      return 'Không xác minh được dự án miễn phí. Kiểm tra token và billing.'
+    if (e.code === 'SYNTHETIC_CONFIRMATION_REQUIRED')
+      return 'Nội dung đề khác bản đã lưu. Kiểm tra lại phiên bản đề.'
+    if (e.code === 'AI_RATE_LIMIT') return 'Gemini đã hết hạn mức. Không tự động thử lại.'
+    if (e.code === 'INVALID_EVIDENCE' || e.code === 'AI_OUTCOME_UNKNOWN')
+      return 'Không nhận được bộ test hợp lệ từ Gemini. Bản nháp được giữ nguyên.'
     return e.code ?? e.message
   }
   return e instanceof Error ? e.message : 'Vui lòng thử lại.'
 }
 function useApi() {
   const { accessToken } = useAuth()
-  return <T,>(path: string, body?: Record<string, unknown> | FormData, method = body ? 'POST' : 'GET') =>
+  return <T,>(
+    path: string,
+    body?: Record<string, unknown> | FormData,
+    method = body ? 'POST' : 'GET',
+    approval?: string,
+  ) =>
     apiRequest<T>('/api/v2' + path, {
       token: accessToken!,
       body,
       method,
-      headers: method === 'POST' ? { 'Idempotency-Key': crypto.randomUUID() } : {},
+      headers:
+        method === 'POST'
+          ? {
+              'Idempotency-Key': crypto.randomUUID(),
+              ...(approval ? { 'X-Gemini-Synthetic': approval } : {}),
+            }
+          : {},
     })
 }
 function useData<T>(path: string, version = 0) {
@@ -270,20 +289,29 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
               </select>
             </label>
             <p>
-              Mock · {tests.data?.tests.filter((t) => t.visibility === 'PUBLIC').length ?? 0} test công
-              khai · {tests.data?.tests.filter((t) => t.visibility === 'HIDDEN').length ?? 0} test ẩn
+              {tests.data?.tests.filter((t) => t.visibility === 'PUBLIC').length ?? 0} test công khai ·{' '}
+              {tests.data?.tests.filter((t) => t.visibility === 'HIDDEN').length ?? 0} test ẩn
             </p>
+            {!revision.approved && (
+              <p>
+                Gemini chỉ nhận nội dung đề trùng với phiên bản đã lưu. Đề xuất chưa kiểm chứng được giữ
+                ở bản nháp và không dùng để chấm.
+              </p>
+            )}
             {tests.error && <p role="alert">{tests.error}</p>}
             {tests.data?.tests.map((t) => (
               <div className="flow" key={t.id}>
                 <b>{t.visibility === 'PUBLIC' ? 'Công khai' : 'Ẩn'}</b>
                 <span>
-                  {t.input.split(' ').some((v) => Math.abs(Number(v)) === 1000)
-                    ? 'Biên'
-                    : t.input.split(' ').some((v) => Number(v) <= 0)
-                      ? 'Đặc biệt'
-                      : 'Cơ bản'}
+                  {!t.verified
+                    ? 'Gemini · Đề xuất chưa kiểm chứng'
+                    : t.input.split(' ').some((v) => Math.abs(Number(v)) === 1000)
+                      ? 'Biên'
+                      : t.input.split(' ').some((v) => Number(v) <= 0)
+                        ? 'Đặc biệt'
+                        : 'Cơ bản'}
                 </span>
+                {t.verified && <b>Mock</b>}
                 <code>
                   {t.input} → {t.expected_output}
                 </code>
@@ -303,6 +331,28 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
             {!revision.approved ? (
               <div className="flow">
                 <Action
+                  key={'gemini' + rev}
+                  disabled={!problem.trim() || (tests.data?.tests.length ?? 0) >= 10}
+                  run={async () => {
+                    const text = problem.trim()
+                    if (
+                      !confirm(
+                        'Xác nhận đề synthetic, không có dữ liệu thật hoặc test ẩn. Gửi phần đề sau tới Gemini để đề xuất test? Lượt gọi dùng hạn mức miễn phí.\n\n' +
+                          text,
+                      )
+                    )
+                      return
+                    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+                    const approval = Array.from(new Uint8Array(bytes), (v) =>
+                      v.toString(16).padStart(2, '0'),
+                    ).join('')
+                    await call(rev + '/test-drafts', { count: 4 }, 'POST', approval)
+                    reload()
+                  }}
+                >
+                  Sinh test bằng Gemini
+                </Action>
+                <Action
                   key={rev}
                   disabled={(tests.data?.tests.length ?? 0) >= 10}
                   secondary
@@ -314,7 +364,10 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
                   Sinh thêm test Mock
                 </Action>
                 <Action
-                  disabled={!tests.data?.tests.some((t) => t.visibility === 'PUBLIC')}
+                  disabled={
+                    tests.data?.tests.some((t) => !t.verified) ||
+                    !tests.data?.tests.some((t) => t.visibility === 'PUBLIC')
+                  }
                   run={async () => {
                     await call(rev + '/approve', { test_ids: tests.data?.tests.map((t) => t.id) })
                     reload()
@@ -766,8 +819,8 @@ export function Stage() {
       <aside>
         <b>MOCK · Chỉ dùng dữ liệu synthetic</b>
         <p>
-          Lớp và bài nộp được lưu trên D1. Test, Judge, Similarity và điểm đều mô phỏng. Không chạy mã.
-          Chỉ dùng bài mẫu, không nhập dữ liệu thật.
+          Lớp và bài nộp được lưu trên D1. Judge, Similarity và điểm đều mô phỏng. Sinh test có nút
+          Gemini riêng. Không chạy mã. Chỉ dùng bài mẫu, không nhập dữ liệu thật.
         </p>
       </aside>
       <Panel title={teacher ? 'Lớp học' : 'Tham gia lớp'} error={courses.error}>

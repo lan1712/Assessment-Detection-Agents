@@ -95,7 +95,9 @@ export async function writeContext(ctx, req, path, body) {
   const post = req.method === 'POST'
   if (post) check(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key))
   const scope = [user.id, req.method + ' ' + path, key]
-  const digest = post ? await hash(JSON.stringify(canonical(body))) : null
+  const digest = post
+    ? await hash(JSON.stringify(canonical(ctx.gemini ? { approval: ctx.gemini.approval, body } : body)))
+    : null
   const replay = async () => {
     if (!post) return
     const row = await one(

@@ -27,7 +27,7 @@ const studentRoutes = new Set([
   'POST /deliveries/:id/submissions',
   'GET /deliveries/:id/result/me',
 ])
-export async function api(req, db, user) {
+export async function api(req, db, user, geminiConfig) {
   try {
     const url = new URL(req.url),
       path = url.pathname.slice(7),
@@ -37,6 +37,13 @@ export async function api(req, db, user) {
     check(user.role === (student ? 'STUDENT' : 'LECTURER'), 'FORBIDDEN', 403)
     const body = await input(req, op === 'POST /deliveries/:id/submissions')
     const ctx = { ...query(db), parts, op, user, body, url }
+    if (op === 'POST /revisions/:id/test-drafts' && req.headers.has('X-Gemini-Synthetic')) {
+      ctx.gemini = {
+        config: geminiConfig,
+        approval: req.headers.get('X-Gemini-Synthetic'),
+        key: req.headers.get('Idempotency-Key'),
+      }
+    }
     await writeContext(ctx, req, path, body)
     if (parts[0] === 'classes') return await classes(ctx)
     if (parts[0] === 'revisions') return await revisions(ctx)

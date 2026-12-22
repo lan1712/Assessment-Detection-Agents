@@ -97,6 +97,32 @@ again leaves public tests unchanged. Try competing revisions, an invalid
 answer, and a request against a locked revision. Check student JSON before
 recording AC04. See tests/integration/staging-v14.test.mjs.
 
+## #105 · Optional Gemini proposal path (offline review only)
+
+The lecturer button confirms a synthetic statement and binds its trimmed text
+to the saved revision with X-Gemini-Synthetic (SHA-256). Only the exercise
+statement and generic test requirements enter the prompt. Never include
+personal information, solutions, secrets, or hidden cases in the statement.
+The Mock action remains separate. A provider failure never selects Mock.
+
+The Worker has no live configuration in Git. Activation requires explicit
+authorization for staging and a Worker secret named GEMINI_TEST_GEN containing
+project (numeric project number as a string), keyId (API Keys resource UUID)
+and token (short-lived OAuth token for the limited verifier). Do not store
+these values in Vite variables, source, tickets or logs. The token is needed
+to check billing and read the key for that project on each request. Expiry
+blocks generation. There is no automatic renewal or IAM provisioning.
+
+D1 reserves TEST_GEN before inference. Each submission of the same request
+key can cause at most one upstream generation. Treat uncertain outcomes
+as failed and inspect the draft before requesting another generation.
+Proposals from Gemini are unverified. No assistant or lecturer click
+can promote these to official tests through this path. This needs a
+separate approved answer verification flow for arbitrary exercises.
+Remove unverified proposals before approving a verified Mock set.
+Independent review is needed for the staging exception, provider boundary,
+visibility filtering and token lifecycle.
+
 ## Verification and release
 
 Use the [upgrade and recovery checklist](../../../docs/v1.4/review05/STAGING-102.md).
@@ -110,7 +136,7 @@ After building in API mode, use Node 24, Miniflare 5.20261216.0,
 Playwright 1.67.0-alpha-2026-12-17 and Edge. Make the two test packages
 resolvable from Node via NODE_PATH in an isolated tooling directory.
 
-    node --test apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs
+    node --test apps/backend/staging/auth.test.mjs apps/backend/staging/gemini105.test.mjs apps/web/tests/auth-api.test.mjs tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs
 
 The browser test serves the built SPA with a local Miniflare database.
 It uses random synthetic keys and blocks external requests. The initial

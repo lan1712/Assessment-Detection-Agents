@@ -21,7 +21,7 @@ test('Staging SPA from delivery through publication in two browser contexts', as
         {
           name: 'stage',
           modules: [
-            ...['worker', 'api', 'core', 'teaching', 'grading', 'simulation'].map(
+            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation'].map(
               (m) => base + m + '.mjs',
             ),
             'contracts/staging-samples.mjs',
@@ -104,6 +104,8 @@ test('Staging SPA from delivery through publication in two browser contexts', as
   await click(p, 'Tạo đề nháp')
   await click(p, 'Sinh thêm test Mock')
   await see(p, 'chưa có bộ mẫu')
+  await click(p, 'Sinh test bằng Gemini')
+  await see(p, 'Gemini chưa được bật')
   await click(p, 'Dùng đề tổng hai số')
   await click(p, 'Tạo đề nháp')
   await p.waitForFunction(
