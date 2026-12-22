@@ -1,0 +1,8 @@
+.v2-classes { margin: 0; padding: 0; border: 0; min-width: 0; }
+.v2-classes .class-grid > div, .v2-classes .class-list, .v2-classes .class-form { min-width: 0; }
+.v2-classes .class-invite code { font-size: 1rem; letter-spacing: .02em; margin-top: 8px; overflow-wrap: anywhere; }
+.v2-classes .class-form + .class-hint { margin-top: 16px; }
+.v2-classes .class-form textarea { resize: vertical; }
+.v2-classes .class-notice, .v2-classes .field-error { margin: 0 0 12px; }
+.v2-join { max-width: 640px; overflow-wrap: anywhere; }
+.v2-join .text-link { justify-self: start; }

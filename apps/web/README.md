@@ -2,6 +2,36 @@
 
 One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
+## 37.3.9 · TV5 v2 classrooms
+
+Enable TV5 v2 as described below. The Mock classrooms remain separate: a Mock code cannot join an API class. Use separate browser profiles for Lecturer and Student because the server refresh cookie is shared across tabs.
+
+1. Lecturer → Classrooms: create or select a class, rename it, and manage the roster. Add registered student codes separated by commas, semicolons, spaces or new lines. Leading zeros are preserved. Remove requires confirmation. Membership changes apply to future deliveries, not existing recipient snapshots.
+2. Select **Generate code** and confirm rotation. Copy the code before leaving the class. It expires after 24 hours or when a new code replaces it. The app does not save invitation codes in URLs or browser storage.
+3. Student → Join class: paste the API code and confirm the returned class name. The Student role has no list-joined-classes endpoint in Review 05. Use **View my assignments** for deliveries.
+4. Lecturer → **Refresh roster** to see the newly joined Student. The class and roster come from the server after F5. Refresh the list before repeating an unconfirmed change; writes are not replayed automatically.
+
+Worker #106 accepts up to 200 student codes of 64 characters each and a class name of 200 characters. The staging Worker accepts 40 codes of 40 characters each and class names of 160 characters. For interoperability use the smaller limits. No automatic splitting or partial retries.
+
+## 37.3.8 · TV5 v2 session and overview
+
+Use a local synthetic Worker with Auth v1 and API v2 on the same origin. From this checkout's apps/web directory in PowerShell, set the target to the port your local Worker actually uses:
+
+```powershell
+$env:VITE_AUTH_MODE='api'
+$env:VITE_STAGE_AUTH='0'
+$env:VITE_TV5_V2='1'
+$env:VITE_API_BASE_URL='/'
+$env:TV5_DEV_BACKEND='http://127.0.0.1:8787'
+npm.cmd run dev -- --host 127.0.0.1 --port 53738 --strictPort
+```
+
+TV5_DEV_BACKEND is a shell variable for the Vite proxy, default http://127.0.0.1:3000. It applies to auth, assignments and v2. Use a trusted local target only. Restart Vite when changing flags. A deployed build needs its own same-origin reverse proxy, not the Vite dev server.
+
+Priority: explicit mock → API staging (VITE_STAGE_AUTH=1) → TV5 v2 (VITE_TV5_V2=1) → existing v1. The v2 overview reads only the signed-in lecturer's classes or student's deliveries. Delivery ID and delivery status are not assignment title or personal grading status. Routes outside the overview, assignment list and classroom tools show an unavailable message; there is no fallback to v1 assignments or Mock. Clear TV5_DEV_BACKEND and VITE_TV5_V2 when returning to the default v1 backend.
+
+Smoke: sign in with a synthetic account, reload the overview, visit the other role's route (403), then sign out and reload. Only the account ID, role and mode are kept in the API tab marker. Cookie renewal must match that identity. Expired sessions return to login; a forbidden list does not end a valid session.
+
 ## Run locally
 
 Use Node 24 and the repository's locked dependencies. Run commands from the repository root. A clean checkout needs `npm ci` first.

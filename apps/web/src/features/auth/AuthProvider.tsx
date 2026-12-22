@@ -1,5 +1,7 @@
 import { createContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { forgetTab, rememberTab, restoreTab } from './tabSession.ts'
+import { workspaceMode, type V2Client } from '../../app/workspace.ts'
+import { createV2Client } from '../../shared/api/v2/client.ts'
 import { ApiError } from '../../shared/api/errors.ts'
 import { onSessionExpired } from '../../shared/api/client.ts'
 import { loginWithApi, logoutWithApi, refreshSession, registerWithApi } from './auth.api.ts'
@@ -8,6 +10,8 @@ import type { AuthMode, AuthSession, AuthUser } from './auth.types.ts'
 import type { UserRole } from '../../app/navigation.ts'
 
 type AuthContextValue = {
+  workspace: ReturnType<typeof workspaceMode>
+  v2: V2Client | null
   mode: AuthMode
   user: AuthUser | null
   accessToken: string | null
@@ -24,6 +28,8 @@ type AuthContextValue = {
 export const AuthContext = createContext<AuthContextValue | null>(null)
 
 const mode: AuthMode = import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'api'
+
+const workspace = workspaceMode(mode, import.meta.env)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null)
@@ -83,8 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const v2 = useMemo(() => workspace === 'v2' && session ? createV2Client(session.accessToken) : null, [session])
   const value = useMemo<AuthContextValue>(() => ({
-    mode,
+    mode, workspace, v2,
     user: session?.user ?? null,
     accessToken: session?.accessToken ?? null,
     loading,
@@ -129,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     clearError: () => setError(null),
     clearStatus: () => setStatusMessage(null),
-  }), [session, loading, error, statusMessage])
+  }), [session, loading, error, statusMessage, v2])
 
   if (restoring) return <p role="status">Checking your session…</p>
   if (restoreFailed) return <main role="alert">Could not restore your session. <button type="button" onClick={() => {

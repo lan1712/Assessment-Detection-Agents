@@ -8,7 +8,7 @@ type AuthPageProps = { mode: 'login' | 'register' }
 export function AuthPage({ mode }: AuthPageProps) {
   const isRegister = mode === 'register'
   const navigate = useNavigate()
-  const { mode: authMode, signIn, registerDemo, error, statusMessage, loading, clearError, clearStatus } = useAuth()
+  const { mode: authMode, workspace, signIn, registerDemo, error, statusMessage, loading, clearError, clearStatus } = useAuth()
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
   const [studentCode, setStudentCode] = useState('')
@@ -53,10 +53,11 @@ export function AuthPage({ mode }: AuthPageProps) {
         <div className="auth-card">
           <span className="auth-kicker">{isRegister ? 'CREATE YOUR ACCOUNT' : 'WELCOME BACK'}</span>
           <h2>{isRegister ? 'Get started' : 'Sign in to your workspace'}</h2>
-          <p className="auth-subtitle">{import.meta.env.VITE_STAGE_AUTH === '1'
+          <p className="auth-subtitle">{workspace === 'stage'
             ? 'Staging · Use the issued demo credentials only. Never enter real names, student IDs or personal passwords.'
+            : workspace === 'v2' ? 'TV5 · API v2. Use only synthetic accounts and data.'
             : isRegister ? authMode === 'api' ? 'Register a Student account with the Auth PoC.' : 'Create a synthetic demo profile to preview registration.' : 'Enter your username and password to continue.'}</p>
-          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'Registration creates a Student account through the Auth PoC. Use synthetic information.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
+          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{workspace === 'v2' ? 'Sign-in uses the configured backend. Your access token stays in memory.' : authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'Registration creates a Student account through the Auth PoC. Use synthetic information.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
           {error && <div className="auth-error" role="alert">{error}</div>}
           {statusMessage && <div className="auth-success" role="status">{statusMessage}</div>}
           <form className="auth-form" onSubmit={handleSubmit}>
@@ -70,7 +71,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             <button className="auth-submit" disabled={loading} type="submit">{loading ? 'Please wait…' : isRegister ? authMode === 'api' ? 'Create Student account' : 'Create demo account' : 'Sign in'}<span aria-hidden="true">→</span></button>
           </form>
           <p className="auth-switch">{isRegister ? 'Already have an account?' : 'New to Codentity AI?'} <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create an account'}</Link></p>
-          <p className="auth-legal">{authMode === 'api' ? 'Your session can be restored on this browser until it expires or you log out.' : 'Synthetic demo · session is not persisted'}</p>
+          <p className="auth-legal">{authMode === 'api' ? 'Reloading this tab restores your session until it expires or you log out.' : 'Synthetic demo · session lasts for this tab'}</p>
         </div>
         <p className="auth-copyright">© 2026 Codentity AI · Assessment workspace</p>
       </section>

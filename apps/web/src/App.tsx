@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
+import { createBrowserRouter, Link, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
 import { AuthPage } from './features/auth/pages/AuthPage.tsx'
 import { useAuth } from './features/auth/useAuth.ts'
 import { AppShell, WorkspaceError } from './layouts/AppShell.tsx'
+import { V2Overview } from './app/V2Overview.tsx'
 import { homeFor } from './app/navigation.ts'
 import { StudentDashboard } from './features/student/StudentDashboard.tsx'
 import { AuthGuard } from './shared/guards/AuthGuard.tsx'
@@ -23,6 +24,7 @@ import { JobMonitoringPage } from './features/lecturer/jobs/JobMonitoringPage.ts
 import { FeedbackState } from './shared/components/FeedbackState.tsx'
 
 const DeliveryWorkspace = lazy(() => import('./mocks/DeliveryWorkspace.tsx'))
+const V2Classes = lazy(() => import('./features/classes/V2Classes.tsx'))
 const ClassWorkspace = lazy(() => import('./mocks/ClassWorkspace.tsx'))
 const LanguageWorkspace = lazy(() => import('./mocks/LanguageWorkspace.tsx'))
 
@@ -41,12 +43,30 @@ function AssignmentLink({ target }: { target: 'gradebook' | 'jobs' | 'review' | 
 const Stage = lazy(()=>import('./Stage.tsx').then(m=>({default:m.Stage})))
 
 function WorkspaceRoutes() {
-  const { user, mode } = useAuth()
+  const { user, mode, workspace, v2 } = useAuth()
   const location = useLocation()
   if (!user) return null
-  if (mode==='api' && import.meta.env.VITE_STAGE_AUTH==='1') {
+  if (workspace === 'stage') {
     const denied = location.pathname.startsWith(user.role==='student'?'/lecturer':'/student')
     return <AppShell>{denied ? <WorkspaceError role={user.role} code={403}/> : <Suspense fallback={<p>Đang tải…</p>}><Stage key={user.id}/></Suspense>}</AppShell>
+  }
+
+  if (workspace === 'v2') {
+    const home = homeFor(user.role)
+    const denied = location.pathname.startsWith(user.role === 'student' ? '/lecturer' : '/student')
+    return <AppShell>
+      {location.pathname === '/' ? <Navigate replace to={home} />
+        : denied || location.pathname === '/403' ? <WorkspaceError role={user.role} code={403} />
+        : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">Loading classes…</p>}>
+            <V2Classes key={user.id} api={v2} role={user.role} />
+          </Suspense>
+        : v2 && (location.pathname === home || (user.role === 'student' && location.pathname === '/student/assignments')) ? <V2Overview key={user.id} api={v2} role={user.role} />
+        : <section className="panel workspace-error">
+            <h1>Not available in TV5 v2 yet</h1>
+            <p>This page is not connected to the v2 API.</p>
+            <Link className="button button-primary" to={home}>Back to overview</Link>
+          </section>}
+    </AppShell>
   }
 
   const results = mode === 'mock' ? <Suspense fallback={<p role="status">Loading results...</p>}>
