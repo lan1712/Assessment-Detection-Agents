@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "generation": 1,
+      "attempts": 1,
+      "max_attempts": 3,
+      "language": "cpp",
+      "job_id": "00000000-0000-4000-8000-000000000001",
+      "stage": "JUDGE",
+      "submission_id": "00000000-0000-4000-8000-000000000009",
+      "state": "QUEUED",
+      "recovery_action": "AUTO_RETRY",
+      "reason_code": "JUDGE_UNAVAILABLE",
+      "next_retry_at": "2026-12-21T11:00:00Z"
+    },
+    {
+      "generation": 1,
+      "attempts": 1,
+      "max_attempts": 3,
+      "language": "cpp",
+      "job_id": "00000000-0000-4000-8000-000000000002",
+      "stage": "SIMILARITY",
+      "state": "SUCCEEDED",
+      "recovery_action": "NONE"
+    },
+    {
+      "generation": 1,
+      "attempts": 1,
+      "max_attempts": 3,
+      "language": "cpp",
+      "job_id": "00000000-0000-4000-8000-000000000003",
+      "submission_id": "00000000-0000-4000-8000-000000000008",
+      "stage": "STATIC",
+      "state": "BLOCKED",
+      "recovery_action": "CONTACT_SUPPORT",
+      "blocker_code": "EVIDENCE_INVALID"
+    }
+  ]
+}
