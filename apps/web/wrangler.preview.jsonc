@@ -1,0 +1,6 @@
+{
+  "name": "assessment-detection-agents",
+  "compatibility_date": "2026-01-01",
+  "previews": {},
+  "assets": { "directory": "./dist" }
+}
