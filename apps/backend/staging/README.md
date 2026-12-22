@@ -149,3 +149,22 @@ auth counts. Anonymous checks returned HTML 200 on login and deep links,
 JSON 401 on protected APIs and byte matches for all five JS/CSS assets.
 Authenticated online acceptance remains a separate check. A build from
 main without these changes can replace the staging Worker.
+
+## #111 · AC10 direct Viva (synthetic local)
+
+The high-risk fixture creates two lecturer-only Mock questions anchored to the
+calculation line in the stored pair evidence. A direct meeting has no answer
+deadline. A high-risk publication requires the lecturer confirmation and a Viva
+record with evidence. Existing records with empty ranges remain pending.
+
+Verified locally with the API-mode SPA build and 15 passing tests (exit 0).
+The D1 integration test advances the publication eligibility query by 365 days,
+expires both lecturer and student sessions, signs in again, checks access and
+publishes an adjusted score. The browser test covers the high-risk KEEP flow
+and the separate NO_PEER manual flow. The staging synthetic samples are the
+only supported inputs for these Mock results.
+
+    npm run build --workspace=apps/web
+    node --test tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs apps/backend/staging/gemini105.test.mjs
+
+Independent reviewer pending. Suggested reviewer: TV5 (Điểu Đình).
