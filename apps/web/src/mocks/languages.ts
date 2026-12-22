@@ -1,4 +1,5 @@
 import { normalize } from '../shared/normalize.ts'
+import { validAuthoring, type Authoring } from './authoring.ts'
 
 import { languages, type Language, type LanguageConfig, type Problem } from '../shared/api/v2/types.ts'
 export { languages, type Language }
@@ -17,7 +18,7 @@ export function optionsFor(selected: Language[], templates: Record<Language, str
 }
 
 // Mock identifiers are not API revision or delivery IDs.
-export type Assignment = Problem & { id: string; owner: string; classOnly?: boolean }
+export type Assignment = Problem & { id: string; owner: string; classOnly?: boolean; grading?: Authoring }
 
 export function filterAssignments<T extends Assignment>(items: T[], query: string, filter: Language | 'all') {
   return items.filter(item => normalize(item.title).includes(normalize(query)) &&
@@ -41,7 +42,7 @@ export function accept(item: Assignment, receipts: Receipt[], student: string, l
 }
 
 // Only drafts retain starter text for languages the lecturer temporarily disabled.
-export type Draft = Assignment & { rangeInputs?: Record<Language, string>; templates?: Record<Language, string>; inactive?: LanguageConfig[] }
+export type Draft = Assignment & { authoring?: Authoring; rangeInputs?: Record<Language, string>; templates?: Record<Language, string>; inactive?: LanguageConfig[] }
 
 export function draftConfigs(draft?: Draft) {
   return [...(draft?.languages ?? []), ...(draft?.inactive ?? [])]
@@ -54,6 +55,7 @@ export function parseDemo(raw: string): Demo {
   // Migrate only the old tab shape. Never guess HTML for unmarked text.
   function invalid(a: Assignment) {
     if (!a || (a.classOnly !== undefined && typeof a.classOnly !== 'boolean') || ![a.id, a.owner, a.title, a.statement].every(v => typeof v === 'string')) return true
+    if (a.grading !== undefined && !validAuthoring(a.grading, true)) return true
     if ('options' in a) {
       const oldFormat: unknown = a.format
       if (Object.hasOwn(a, 'languages') || !Array.isArray(a.options) ||
@@ -72,7 +74,8 @@ export function parseDemo(raw: string): Demo {
   }
   if (!Array.isArray(data.items) || data.items.some(invalid)
     || (data.drafts !== undefined && (!Array.isArray(data.drafts) || data.drafts.some(d =>
-      invalid(d) || (d.rangeInputs !== undefined && languages.some(lang => typeof d.rangeInputs?.[lang] !== 'string'))
+      invalid(d) || (d.authoring !== undefined && !validAuthoring(d.authoring))
+      || (d.rangeInputs !== undefined && languages.some(lang => typeof d.rangeInputs?.[lang] !== 'string'))
       || (d.inactive !== undefined && (!Array.isArray(d.inactive) || invalid({ ...d, languages: draftConfigs(d) })))
       || (d.templates !== undefined && languages.some(lang => typeof d.templates?.[lang] !== 'string')))))
     || !Array.isArray(data.receipts) || data.receipts.some(r => !r || !languages.includes(r.language)

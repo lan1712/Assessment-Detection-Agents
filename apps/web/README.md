@@ -25,6 +25,9 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Workflows
 
+- Mock lecturer authoring (36.15): Create assignment → Assignment details → Rubric → Test cases → Review. Save incomplete drafts in this tab. Use unique criterion keys and positive scores totaling 10.00. Add cases or generate editable sum examples; verify expected outputs manually and select at least one case. Changing a case resets its verification; changing the statement resets all verifications. Review includes only selected cases. Approval opens the mock assignment to everyone or continues to class delivery.
+- Only public input/output pairs reach the student view. The browser mock stores approved grading in shared local storage, not a secure backend; use synthetic examples only. There is no AI generation, code execution or automatic grading here. From this directory run `node --test tests/mock-authoring.test.mjs` for the authoring and projection checks.
+
 - Lecturer Overview shows assignment totals across the workspace and the next three open deadlines. Submission counts and the five priority actions are scoped to one non-draft assignment (grading first). High risk includes published work and can overlap other counts. Switch assignments to review another queue.
 
 - Student receipts and result previews explain the current processing status. These are snapshots, not a required sequence. The deadline is context only; an accepted upload is not a grade. Lecturer review distinguishes returned Judge, Static and Similarity data from the latest job generations. A missing batch job is not proof of a failed or clean scan.

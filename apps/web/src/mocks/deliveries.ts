@@ -1,4 +1,4 @@
-import type { CreateDelivery, Schedule } from '../shared/api/v2/types.ts'
+import type { CreateDelivery, Schedule, PublicTest } from '../shared/api/v2/types.ts'
 import { parseClasses, type Room } from './classes.ts'
 import type { Assignment } from './languages.ts'
 import { readDemo, roomsKey, scheduleKey } from './sharedStore.ts'
@@ -8,7 +8,7 @@ export type Scheduled = Plan & { id: string; revision: number }
 export type Edit = Schedule & Pick<Scheduled, 'id' | 'revision'>
 type Data = { rooms: Room[]; items: Assignment[]; rows: Scheduled[] }
 type Context = Data & { owner: string }
-export type StudentItem = Assignment & { classId?: string; className?: string; deadline?: string; closed?: boolean }
+export type StudentItem = Omit<Assignment, 'grading'> & { public_tests?: PublicTest[]; classId?: string; className?: string; deadline?: string; closed?: boolean }
 
 function valid(plan: Plan) {
   return plan && typeof plan.class_id === 'string' && typeof plan.revision_id === 'string'
@@ -63,7 +63,10 @@ export function reschedule(data: Context, edit: Edit, now: number) {
 }
 
 export function studentItems(data: Data, student: string, now: number): StudentItem[] {
-  return data.items.flatMap<StudentItem>(item => {
+  return data.items.flatMap<StudentItem>(({ id, owner, title, statement, format, languages, classOnly, grading }) => {
+    const public_tests = grading?.tests.filter(t => t.selected && t.verified && t.visibility === 'PUBLIC')
+      .map(({ input, expected_output }) => ({ input, expected_output }))
+    const item = { id, owner, title, statement, format, languages, classOnly, public_tests }
     const assigned = data.rows.filter(row => row.revision_id === item.id)
     if (!assigned.length) return item.classOnly ? [] : [item]
     return assigned.flatMap(row => {
