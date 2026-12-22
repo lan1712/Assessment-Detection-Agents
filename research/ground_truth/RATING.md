@@ -17,3 +17,16 @@ TV4 chọn đúng phiên bản manifest, source, kết quả test và rubric đ�
 | | | | | | |
 
 Reviewer cho #14 là lan1712 và huytpd1501. Bảng trống là mẫu bàn giao, chưa có consensus hay phê duyệt thực tế.
+
+### Phân lô đề xuất cho #57
+
+| Lô | Mẫu | Hai vị trí chấm |
+| --- | --- | --- |
+| 1 | C++ 01–05 | rater_1 và rater_2 |
+| 2 | C++ 06–10 | rater_2 và rater_3 |
+| 3 | Python 01–05 | rater_3 và rater_4 |
+| 4 | Python 06–10 | rater_4 và rater_1 |
+
+Các mã rater chỉ là vị trí dự kiến. TV4 chỉ định người chấm riêng, tránh tự chấm bài mình viết. Mỗi người nhận đúng nguồn, rubric, test và bằng chứng đã duyệt, không nhận báo cáo AI hoặc phiếu của người kia. Không phát cả gói demo cho người chấm mù.
+
+Dùng `individual_draft.csv` để chia việc và `consensus_draft.csv` để kiểm kê. Sau khi đủ điều kiện ở trên, sao chép riêng các dòng liên quan, nhân mỗi dòng theo số tiêu chí và điền thông tin thực tế ngoài Git. Để trống `blind_to_ai` cho đến khi người chấm xác nhận. Giữ nguyên hai tệp mẫu trong repo.

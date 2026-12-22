@@ -71,14 +71,17 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
       'Demo',
       student ? 'DEMO0' + username.at(-1) : null,
     ).run()
-    const login = await mf.dispatchFetch(origin + '/api/v1/auth/login', {
-      method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    })
-    assert.equal(login.status, 200)
-    const token = (await login.json()).data.access_token
-    return async (route, value, status = 200, key = id(), method = value ? 'POST' : 'GET') => {
+    async function signIn() {
+      const login = await mf.dispatchFetch(origin + '/api/v1/auth/login', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      })
+      assert.equal(login.status, 200)
+      return (await login.json()).data.access_token
+    }
+    let token = await signIn()
+    const request = async (route, value, status = 200, key = id(), method = value ? 'POST' : 'GET') => {
       const form = value instanceof FormData ? new Response(value) : null
       const r = await mf.dispatchFetch(origin + '/api/v2' + route, {
         method,
@@ -100,6 +103,8 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
       )
       return data
     }
+    request.signIn = async () => { token = await signIn() }
+    return request
   }
   const teacher = await account('demo_lecturer'),
     other = await account('demo_other')
@@ -354,9 +359,42 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   assert.deepEqual(await student(route + '/result/me'), { status: 'WAITING_DEADLINE' })
   const high = route + '/submissions/' + rows[2].submission_id
   await teacher(high + '/review', { decision: 'KEEP', revision: 0, viva_confirmed: false }, 409)
-  assert.equal((await teacher(high + '/viva')).length, 2)
+  const viva = await teacher(high + '/viva')
+  assert.equal(viva.length, 2)
+  const matched = await teacher(high + '/pairs')
+  const ranges = matched.pairs.flatMap(p => p.left_id === rows[2].submission_id ? p.left_lines : p.right_lines)
+  for (const item of viva) {
+    assert.ok(item.evidence_lines.length && item.expected_answer)
+    assert.ok(item.evidence_lines.every(line => ranges.some(range =>
+      range.from_line <= line.from_line && range.to_line >= line.to_line)))
+  }
+  await stmt("UPDATE demo_sessions SET access_until=0,refresh_until=0 WHERE user_id IN (SELECT id FROM demo_users WHERE username IN ('demo_lecturer','demo_s3'))").run()
+  await teacher(high + '/viva', undefined, 401)
+  await medium(route + '/result/me', undefined, 401)
+  await teacher.signIn()
+  await medium.signIn()
+  assert.deepEqual(await teacher(high + '/viva'), viva)
+  assert.deepEqual(await medium(route + '/result/me'), {status:'MEET_LECTURER'})
+  await other(high + '/viva', undefined, 404)
   await medium(high + '/viva', undefined, 403)
-  await teacher(high + '/review', { decision: 'KEEP', revision: 0, viva_confirmed: true })
+  // Apply the publication view's deadline predicate with a clock one year ahead.
+  const future = Math.floor(Date.now() / 1000) + 365 * 86400
+  const eligibleAt = sid => stmt(
+    'SELECT count(*) n FROM auto_eligible WHERE submission_id=? AND deadline_at<=?', sid, future,
+  ).first('n')
+  assert.equal(await eligibleAt(rows[0].submission_id), 1)
+  assert.equal(await eligibleAt(rows[2].submission_id), 0)
+  const highId = rows[2].submission_id
+  await stmt("UPDATE viva SET evidence_lines='[]' WHERE submission_id=? AND ordinal=1", highId).run()
+  await teacher(high + '/review', { decision: 'KEEP', revision: 0, viva_confirmed: true }, 409)
+  await stmt('UPDATE viva SET evidence_lines=? WHERE submission_id=? AND ordinal=1',
+    JSON.stringify(viva[0].evidence_lines), highId).run()
+  await teacher(high + '/review', { decision: 'ADJUST', revision: 0, final_score: 7,
+    private_reason: 'Lecturer-only Viva note', viva_confirmed: true })
+  const publicResult = await medium(route + '/result/me')
+  assert.equal(publicResult.final_score, 7)
+  for (const privateText of [viva[0].question, viva[0].expected_answer, 'Lecturer-only Viva note'])
+    assert.ok(!JSON.stringify(publicResult).includes(privateText))
   assert.equal((await medium(route + '/result/me')).status, 'PUBLISHED')
   await bad(route + '/result/me', undefined, 404)
   const third = await teacher(

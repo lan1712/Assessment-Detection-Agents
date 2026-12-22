@@ -432,7 +432,9 @@ function Review({ row, path, reload }: { row: Score; path: string; reload: () =>
     [score, change] = useState(String(row.final_score ?? row.proposed_score ?? ''))
   const high = row.risk === 'high',
     published = row.status === 'PUBLISHED'
-  const viva = useData<{ question: string; expected_answer: string }[]>(high ? sub + '/viva' : '')
+  const viva = useData<{ question: string; expected_answer: string; evidence_lines: {from_line: number; to_line: number}[] }[]>(high ? sub + '/viva' : '')
+  const hasEvidence = !!viva.data && viva.data.length >= 2 && viva.data.length <= 3 &&
+    viva.data.every(item => item.evidence_lines.length > 0)
   const pairs = useData<{ pairs: { left_id: string; right_id: string; percent: number }[] }>(
     sub + '/pairs',
   )
@@ -468,14 +470,17 @@ function Review({ row, path, reload }: { row: Score; path: string; reload: () =>
       ))}
       {high && (
         <>
-          <h3>Viva trực tiếp · Riêng giảng viên</h3>
+          <h3>Viva trực tiếp · Mock · Riêng giảng viên</h3>
+          <p>Giữ điểm đến khi giảng viên vấn đáp và quyết định. Không có hạn trả lời.</p>
+          {viva.error && <p role="alert">{viva.error}</p>}
           {viva.data?.map((x) => (
             <p key={x.question}>
-              {x.question} <b>{x.expected_answer}</b>
+              {x.evidence_lines.map(r => `Dòng ${r.from_line}–${r.to_line}`).join(', ')} · {x.question} <b>{x.expected_answer}</b>
             </p>
           ))}
+          {viva.data && !hasEvidence && <p role="alert">Hồ sơ Viva thiếu vùng dòng. Điểm tiếp tục được giữ.</p>}
           <label>
-            <input type="checkbox" checked={verified} onChange={(e) => verify(e.target.checked)} /> Đã
+            <input type="checkbox" disabled={!hasEvidence} checked={verified} onChange={(e) => verify(e.target.checked)} /> Đã
             vấn đáp trực tiếp
           </label>
         </>
@@ -516,13 +521,13 @@ function Review({ row, path, reload }: { row: Score; path: string; reload: () =>
               </Action>
             )}
             {!published && (
-              <Action disabled={row.held || (high && !verified)} run={() => review('KEEP')}>
+              <Action disabled={row.held || (high && (!hasEvidence || !verified))} run={() => review('KEEP')}>
                 Duyệt và công bố
               </Action>
             )}
             <Action
               secondary
-              disabled={row.held || (high && !verified) || !reason.trim() || !score}
+              disabled={row.held || (high && (!hasEvidence || !verified)) || !reason.trim() || !score}
               run={() => review('ADJUST')}
             >
               Điều chỉnh và công bố

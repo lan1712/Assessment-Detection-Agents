@@ -62,7 +62,6 @@ live=os.environ['DEMO58_MODE']=='GEMINI'
 if os.environ['DEMO58_MODE'] not in ('OFFLINE','GEMINI'):raise ValueError("MODE")
 env.update(
     DEMO58_LANGUAGE=os.environ["DEMO58_LANGUAGE"],
-    DEMO58_HASH=os.environ["DEMO58_HASH"],
     PYTHONUTF8="1",
     DEMO58_MODE=os.environ["DEMO58_MODE"],
     DEMO58_COMMIT=os.environ["DEMO58_COMMIT"],
@@ -257,12 +256,17 @@ th.join(3)
         payload=json.dumps(dict(username='demo_lecturer',password=api_password)).encode()
         req=urllib.request.Request("http://127.0.0.1:5191/api/v1/auth/login",data=payload,headers={'Content-Type':'application/json','Origin':'http://127.0.0.1:5191'})
         assert http.open(req,timeout=6).status==200
-    from sample_check58 import check_sql
+    from sample_check58 import session_sql
     import hashlib
-    raw_sample=(local / ("sample58-"+env["DEMO58_LANGUAGE"]+".json")).read_bytes()
-    if hashlib.sha256(raw_sample).hexdigest()!=env["DEMO58_HASH"]:
-        raise RuntimeError("Sample changed")
-    checks=check_sql(json.loads(raw_sample)).encode('ascii')
+    languages={'both':('cpp','python'),'cpp':('cpp',),'python':('python',)}[env['DEMO58_LANGUAGE']]
+    hashes=json.loads(os.environ['DEMO58_HASHES'])
+    samples={}
+    for lang in languages:
+        raw_sample=(local / f"sample58-{lang}.json").read_bytes()
+        if hashlib.sha256(raw_sample).hexdigest()!=hashes[lang]:
+            raise RuntimeError("Sample changed")
+        samples[lang]=json.loads(raw_sample)
+    checks=session_sql(samples).encode('ascii')
     previous=None
     def snapshot():
         global previous
@@ -276,12 +280,13 @@ th.join(3)
         select decision,count(*) as reviewed from review_events group by decision;'''
         result=docker(*dbcmd,input=checks+b"\n"+sql,stdout=sp.PIPE,timeout=10).stdout.decode()
         rows=result.splitlines()
-        if rows and rows[0].startswith("language_check") and len(rows)>1:
+        if rows and rows[0].startswith("sample_language"):
             fields=rows[0].split()
-            values=rows[1].split()
-            if len(values)==5 and values!=previous:
+            values=[row.split() for row in rows[1:1+len(languages)] if row and row.split()[0] in languages]
+            if values!=previous:
                 previous=values
-                print("WEB58 | Latest assignment | "+" | ".join(f"{k}={v}" for k,v in zip(fields,values)),flush=True)
+                for row in values:
+                    print("WEB58 | Latest assignment | "+" | ".join(f"{k}={v}" for k,v in zip(fields,row)),flush=True)
         summary=env['DEMO58_COMMIT']+" "+env['DEMO58_MODE']+" "+env['DEMO58_LANGUAGE']+" | Similarity MOCK"+chr(10)+result
         report.write_text(summary,encoding='utf8')
         (local/("web58-"+env['DEMO58_MODE']+"-"+env['DEMO58_LANGUAGE']+"-"+epoch+".txt")).write_text(summary,encoding="utf8")

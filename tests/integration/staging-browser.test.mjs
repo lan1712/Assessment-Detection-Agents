@@ -14,7 +14,7 @@ const sql = (f) =>
     .split(/\n(?=CREATE )/)
 const id = () => crypto.randomUUID()
 
-test('Staging SPA from delivery through publication in two browser contexts', async (t) => {
+for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'direct Viva' : 'NO_PEER'}`, async (t) => {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       workers: [
@@ -59,7 +59,7 @@ test('Staging SPA from delivery through publication in two browser contexts', as
       id(),
       username,
       'Demo',
-      student ? 'DEMO01' : null,
+      student ? 'DEMO0' + username.at(-1) : null,
     ).run()
     const p = await browser.newPage({ viewport: { width: student ? 390 : 1280, height: 840 } })
     p.setDefaultTimeout(6000)
@@ -95,9 +95,10 @@ test('Staging SPA from delivery through publication in two browser contexts', as
   }
   const p = await login('demo_lecturer', false),
     s = await login('demo_s1', true)
+  const peer = paired ? await login('demo_s2', true) : null
   await p.getByLabel('Tên lớp').fill('Demo 14')
   await click(p, 'Tạo lớp')
-  await p.getByLabel('MSSV').fill('DEMO01')
+  await p.getByLabel('MSSV').fill(paired ? 'DEMO01, DEMO02' : 'DEMO01')
   await click(p, 'Thêm vào lớp')
   await see(p, 'DEMO01')
   await p.getByLabel('Nội dung đề').fill('Bài tập đồ thị synthetic')
@@ -124,18 +125,34 @@ test('Staging SPA from delivery through publication in two browser contexts', as
   await see(s, 'Đã nhận bài')
   await s.reload()
   await see(s, 'Đã nộp')
+  if (peer) {
+    await peer.reload()
+    await peer.getByLabel('Bài mẫu').selectOption('1')
+    await click(peer, 'Nộp bài')
+    await see(peer, 'Đã nhận bài')
+  }
   await p.reload()
-  await see(p, '1 bài nộp')
+  await see(p, paired ? '2 bài nộp' : '1 bài nộp')
   await click(p, 'Grade Now')
   await see(p, 'Worker kiểm tra')
   await import('../../apps/backend/staging/grading.mjs').then((m) => m.tick(db))
   await click(p, 'Làm mới')
-  await see(p, 'NO_PEER')
-  await click(p, 'Chi tiết')
+  if (!paired) await see(p, 'NO_PEER')
+  await p.getByRole('button', {name:'Chi tiết', exact:true}).first().click()
+  if (paired) {
+    await see(p, 'Viva trực tiếp')
+    await see(p, 'Tổng của hai số nguyên đã đọc.')
+    assert.ok(await p.getByRole('button', {name:'Duyệt và công bố',exact:true}).isDisabled())
+    await s.reload()
+    await see(s, 'Gặp giảng viên để vấn đáp')
+    assert.equal(await s.getByText('Tổng của hai số nguyên đã đọc.').count(), 0)
+    await p.getByRole('checkbox', {name:/Đã vấn đáp trực tiếp/}).check()
+  }
   await click(p, 'Duyệt và công bố')
   await see(p, '1 đã công bố')
   await s.reload()
   await see(s, '10 / 10')
+  if (paired) return
   await p.getByLabel('Lý do nội bộ').fill('Internal only')
   await click(p, 'Thu hồi')
   await see(p, '0 đã công bố')
