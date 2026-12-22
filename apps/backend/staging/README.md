@@ -1,4 +1,43 @@
-# Cloudflare staging — phase 1
+# Cloudflare staging v1.4
+
+Scope confirmed on 22 December 2026 by the team lead for synthetic staging.
+Review 05 schema and DTO approval was reported outside GitHub. Request an
+independent implementation review before merging. This exercise does not
+accept G0/G1 or enable a real Judge, AI provider or Similarity service.
+
+## Rehearsal
+
+1. Sign in to the staging origin as a provisioned lecturer. Create a synthetic
+   class and add the registered synthetic student codes, or issue a join code.
+   Join before delivery. A delivery freezes the recipient list.
+2. Create the sum draft, generate Mock tests and approve the selected set.
+   The text problem is fixed. The student only receives the public tests.
+3. Set a future deadline. Choose AUTO or MANUAL and deliver to the class.
+   A separate delivery can reuse the revision for a different class.
+4. In private browser contexts use different Students. Select one language,
+   choose a sample, run the public test simulation and submit once. The API
+   refuses unknown sources with 422 before storing a submission. It compares
+   sample text after trimming and normalizing CRLF. It never executes it.
+5. Confirm Grade Now on the correct class and delivery to freeze early.
+   AUTO can also freeze when due. MANUAL still needs Grade Now after closure.
+   Refresh the gradebook after a scheduled pass. Expand Job Monitoring and
+   inspect the submission before approving or adjusting it.
+6. With A/B/C in the same language the scripted risks are low/medium/high.
+   Matching samples require a face-to-face Viva. One submission in its
+   language gets NO_PEER and manual review. Percentages and scores are
+   illustrative constants. Risk levels come from scenarios, not a model.
+   The simulated score for a supported submission is 10 before adjustments.
+7. Only eligible low risk results auto-publish after the deadline. Review
+   medium risk manually. High requires teacher confirmation after a live Viva.
+   Verify the student's result after F5 and after revocation. Internal notes,
+   Viva questions and other submissions must stay private.
+
+The minute trigger closes due deliveries, picks up to three due automatic
+batches, processes one pending snapshot atomically and publishes up to 50
+eligible results per pass. This is a small staging simulator for the existing
+three student slots. It does not implement external job leasing, real provider
+retries, an IDE, arbitrary exercises or full production-scale processing.
+The local Web58 configuration continues to use its original routes.
 
 The production branch of Workers Builds targets the synthetic demo. Local MySQL
 and BullMQ are independent. Never use personal data or human passwords.
@@ -28,7 +67,35 @@ requires Demo N and DEMO0N (N from 1 to 9). Never commit keys or seed files.
 
 Check login, reload /student/assignments and /lecturer/gradebook, cross-role
 denial, logout and re-login in another browser context. Check the same account
-persists and old tokens return 401. One session per account. Assignment lists
-are intentionally empty. Assignment writes, grading and AI are out of scope.
+persists and old tokens return 401. One session per account. Business routes
+use /api/v2 with the existing /api/v1/auth session. Legacy v1 assignment
+routes do not serve staging data.
 If needed, restore the last verified phase 1 Worker version and recheck bindings.
-Do not reset D1 during rollback.
+Recheck the scheduled trigger separately. Do not reset D1 during rollback.
+
+## Verification and release
+
+Use the [upgrade and recovery checklist](../../../docs/v1.4/review05/STAGING-102.md).
+Migration 0001-v14.sql contains the two additive schema sections from Review
+05, in order, without the file header comments. Run it only once on a verified
+three-table staging snapshot. Never rerun schema.sql on an initialized DB.
+Keep backups and all credentials outside Git. Redirect export output to a
+private location as it can contain a temporary signed download link.
+
+After building in API mode, use Node 24, Miniflare 5.20261216.0,
+Playwright 1.67.0-alpha-2026-12-17 and Edge. Make the two test packages
+resolvable from Node via NODE_PATH in an isolated tooling directory.
+
+    node --test apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs
+
+The browser test serves the built SPA with a local Miniflare database.
+It uses random synthetic keys and blocks external requests. The initial
+result/me request before submission is expected to return 404.
+
+On 22 December the staging Worker changed from ee3369e6-d8ab-4e39-9241-ddca5b020291
+to 3aff3ec5-b0c6-4b04-b2de-65681e9edaf9. D1 had 24 application tables, 39
+triggers, 4 views, 11 explicit indexes, clean FK and quick checks, unchanged
+auth counts. Anonymous checks returned HTML 200 on login and deep links,
+JSON 401 on protected APIs and byte matches for all five JS/CSS assets.
+Authenticated online acceptance remains a separate check. A build from
+main without these changes can replace the staging Worker.
