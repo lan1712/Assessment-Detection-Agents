@@ -13,6 +13,20 @@ const sql = (f) =>
     .trim()
     .split(/\n(?=CREATE )/)
 const id = () => crypto.randomUUID()
+test('Mock verification rejects wrong answers, changed visibility and duplicates', async () => {
+  const { validatedDrafts } = await import('../../apps/backend/staging/teaching.mjs')
+  const ok = { input: '1 2', expected_output: '3', visibility: 'PUBLIC' }
+  assert.deepEqual(
+    validatedDrafts(
+      'Add two numbers.',
+      [{ ...ok, expected_output: '1' }, { ...ok, visibility: 'HIDDEN' }, ok, ok],
+      new Set(),
+      4,
+    ),
+    [ok],
+  )
+  assert.deepEqual(validatedDrafts('Add two numbers.', [ok], new Set(['1 2']), 4), [])
+})
 const time = (n) => new Date(Date.now() + n * 1000).toISOString()
 
 test('Worker, D1 migration, delivery isolation and grading', async (t) => {
@@ -119,12 +133,86 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
     languages: ['python', 'cpp'].map((language) => ({ language, template: '', editable_lines: [] })),
     rubric: [{ key: 'correctness', description: 'Sum', max_score: 10 }],
   }
+  // Simulate a response returning after a new revision was saved.
+  const { query, writeContext } = await import('../../apps/backend/staging/core.mjs')
+  const { revisions } = await import('../../apps/backend/staging/teaching.mjs')
+  const old = await teacher('/revisions', draft, 201)
+  const oldPath = '/revisions/' + old.revision_id + '/test-drafts'
+  const ctx = {
+    ...query(db),
+    user: await stmt("SELECT id FROM demo_users WHERE username='demo_lecturer'").first(),
+    body: { count: 4 },
+    parts: oldPath.slice(1).split('/'),
+    op: 'POST /revisions/:id/test-drafts',
+  }
+  await writeContext(
+    ctx,
+    new Request(origin + oldPath, { method: 'POST', headers: { 'Idempotency-Key': id() } }),
+    oldPath,
+    ctx.body,
+  )
+  const save = ctx.save
+  ctx.save = async (...args) => {
+    await teacher('/revisions', { ...draft, assessment_id: old.assessment_id }, 201)
+    return save(...args)
+  }
+  await assert.rejects(revisions(ctx), (e) => e.status === 409)
+  assert.equal((await teacher('/revisions/' + old.revision_id + '/tests')).tests.length, 0)
+  const custom = await teacher(
+    '/revisions',
+    { ...draft, statement: 'Synthetic exercise about graphs' },
+    201,
+  )
+  await teacher('/revisions/' + custom.revision_id + '/test-drafts', { count: 4 }, 422)
+  assert.equal((await teacher('/revisions/' + custom.revision_id + '/tests')).tests.length, 0)
+  const { maximumStatement } = await import('../../contracts/staging-samples.mjs')
+  const maxDraft = await teacher('/revisions', { ...draft, statement: maximumStatement }, 201)
+  const maxPath = '/revisions/' + maxDraft.revision_id
+  await teacher(maxPath + '/test-drafts', { count: 4 }, 202)
+  const maxTests = (await teacher(maxPath + '/tests')).tests
+  assert.equal(maxTests.length, 4)
+  for (const item of maxTests)
+    assert.equal(item.expected_output, String(Math.max(...item.input.split(' ').map(Number))))
+  await teacher(maxPath + '/approve', { test_ids: maxTests.map((t) => t.id) })
+  await teacher(
+    '/deliveries',
+    {
+      class_id: c.id,
+      revision_id: maxDraft.revision_id,
+      mode: 'AUTO',
+      opens_at: time(-60),
+      deadline_at: time(600),
+    },
+    422,
+  )
   const { revision_id } = await teacher('/revisions', draft, 201)
   const rev = '/revisions/' + revision_id
   await teacher(rev + '/test-drafts', { count: 4 }, 202)
   const { tests } = await teacher(rev + '/tests')
   assert.equal(tests.length, 4)
+  await student(rev + '/tests', undefined, 403)
+  await other(rev + '/test-drafts', { count: 2 }, 404)
+  const removed = tests.pop()
+  await teacher(rev + '/tests/' + removed.id, undefined, 200, id(), 'DELETE')
+  await teacher(rev + '/test-drafts', { count: 2 }, 202)
+  const next = (await teacher(rev + '/tests')).tests
+  assert.equal(next.length, 5)
+  assert.equal(new Set(next.map((t) => t.input)).size, 5)
+  assert.ok(!next.some((t) => t.input === removed.input))
+  await stmt("UPDATE tests SET expected_output='bad' WHERE id=?", next.at(-1).id).run()
+  await teacher(rev + '/approve', { test_ids: next.map((t) => t.id) }, 422)
+  assert.equal(
+    await stmt('SELECT count(*) n FROM tests WHERE revision_id=? AND selected=1', revision_id).first(
+      'n',
+    ),
+    0,
+  )
   await teacher(rev + '/approve', { test_ids: tests.map((x) => x.id) })
+  await teacher(rev + '/test-drafts', { count: 1 }, 409)
+  assert.deepEqual((await teacher(rev + '/tests')).tests, tests)
+  const newer = await teacher('/revisions', { ...draft, assessment_id: custom.assessment_id }, 201)
+  await teacher('/revisions/' + custom.revision_id + '/test-drafts', { count: 2 }, 409)
+  assert.equal((await teacher('/revisions/' + newer.revision_id + '/tests')).tests.length, 0)
   const d = await teacher(
     '/deliveries',
     { class_id: c.id, revision_id, mode: 'MANUAL', opens_at: time(-60), deadline_at: time(600) },
@@ -133,7 +221,14 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   const path = '/deliveries/' + d.id
   await stranger(path, undefined, 404)
   const detail = await student(path)
-  assert.ok(detail.public_tests.length > 0 && detail.public_tests.length < 4)
+  assert.deepEqual(
+    detail.public_tests,
+    tests
+      .filter((t) => t.visibility === 'PUBLIC')
+      .map(({ input, expected_output }) => ({ input, expected_output })),
+  )
+  for (const t of next.filter((t) => t.visibility === 'HIDDEN'))
+    assert.ok(!JSON.stringify(detail).includes(t.input))
   const form = new FormData()
   form.set('language', 'python')
   form.set('file', new File(['print(sum(map(int, input().split())))\n'], 'sum.py'))

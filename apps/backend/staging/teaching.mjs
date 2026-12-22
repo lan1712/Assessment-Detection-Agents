@@ -136,11 +136,12 @@ export async function deliver(ctx) {
   )
   const rev = found(
     await one(
-      'SELECT r.id FROM revisions r JOIN assessments a ON a.id=r.assessment_id WHERE lecturer_id=? AND r.id=? AND approved_at IS NOT NULL',
+      'SELECT r.id,r.statement FROM revisions r JOIN assessments a ON a.id=r.assessment_id WHERE lecturer_id=? AND r.id=? AND approved_at IS NOT NULL',
       user.id,
       text(b.revision_id),
     ),
   )
+  check(isSum(rev.statement), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const opens = date(b.opens_at),
     deadline = date(b.deadline_at)
   check(opens < deadline && deadline > now() && ['AUTO', 'MANUAL'].includes(b.mode))
@@ -174,19 +175,45 @@ export async function deliver(ctx) {
   return save(ops, asDelivery(d), 201, d.id)
 }
 
-import { statement as sumStatement } from '../../../contracts/staging-samples.mjs'
+import { maximumStatement, statement as sumStatement } from '../../../contracts/staging-samples.mjs'
 const examples = [
-  [1, 2],
-  [0, 0],
-  [-10, 7],
-  [1000, 1000],
-  [-1000, 1000],
-  [21, 4],
-  [-2, -4],
-  [800, -350],
-  [9, 0],
-  [0, -1],
+  // x, y, expected sum, expected maximum. Visibility is fixed for each case.
+  [1, 2, 3, 2],
+  [0, 0, 0, 0],
+  [-10, 7, -3, 7],
+  [1000, 1000, 2000, 1000],
+  [-1000, 1000, 0, 1000],
+  [21, 4, 25, 21],
+  [-2, -4, -6, -2],
+  [800, -350, 450, 800],
+  [9, 0, 9, 9],
+  [0, -1, -1, 0],
+  [5, 6, 11, 6],
+  [7, 8, 15, 8],
 ]
+const isSum = (s) => [sumStatement, 'Add two numbers.'].includes(s)
+const latest = 'NOT EXISTS(SELECT 1 FROM revisions WHERE assessment_id=? AND version>?)'
+function verifyCase(statement, t) {
+  const [x, y] = t.input.split(' ').map(Number)
+  const index = examples.findIndex(([a, b]) => a === x && b === y)
+  return (
+    index >= 0 &&
+    t.input === x + ' ' + y &&
+    t.visibility === (index < 2 || index >= 10 ? 'PUBLIC' : 'HIDDEN') &&
+    (isSum(statement) || statement === maximumStatement) &&
+    t.expected_output === String(isSum(statement) ? x + y : Math.max(x, y))
+  )
+}
+export function validatedDrafts(statement, rows, seen, count) {
+  const result = []
+  for (const row of rows) {
+    if (!verifyCase(statement, row) || seen.has(row.input)) continue
+    seen.add(row.input)
+    result.push(row)
+    if (result.length === count) break
+  }
+  return result
+}
 export async function revisions(ctx) {
   const {
     one,
@@ -231,7 +258,7 @@ export async function revisions(ctx) {
     else ops.push(q('INSERT INTO assessments VALUES(?,?)', a, user.id))
     // Staging accepts plain text only until the rich text policy is approved.
     check(b.format === 'TEXT', 'TEXT_ONLY', 422)
-    check([sumStatement, 'Add two numbers.'].includes(b.statement), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
+
     ops.push(
       q(
         'INSERT INTO revisions SELECT ?,?,coalesce(max(version),0)+1,?,?,?,NULL FROM revisions WHERE assessment_id=?',
@@ -303,39 +330,64 @@ export async function revisions(ctx) {
   const r = found(await one('SELECT r.*' + owned + ' AND r.id=?', user.id, rid))
   if (op === 'GET /revisions/:id/tests') {
     const tests = await all(
-      'SELECT id,visibility,input,expected_output,verified FROM tests WHERE revision_id=? ORDER BY ordinal',
+      'SELECT id,visibility,input,expected_output,verified FROM tests WHERE revision_id=? AND (?=0 OR selected=1) ORDER BY ordinal',
       rid,
+      Number(!!r.approved_at),
     )
     return json({ state: 'DONE', tests: tests.map((t) => ({ ...t, verified: !!t.verified })) })
   }
   check(!r.approved_at, 'IMMUTABLE', 409)
+  check(await one('SELECT 1 WHERE ' + latest, r.assessment_id, r.version), 'STALE_PREVIEW', 409)
   if (op === 'POST /revisions/:id/test-drafts') {
     fields(b, 'count')
-    check([sumStatement, 'Add two numbers.'].includes(r.statement), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
+    check(isSum(r.statement) || r.statement === maximumStatement, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
     check(Number.isInteger(b.count) && b.count >= 1 && b.count <= 10)
     const items = await all('SELECT ordinal,input FROM tests WHERE revision_id=? ORDER BY ordinal', rid)
     const start = items.at(-1)?.ordinal ?? 0
-    const pairs = examples.filter((p) => !items.some((t) => t.input === p.join(' '))).slice(0, b.count)
+    // Remember generated inputs across deletions, scoped to this revision only.
+    const history = await all(
+      "SELECT evidence_json FROM jobs WHERE revision_id=? AND stage='TEST_GEN' AND provider='MOCK' AND evidence_json IS NOT NULL",
+      rid,
+    )
+    const seen = new Set([
+      ...items.map((t) => t.input),
+      ...history.flatMap((j) => JSON.parse(j.evidence_json).inputs ?? []),
+    ])
+    const candidates = examples.map(([x, y, sum, max], i) => ({
+      input: x + ' ' + y,
+      expected_output: String(isSum(r.statement) ? sum : max),
+      visibility: i < 2 || i >= 10 ? 'PUBLIC' : 'HIDDEN',
+    }))
+    if (!items.some((t) => t.visibility === 'PUBLIC')) {
+      const idx = candidates.findIndex((t) => t.visibility === 'PUBLIC' && !seen.has(t.input))
+      if (idx >= 0) candidates.unshift(...candidates.splice(idx, 1))
+    }
+    check(items.length < 10, 'LIMIT_REACHED', 409)
+    const pairs = validatedDrafts(r.statement, candidates, seen, Math.min(10 - items.length, b.count))
     check(pairs.length, 'NO_MORE_TESTS', 409)
     const job = id()
-    const ops = pairs.map(([x, y], i) =>
+    const ops = pairs.map((t, i) =>
       q(
         "INSERT INTO tests VALUES(?,?,?,?,?,?,'MOCK',1,0)",
         id(),
         rid,
         start + i + 1,
-        items.length + i < 2 ? 'PUBLIC' : 'HIDDEN',
-        x + ' ' + y,
-        String(x + y),
+        t.visibility,
+        t.input,
+        t.expected_output,
       ),
     )
     ops.push(
       q(
-        "INSERT INTO jobs(id,job_key,generation,stage,revision_id,state,available_at,attempts,max_attempts,provider,result_hash) VALUES(?,?,1,'TEST_GEN',?,'SUCCEEDED',unixepoch(),1,1,'MOCK',?)",
+        "INSERT INTO jobs(id,job_key,generation,stage,revision_id,state,available_at,attempts,max_attempts,provider,result_hash,evidence_json) SELECT ?,?,1,'TEST_GEN',?,'SUCCEEDED',unixepoch(),1,1,'MOCK',?,? WHERE " +
+          latest,
         job,
         'TEST_GEN:' + job,
         rid,
         await hash(JSON.stringify(pairs)),
+        JSON.stringify({ inputs: pairs.map((t) => t.input) }),
+        r.assessment_id,
+        r.version,
       ),
     )
     return save(ops, { task_id: job }, 202, rid)
@@ -352,6 +404,18 @@ export async function revisions(ctx) {
     fields(b, 'test_ids')
     check(Array.isArray(b.test_ids) && b.test_ids.length > 0 && b.test_ids.length <= 10)
     const ids = JSON.stringify(b.test_ids)
+    const chosen = await all(
+      'SELECT * FROM tests WHERE revision_id=? AND id IN(SELECT value FROM json_each(?))',
+      rid,
+      ids,
+    )
+    check(
+      chosen.length === b.test_ids.length &&
+        chosen.some((t) => t.visibility === 'PUBLIC') &&
+        chosen.every((t) => t.verified === 1 && t.origin === 'MOCK' && verifyCase(r.statement, t)),
+      'INVALID_TEST_SET',
+      422,
+    )
     return save(
       [
         q(
@@ -360,10 +424,13 @@ export async function revisions(ctx) {
           ids,
         ),
         q(
-          'UPDATE revisions SET approved_at=unixepoch() WHERE id=? AND approved_at IS NULL AND (SELECT count(*) FROM tests WHERE revision_id=? AND selected=1)=?',
+          'UPDATE revisions SET approved_at=unixepoch() WHERE id=? AND approved_at IS NULL AND (SELECT count(*) FROM tests WHERE revision_id=? AND selected=1)=? AND ' +
+            latest,
           rid,
           rid,
           b.test_ids.length,
+          r.assessment_id,
+          r.version,
         ),
       ],
       { revision_id: rid },

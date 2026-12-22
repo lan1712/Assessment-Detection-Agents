@@ -11,7 +11,9 @@ accept G0/G1 or enable a real Judge, AI provider or Similarity service.
    class and add the registered synthetic student codes, or issue a join code.
    Join before delivery. A delivery freezes the recipient list.
 2. Create the sum draft, generate Mock tests and approve the selected set.
-   The text problem is fixed. The student only receives the public tests.
+   Use one of the two supplied statements to generate tests. Only the sum
+   problem can be delivered to the existing simulator. Students receive just
+   the selected public tests.
 3. Set a future deadline. Choose AUTO or MANUAL and deliver to the class.
    A separate delivery can reuse the revision for a different class.
 4. In private browser contexts use different Students. Select one language,
@@ -72,6 +74,28 @@ use /api/v2 with the existing /api/v1/auth session. Legacy v1 assignment
 routes do not serve staging data.
 If needed, restore the last verified phase 1 Worker version and recheck bindings.
 Recheck the scheduled trigger separately. Do not reset D1 during rollback.
+
+## #105 · Test drafts
+
+Lecturers may save synthetic plain text (up to 20,000 characters). This
+offline Mock looks up a fixed catalog by exact statement, not by title.
+It supports sum and maximum of two integers. Maximum is for drafting and
+review only. Other statements remain drafts and generation returns 422.
+No provider or user code runs. No schema or shared DTO change is needed.
+
+The server recomputes each expected result and checks the fixed visibility
+before insertion and again at approval. The first generation includes
+ordinary, zero, signed and boundary examples. Deleted examples from new
+generations are skipped using TEST_GEN evidence. Historical generations
+without this evidence cannot reconstruct previously deleted examples.
+A revision may have up to ten drafts at a time. An approved set is immutable.
+The student run uses the count of approved public tests. Hidden tests stay
+in D1 under the frozen revision for a future authorized Judge integration.
+
+For independent review, verify that deleting a hidden case and generating
+again leaves public tests unchanged. Try competing revisions, an invalid
+answer, and a request against a locked revision. Check student JSON before
+recording AC04. See tests/integration/staging-v14.test.mjs.
 
 ## Verification and release
 

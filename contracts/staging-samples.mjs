@@ -1,4 +1,6 @@
 export const statement = 'Read two integers between -1000 and 1000 from stdin and print their sum.'
+export const maximumStatement =
+  'Read two integers between -1000 and 1000 from stdin and print the larger value.'
 export const samples = {
   python: [
     'print(sum(map(int, input().split())))',

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { apiRequest } from './shared/api/client.ts'
 import { ApiError } from './shared/api/errors.ts'
 import { useAuth } from './features/auth/useAuth.ts'
-import { samples, statement } from '../../../contracts/staging-samples.mjs'
+import { samples, statement, maximumStatement } from '../../../contracts/staging-samples.mjs'
 import './stage.css'
 
 type Course = { id: string; name: string }
@@ -53,7 +53,15 @@ const statuses: Record<string, string> = {
 const label = (s: string) => statuses[s] ?? s
 const when = (date: string) => new Date(date).toLocaleString('vi-VN')
 function explain(e: unknown) {
-  if (e instanceof ApiError) return e.code ?? e.message
+  if (e instanceof ApiError) {
+    if (e.code === 'SYNTHETIC_SAMPLE_REQUIRED')
+      return 'Mock chưa có bộ mẫu cho thao tác này. Chỉ đề tổng hai số có thể giao cho lớp.'
+    if (e.code === 'INVALID_TEST_SET')
+      return 'Cần test công khai và đáp án hợp lệ. Hãy tải lại và kiểm tra bộ test.'
+    if (e.code === 'NO_MORE_TESTS' || e.code === 'LIMIT_REACHED')
+      return 'Đã hết mẫu mới hoặc bộ test đã đủ 10 ca.'
+    return e.code ?? e.message
+  }
   return e instanceof Error ? e.message : 'Vui lòng thử lại.'
 }
 function useApi() {
@@ -144,6 +152,7 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
     [direct, setDirect] = useState('')
   const [deadline, setDeadline] = useState(localDate),
     [mode, setMode] = useState('AUTO')
+  const [problem, setProblem] = useState(statement)
   const [title, setTitle] = useState('Tổng hai số'),
     [selected, select] = useState('')
   const revisions = useData<Revision[]>('/revisions', version)
@@ -193,8 +202,35 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
           </p>
         )}
       </Panel>
-      <Panel title="Đề mẫu · C++17 và Python" error={revisions.error}>
-        <p>{statement}</p>
+      <Panel title="Soạn đề · C++17 và Python" error={revisions.error}>
+        <label>
+          Nội dung đề
+          <textarea maxLength={20000} value={problem} onChange={(e) => setProblem(e.target.value)} />
+        </label>
+        <div className="flow">
+          <button
+            className="button button-secondary"
+            onClick={() => {
+              setProblem(statement)
+              setTitle('Tổng hai số')
+            }}
+          >
+            Dùng đề tổng hai số
+          </button>
+          <button
+            className="button button-secondary"
+            onClick={() => {
+              setProblem(maximumStatement)
+              setTitle('Số lớn hơn')
+            }}
+          >
+            Dùng đề số lớn hơn
+          </button>
+        </div>
+        <p>
+          Đề tự nhập được lưu nháp. Mock chỉ sinh test cho hai đề mẫu. Mẫu số lớn hơn chỉ dùng thử bước
+          duyệt test.
+        </p>
         <p>
           Kịch bản Mock cho ba bài cùng ngôn ngữ dùng mẫu A, B, C lần lượt để thử rủi ro thấp, trung bình
           và cao. Mẫu trùng nhau cần vấn đáp. Một bài duy nhất trong nhóm ngôn ngữ cần duyệt tay.
@@ -205,14 +241,14 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
             run={async () => {
               const result = await call<Revision>('/revisions', {
                 title,
-                statement,
+                statement: problem.trim(),
                 format: 'TEXT',
                 languages: ['cpp', 'python'].map((language) => ({
                   language,
                   template: '',
                   editable_lines: [],
                 })),
-                rubric: [{ key: 'correctness', description: 'Tổng hai số', max_score: 10 }],
+                rubric: [{ key: 'correctness', description: 'Đúng yêu cầu đề bài', max_score: 10 }],
               })
               select(result.revision_id)
               reload()
@@ -225,7 +261,7 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
           <>
             <label>
               Phiên bản đề
-              <select value={rid} onChange={(e) => select(e.target.value)}>
+              <select aria-label="Chọn bản đề" value={rid} onChange={(e) => select(e.target.value)}>
                 {revisions.data?.map((r) => (
                   <option key={r.revision_id} value={r.revision_id}>
                     {r.title} · {r.approved ? 'Đã duyệt' : 'Nháp'} · {r.revision_id.slice(0, 6)}
@@ -233,10 +269,21 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
                 ))}
               </select>
             </label>
+            <p>
+              Mock · {tests.data?.tests.filter((t) => t.visibility === 'PUBLIC').length ?? 0} test công
+              khai · {tests.data?.tests.filter((t) => t.visibility === 'HIDDEN').length ?? 0} test ẩn
+            </p>
             {tests.error && <p role="alert">{tests.error}</p>}
             {tests.data?.tests.map((t) => (
               <div className="flow" key={t.id}>
                 <b>{t.visibility === 'PUBLIC' ? 'Công khai' : 'Ẩn'}</b>
+                <span>
+                  {t.input.split(' ').some((v) => Math.abs(Number(v)) === 1000)
+                    ? 'Biên'
+                    : t.input.split(' ').some((v) => Number(v) <= 0)
+                      ? 'Đặc biệt'
+                      : 'Cơ bản'}
+                </span>
                 <code>
                   {t.input} → {t.expected_output}
                 </code>
@@ -256,6 +303,8 @@ function Teaching({ course, reload, version }: { course: string; reload: () => v
             {!revision.approved ? (
               <div className="flow">
                 <Action
+                  key={rev}
+                  disabled={(tests.data?.tests.length ?? 0) >= 10}
                   secondary
                   run={async () => {
                     await call(rev + '/test-drafts', { count: 4 })
