@@ -1,4 +1,45 @@
-# Cloudflare staging — phase 1
+# Cloudflare staging v1.4
+
+Scope confirmed on 22 December 2026 by the team lead for synthetic staging.
+Review 05 schema and DTO approval was reported outside GitHub. Request an
+independent implementation review before merging. This exercise does not
+accept G0/G1 or enable a real Judge, AI provider or Similarity service.
+
+## Rehearsal
+
+1. Sign in to the staging origin as a provisioned lecturer. Create a synthetic
+   class and add the registered synthetic student codes, or issue a join code.
+   Join before delivery. A delivery freezes the recipient list.
+2. Create the sum draft, generate Mock tests and approve the selected set.
+   Use one of the two supplied statements to generate tests. Only the sum
+   problem can be delivered to the existing simulator. Students receive just
+   the selected public tests.
+3. Set a future deadline. Choose AUTO or MANUAL and deliver to the class.
+   A separate delivery can reuse the revision for a different class.
+4. In private browser contexts use different Students. Select one language,
+   choose a sample, run the public test simulation and submit once. The API
+   refuses unknown sources with 422 before storing a submission. It compares
+   sample text after trimming and normalizing CRLF. It never executes it.
+5. Confirm Grade Now on the correct class and delivery to freeze early.
+   AUTO can also freeze when due. MANUAL still needs Grade Now after closure.
+   Refresh the gradebook after a scheduled pass. Expand Job Monitoring and
+   inspect the submission before approving or adjusting it.
+6. With A/B/C in the same language the scripted risks are low/medium/high.
+   Matching samples require a face-to-face Viva. One submission in its
+   language gets NO_PEER and manual review. Percentages and scores are
+   illustrative constants. Risk levels come from scenarios, not a model.
+   The simulated score for a supported submission is 10 before adjustments.
+7. Only eligible low risk results auto-publish after the deadline. Review
+   medium risk manually. High requires teacher confirmation after a live Viva.
+   Verify the student's result after F5 and after revocation. Internal notes,
+   Viva questions and other submissions must stay private.
+
+The minute trigger closes due deliveries, picks up to three due automatic
+batches, processes one pending snapshot atomically and publishes up to 50
+eligible results per pass. This is a small staging simulator for the existing
+three student slots. It does not implement external job leasing, real provider
+retries, an IDE, arbitrary exercises or full production-scale processing.
+The local Web58 configuration continues to use its original routes.
 
 The production branch of Workers Builds targets the synthetic demo. Local MySQL
 and BullMQ are independent. Never use personal data or human passwords.
@@ -28,7 +69,102 @@ requires Demo N and DEMO0N (N from 1 to 9). Never commit keys or seed files.
 
 Check login, reload /student/assignments and /lecturer/gradebook, cross-role
 denial, logout and re-login in another browser context. Check the same account
-persists and old tokens return 401. One session per account. Assignment lists
-are intentionally empty. Assignment writes, grading and AI are out of scope.
+persists and old tokens return 401. One session per account. Business routes
+use /api/v2 with the existing /api/v1/auth session. Legacy v1 assignment
+routes do not serve staging data.
 If needed, restore the last verified phase 1 Worker version and recheck bindings.
-Do not reset D1 during rollback.
+Recheck the scheduled trigger separately. Do not reset D1 during rollback.
+
+## #105 · Test drafts
+
+Lecturers may save synthetic plain text (up to 20,000 characters). This
+offline Mock looks up a fixed catalog by exact statement, not by title.
+It supports sum and maximum of two integers. Maximum is for drafting and
+review only. Other statements remain drafts and generation returns 422.
+No provider or user code runs. No schema or shared DTO change is needed.
+
+The server recomputes each expected result and checks the fixed visibility
+before insertion and again at approval. The first generation includes
+ordinary, zero, signed and boundary examples. Deleted examples from new
+generations are skipped using TEST_GEN evidence. Historical generations
+without this evidence cannot reconstruct previously deleted examples.
+A revision may have up to ten drafts at a time. An approved set is immutable.
+The student run uses the count of approved public tests. Hidden tests stay
+in D1 under the frozen revision for a future authorized Judge integration.
+
+For independent review, verify that deleting a hidden case and generating
+again leaves public tests unchanged. Try competing revisions, an invalid
+answer, and a request against a locked revision. Check student JSON before
+recording AC04. See tests/integration/staging-v14.test.mjs.
+
+## #105 · Optional Gemini proposal path (offline review only)
+
+The lecturer button confirms a synthetic statement and binds its trimmed text
+to the saved revision with X-Gemini-Synthetic (SHA-256). Only the exercise
+statement and generic test requirements enter the prompt. Never include
+personal information, solutions, secrets, or hidden cases in the statement.
+The Mock action remains separate. A provider failure never selects Mock.
+
+The Worker has no live configuration in Git. Activation requires explicit
+authorization for staging and a Worker secret named GEMINI_TEST_GEN containing
+project (numeric project number as a string), keyId (API Keys resource UUID)
+and token (short-lived OAuth token for the limited verifier). Do not store
+these values in Vite variables, source, tickets or logs. The token is needed
+to check billing and read the key for that project on each request. Expiry
+blocks generation. There is no automatic renewal or IAM provisioning.
+
+D1 reserves TEST_GEN before inference. Each submission of the same request
+key can cause at most one upstream generation. Treat uncertain outcomes
+as failed and inspect the draft before requesting another generation.
+Proposals from Gemini are unverified. No assistant or lecturer click
+can promote these to official tests through this path. This needs a
+separate approved answer verification flow for arbitrary exercises.
+Remove unverified proposals before approving a verified Mock set.
+Independent review is needed for the staging exception, provider boundary,
+visibility filtering and token lifecycle.
+
+## Verification and release
+
+Use the [upgrade and recovery checklist](../../../docs/v1.4/review05/STAGING-102.md).
+Migration 0001-v14.sql contains the two additive schema sections from Review
+05, in order, without the file header comments. Run it only once on a verified
+three-table staging snapshot. Never rerun schema.sql on an initialized DB.
+Keep backups and all credentials outside Git. Redirect export output to a
+private location as it can contain a temporary signed download link.
+
+After building in API mode, use Node 24, Miniflare 5.20261216.0,
+Playwright 1.67.0-alpha-2026-12-17 and Edge. Make the two test packages
+resolvable from Node via NODE_PATH in an isolated tooling directory.
+
+    node --test apps/backend/staging/auth.test.mjs apps/backend/staging/gemini105.test.mjs apps/web/tests/auth-api.test.mjs tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs
+
+The browser test serves the built SPA with a local Miniflare database.
+It uses random synthetic keys and blocks external requests. The initial
+result/me request before submission is expected to return 404.
+
+On 22 December the staging Worker changed from ee3369e6-d8ab-4e39-9241-ddca5b020291
+to 3aff3ec5-b0c6-4b04-b2de-65681e9edaf9. D1 had 24 application tables, 39
+triggers, 4 views, 11 explicit indexes, clean FK and quick checks, unchanged
+auth counts. Anonymous checks returned HTML 200 on login and deep links,
+JSON 401 on protected APIs and byte matches for all five JS/CSS assets.
+Authenticated online acceptance remains a separate check. A build from
+main without these changes can replace the staging Worker.
+
+## #111 · AC10 direct Viva (synthetic local)
+
+The high-risk fixture creates two lecturer-only Mock questions anchored to the
+calculation line in the stored pair evidence. A direct meeting has no answer
+deadline. A high-risk publication requires the lecturer confirmation and a Viva
+record with evidence. Existing records with empty ranges remain pending.
+
+Verified locally with the API-mode SPA build and 15 passing tests (exit 0).
+The D1 integration test advances the publication eligibility query by 365 days,
+expires both lecturer and student sessions, signs in again, checks access and
+publishes an adjusted score. The browser test covers the high-risk KEEP flow
+and the separate NO_PEER manual flow. The staging synthetic samples are the
+only supported inputs for these Mock results.
+
+    npm run build --workspace=apps/web
+    node --test tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs apps/backend/staging/gemini105.test.mjs
+
+Independent reviewer pending. Suggested reviewer: TV5 (Điểu Đình).

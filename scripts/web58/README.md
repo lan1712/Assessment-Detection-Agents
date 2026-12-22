@@ -2,6 +2,18 @@
 
 Chạy ở thư mục gốc repo, PowerShell 7. Đây là công cụ chẩn đoán demo synthetic, không phải bản sửa retry của Worker. Không đưa khóa, mật khẩu, báo cáo phiên hay hợp đồng Judge vào Git.
 
+## Một phiên cho C++ và Python
+
+Sau khi bản sửa được review trên main và đã chuẩn bị quyền, tunnel cùng các biến môi trường bên dưới, người vận hành chạy một lần:
+
+```powershell
+.\scripts\web58\Web58.ps1 -Gemini
+```
+
+Đọc cả hai mẫu trước khi nhập DUYET và CHAM. Tạo **hai đề riêng** trên cùng web, mỗi đề chọn một ngôn ngữ. Nộp `scripts/web58/web58-sum.cpp` cho đề C++ và `scripts/web58/web58-sum.py` cho đề Python. Dùng đúng nội dung đề và rubric in trong terminal. Ba sinh viên có thể nộp mỗi người một bài trên mỗi đề, tương ứng tối đa sáu bài trong kịch bản này. Cả hai đề dùng chung thời hạn phiên 40 phút và hạn mức Gemini.
+
+Nhấn Enter để xem đối chiếu đề mới nhất của từng ngôn ngữ đã tạo. Số liệu tổng hợp tính chung toàn phiên. Chỉ nhập DUNG sau khi kiểm tra cả hai đề. Dùng `-Language cpp` hoặc `-Language python` nếu muốn giới hạn ở một mẫu. Chế độ `-Offline` cũng mặc định hỗ trợ cả hai.
+
 ## Kiểm tra nhanh, không gọi dịch vụ
 
 ```powershell

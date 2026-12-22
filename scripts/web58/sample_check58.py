@@ -1,7 +1,16 @@
 """Read-only diagnostics for the newest synthetic Web58 assignment. No source in logs."""
 from hashlib import sha256
 
-def check_sql(data):
+def session_sql(samples):
+    queries = []
+    for lang, data in samples.items():
+        if lang not in ('python', 'cpp') or data['language'] != lang:
+            raise ValueError("Unexpected sample language")
+        query = check_sql(data, lang).rstrip(';')
+        queries.append(f"SELECT '{lang}' AS sample_language, checks.* FROM ({query}) AS checks")
+    return ' UNION ALL '.join(queries) + ';'
+
+def check_sql(data, lang=None):
     def match(column, value):
         digest = sha256(value.encode('utf8')).hexdigest()
         return f"SHA2({column},256)='{digest}'"
@@ -25,4 +34,5 @@ def check_sql(data):
         WHEN EXISTS (SELECT 1 FROM scan_batches b WHERE b.assignment_id=a.id AND
         {match('b.provider_profile_sha256',data['similarity_evidence']['provider_profile_sha256'])})
         THEN 'OK' ELSE 'MISMATCH' END AS profile_check
-    FROM assignments a ORDER BY a.created_at DESC LIMIT 1;"""
+    FROM assignments a {"WHERE "+match('a.language',lang) if lang else ''}
+    ORDER BY a.created_at DESC, a.id DESC LIMIT 1;"""

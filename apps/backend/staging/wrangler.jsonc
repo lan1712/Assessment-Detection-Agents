@@ -1,6 +1,8 @@
 {
   "name": "assessment-detection-agents",
   "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "triggers": { "crons": ["* * * * *"] },
   "main": "./worker.mjs",
   "assets": {
     "directory": "../../web/dist",

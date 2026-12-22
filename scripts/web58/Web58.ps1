@@ -1,7 +1,7 @@
 #requires -Version 7
 [CmdletBinding()]
 param(
-    [ValidateSet('python','cpp')][string]$Language='python',
+    [ValidateSet('both','python','cpp')][string]$Language='both',
     [switch]$Offline, [switch]$CheckJudge, [switch]$Gemini, [switch]$SelfTest, [switch]$CheckGeminiAccess
 )
 if ([int]$Offline.IsPresent + [int]$CheckJudge.IsPresent + [int]$Gemini.IsPresent + [int]$CheckGeminiAccess.IsPresent -gt 1){throw 'Chọn đúng một chế độ.'}
@@ -15,12 +15,22 @@ $commit = git -C $repo rev-parse --short HEAD
 Write-Host "Repo: $repo | $branch $commit"
 $python = Join-Path $repo 'services/ai-harness/.venv/Scripts/python.exe'
 $kit = Join-Path $repo 'contracts/ai-harness'
-$sample = Join-Path $base "sample58-$Language.json"
+$Language=$Language.ToLowerInvariant()
+$languages=if($Language -eq 'both'){'cpp','python'}else{$Language}
 $approved = @{
     python=@('21038fff496373297466e6862dd2999d876baeb2e636888648d4fe98c854162a','f675cab403fcd241e5011db98266cde0aa78636726fbc30817cf93044e314bf9')
     cpp=@('1701b4222d1a001b3acdeaf585652e4c74dd0dee4b4fe2f3b8bdb17baf6efa3c','c1049b93682a71b006a84a44843eb5c8b07f9535d03d7d8fa75e5b8f4fbeb3df')
  }
-if((Get-FileHash $sample).Hash -ne $approved[$Language][0]){throw 'Mẫu đã đổi. Dừng để duyệt lại.'}
+$samples=[ordered]@{}
+$hashes=[ordered]@{}
+foreach($lang in $languages){
+    $bytes=[IO.File]::ReadAllBytes((Join-Path $base "sample58-$lang.json"))
+    $hashes[$lang]=$approved[$lang][0]
+    if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)) -ne $hashes[$lang]){
+        throw "Mẫu $lang đã đổi. Dừng để duyệt lại."
+    }
+    $samples[$lang]=[Text.Encoding]::UTF8.GetString($bytes)
+}
 if((Get-FileHash "$kit/schemas/ai_assessment_request.schema.json").Hash -ne '85fa4c77d44bbf3f3630ec54b644e7074e4fa0fb2867a6d0cc0d616aeb89d9a0' -or
    (Get-FileHash "$kit/schemas/t6_evidence_snapshot.schema.json").Hash -ne '613c7524208d0e259490f1ab6dfeda63b5637f5d2568371327770a936c252c96'){throw 'Schema đã đổi, cần review lại.'}
 $epoch=[guid]::NewGuid().ToString()
@@ -50,7 +60,7 @@ $h=New-Demo53Process "$repo/services/ai-harness"
 $h.Environment['TV3_SCHEMA_DIR']="$kit/schemas"
 $h.Environment['AI_HARNESS_MODE']='GEMINI'
 $h.Environment['GEMINI_MODEL']='gemini-3.1-flash-lite'
-$h.Environment['AI_HARNESS_SYNTHETIC_SHA256']=$approved[$Language][1]
+$h.Environment['AI_HARNESS_SYNTHETIC_SHA256']=($languages | ForEach-Object { $approved[$_][1] }) -join ','
 $project=$env:WEB58_PROJECT_ID
 $projectNumber=$env:GEMINI_PROJECT_NUMBER
 if(($Gemini -or $CheckGeminiAccess) -and ($project -cnotmatch '^[a-z][a-z0-9-]{4,28}[a-z0-9]$' -or $projectNumber -notmatch '^[0-9]{6,20}$')){throw 'Set WEB58_PROJECT_ID and GEMINI_PROJECT_NUMBER for the approved demo project.'}
@@ -103,10 +113,13 @@ if($Gemini -or $Offline){
         if([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains $n){throw "Port $n đang dùng. Chưa khởi động web."}
     }
     if(!(Test-Path "$repo/apps/web/dist/index.html")){throw 'Cần build FE trước.'}
-    $data=Get-Content -Raw $sample|ConvertFrom-Json
-    $ext=if($Language -eq 'python'){'py'}else{'cpp'}
-    $sourceFile=Join-Path $base "web58-sum.$ext"
-    [IO.File]::WriteAllText($sourceFile,$data.source_code,[Text.UTF8Encoding]::new($false))
+    $files=@{}
+    foreach($lang in $languages){
+        $data=$samples[$lang] | ConvertFrom-Json
+        $ext=if($lang -eq 'python'){'py'}else{'cpp'}
+        $files[$lang]=Join-Path $base "web58-sum.$ext"
+        [IO.File]::WriteAllText($files[$lang],$data.source_code,[Text.UTF8Encoding]::new($false))
+    }
 }
 if ($Gemini -or $CheckJudge) {
     if($SelfTest){throw 'Offline only'}
@@ -169,9 +182,9 @@ if($Gemini){
     if($apiKey.Length -lt 20 -or $apiKey -cnotmatch '^[!-~]+$'){throw 'Chưa nhập đủ GEMINI_API_KEY.'}
     $h.Environment['GEMINI_API_KEY']=$apiKey
     $h.ArgumentList.Add("$base/diagnose53.py")
-    Write-Host 'GEMINI THẬT | 3 bài synthetic cùng nội dung | Native Judge + Static trên VM, Similarity MOCK | Chỉ công bố thủ công trong DB tạm.' -ForegroundColor Yellow
+    Write-Host 'GEMINI THẬT | 3 bài synthetic mỗi đề | Native Judge + Static trên VM, Similarity MOCK | Chỉ công bố thủ công trong DB tạm.' -ForegroundColor Yellow
     Write-Host 'Xem mẫu và profile trước khi duyệt. Harness xác minh Billing và key trước mỗi lượt. Có dùng hạn mức API.'
-    Write-Host (Get-Content -LiteralPath $sample -Raw)
+    foreach($lang in $languages){Write-Host $samples[$lang]}
     if((Read-Host 'Chỉ khi đã duyệt mẫu, dùng khóa chưa lộ và dự án không billing, nhập DUYET để bật Harness') -cne 'DUYET'){return}
     $h.ArgumentList.Add('--serve')
     $mode='GEMINI'
@@ -196,7 +209,7 @@ $worker.Environment['DEMO58_COMMIT']=$commit
 $worker.CreateNoWindow=$false
 $worker.Environment['WEB58_SELFTEST']=if($SelfTest){'1'}else{'0'}
 $worker.Environment['DEMO58_LANGUAGE']=$Language
-$worker.Environment['DEMO58_HASH']=$approved[$Language][0]
+$worker.Environment['DEMO58_HASHES']=ConvertTo-Json -Compress -InputObject $hashes
 if($Gemini){
     $worker.Environment['JUDGE_URL']=$origin
     $worker.Environment['JUDGE_API_KEY']=$judgeKey
@@ -222,7 +235,7 @@ try{
     }
     if($ready.status -ne 'ready' -or $ready.deployment_epoch -ne $epoch){throw 'Harness readiness failed'}
     Write-Host "$mode | Harness ready | 127.0.0.1:$port"
-    if($Gemini -and ((Read-Host 'Nhập CHAM để mở web, tự tay nộp 3 bài synthetic. Enter để dừng') -cne 'CHAM')){return}
+    if($Gemini -and ((Read-Host 'Nhập CHAM để mở web, tự tay nộp 3 bài synthetic mỗi đề. Enter để dừng') -cne 'CHAM')){return}
     if($hproc.HasExited){throw 'Harness stopped'}
     if($Gemini){Test-Access58 $project $sa $tokenEnd}
     $p=[Diagnostics.Process]::Start($worker)
@@ -235,14 +248,16 @@ try{
         }
         if($p.HasExited -or !(Test-Path $statusFile) -or !(Get-Content -Raw $statusFile).StartsWith("$epoch READY")){throw 'Web chưa sẵn sàng. Kiểm tra Docker và cổng.'}
         Write-Host "WEB READY | $mode | http://127.0.0.1:5191/login | $Language" -ForegroundColor Green
-        Write-Host "Lecturer tạo đề $Language, đặt hạn sau 8–10 phút. Dùng chính xác nội dung dưới đây."
-        Write-Host "File: $sourceFile"
-        Write-Host "Đề: $($data.problem_statement)"
+        Write-Host "Tạo đề riêng cho từng ngôn ngữ trong cùng phiên. Đặt hạn sau 8–10 phút cho mỗi đề."
+        foreach($lang in $languages){
+            Write-Host "$lang | File: $($files[$lang])"
+            Write-Host "Đề: $(($samples[$lang] | ConvertFrom-Json).problem_statement)"
+        }
         Write-Host 'Test 1 2 => 3. Key, Name và Description giống nhau: correctness / style. Mỗi tiêu chí 5 điểm.'
         if(!$SelfTest){
             Write-Host 'Tài khoản tạm: demo_lecturer, demo_s1, demo_s2, demo_s3. Mật khẩu chung tạm thời hiển thị bên dưới, không gửi lên chat.'
             Write-Host $demoPassword
-            Write-Host 'Sau khi tạo đề, chờ 5 giây rồi Enter. Đề mới nhất: language_check, statement_check, rubric_check phải OK. MISMATCH = sửa trường lệch trước khi nộp. WAIT = chưa có bài hoặc chưa quét Similarity.'
+            Write-Host 'Sau khi tạo đề, chờ 5 giây rồi Enter. Đề mới nhất từng ngôn ngữ: language_check, statement_check, rubric_check phải OK. MISMATCH = sửa trường lệch trước khi nộp. WAIT = chưa có bài hoặc chưa quét Similarity.'
             Write-Host 'Nộp một file mẫu cho mỗi Student. Chờ qua hạn nộp rồi vào Gradebook để duyệt.'
             Write-Host 'Phiên tối đa 40 phút. Chỉ gõ DUNG sau khi kiểm tra kết quả. DB tạm sẽ bị xóa.'
             while(!$p.HasExited -and (Read-Host 'Enter để xem tiến độ, DUNG để tắt') -cne 'DUNG'){
