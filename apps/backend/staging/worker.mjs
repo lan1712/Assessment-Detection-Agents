@@ -37,7 +37,7 @@ async function issue(db, userId, previous, now) {
   return response(200,{success:true,data:{user,access_token:access,token_type:'Bearer',expires_in:accessTTL}},refresh)
 }
 
-async function handle(req,db) {
+async function handle(req,db,handleV2) {
   const url = new URL(req.url)
   const route = req.method+' '+url.pathname
   const now = Math.floor(Date.now()/1000)
@@ -84,6 +84,7 @@ async function handle(req,db) {
   const user = await db.prepare('SELECT '+profile+' FROM '+users+
     ' JOIN demo_sessions d ON d.user_id=u.id WHERE d.access_hash=? AND d.access_until>?').bind(hash,now).first()
   if (!user) return invalid()
+  if (handleV2 && url.pathname.startsWith('/api/v2/')) return handleV2(req,db,user)
   if (route === 'GET /api/v1/auth/me') return response(200,{success:true,data:user})
   if (route === 'POST /api/v1/auth/logout') {
     if (req.headers.get('X-Auth-Request') !== '1') return denied()
@@ -98,10 +99,13 @@ async function handle(req,db) {
   return fail(501,'STAGING_AUTH_ONLY','Only account testing is enabled in staging.')
 }
 
-export default {
+// Injection is used only by the local review entrypoint; production has no v2 handler.
+export function createWorker(handleV2) { return {
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB) }
+    try { return await handle(request,env.DB,handleV2) }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
-}
+} }
+
+export default createWorker()
