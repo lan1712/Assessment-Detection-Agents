@@ -227,6 +227,11 @@ export async function board(ctx, d) {
   )
   check(revoke || ((adjust || b.decision === 'KEEP') && typeof b.viva_confirmed === 'boolean'))
   check(revoke || (r.ready && !r.held), 'INCOMPLETE_EVIDENCE', 409)
+  if (!revoke && r.risk === 'high') {
+    const questions = await all('SELECT evidence_lines FROM viva WHERE submission_id=?', sid)
+    check(questions.length >= 2 && questions.length <= 3 &&
+      questions.every(item => JSON.parse(item.evidence_lines).length > 0), 'INCOMPLETE_EVIDENCE', 409)
+  }
   const cents = revoke ? null : adjust ? Math.round(b.final_score * 100) : r.proposed_cents
   if (adjust) check(cents >= 0 && cents <= 1000 && cents / 100 === b.final_score)
   const reason = adjust || revoke ? text(b.private_reason, 1500) : null

@@ -6,6 +6,13 @@ export function variant(problem, language, source) {
   if (![statement, 'Add two numbers.'].includes(problem)) return -1
   return samples[language].indexOf(normalize(source))
 }
+// Only the frozen synthetic fixtures have a known calculation line.
+function matchedCalculation(row, language) {
+  if (variant(row.statement, language, row.source_code) < 0) return []
+  const lines = row.source_code.replaceAll('\r\n', '\n').split('\n')
+  const index = lines.findIndex(line => /print\(|std::cout/.test(line))
+  return index < 0 ? [] : [{ from_line: index + 1, to_line: index + 1 }]
+}
 export async function runSample(ctx, d) {
   const { q, one, save, body: b } = ctx
   fields(b, b.mode === 'RUN_CODE' ? 'language source_code mode input' : 'language source_code mode')
@@ -64,6 +71,7 @@ export async function processBatch(ctx, batch) {
     const group = rows.filter((r) => r.language === lang)
     if (!group.length) continue
     const solo = group.length === 1
+    const evidenceBySubmission = new Map()
     const duplicates = new Set()
     for (const a of group)
       if (group.some((b) => b !== a && normalize(a.source_code) === normalize(b.source_code)))
@@ -75,14 +83,22 @@ export async function processBatch(ctx, batch) {
       for (const [i, a] of group.entries())
         for (const b of group.slice(i + 1)) {
           const percent = normalize(a.source_code) === normalize(b.source_code) ? 10000 : 6500
+          const left = matchedCalculation(a, lang)
+          const right = matchedCalculation(b, lang)
+          if (left.length && right.length) {
+            evidenceBySubmission.set(a.submission_id, left)
+            evidenceBySubmission.set(b.submission_id, right)
+          }
           ops.push(
             q(
-              "INSERT INTO pairs VALUES(?,?,?,?,?,'[]','[]')",
+              'INSERT INTO pairs VALUES(?,?,?,?,?,?,?)',
               batch.id,
               lang,
               a.submission_id,
               b.submission_id,
               percent,
+              JSON.stringify(right.length ? left : []),
+              JSON.stringify(left.length ? right : []),
             ),
           )
         }
@@ -106,7 +122,10 @@ export async function processBatch(ctx, batch) {
       const stages = pass
         ? ['JUDGE', 'STATIC', 'ASSESS', ...(risk === 'high' ? ['VIVA'] : [])]
         : ['JUDGE']
+      const ranges = evidenceBySubmission.get(sid) ?? []
+      const missingViva = risk === 'high' && !ranges.length
       for (const stage of stages) {
+        const ok = pass && !(stage === 'VIVA' && missingViva)
         const evidence = JSON.stringify({
           stage,
           source: r.source_sha256,
@@ -121,14 +140,14 @@ export async function processBatch(ctx, batch) {
             stage + ':' + sid,
             stage,
             sid,
-            pass ? 'SUCCEEDED' : 'BLOCKED',
-            pass ? await hash(evidence) : null,
-            pass ? null : 'SYNTHETIC_SAMPLE_REQUIRED',
+            ok ? 'SUCCEEDED' : 'BLOCKED',
+            ok ? await hash(evidence) : null,
+            ok ? null : pass ? 'INVALID_EVIDENCE' : 'SYNTHETIC_SAMPLE_REQUIRED',
             evidence,
           ),
         )
       }
-      if (!pass) continue
+      if (!pass || missingViva) continue
       ops.push(
         q(
           "INSERT INTO evaluations VALUES(?,0,1000,?,?,'[]',?,1,0)",
@@ -140,10 +159,10 @@ export async function processBatch(ctx, batch) {
       )
       if (risk === 'high') {
         for (const [j, [question, answer]] of [
-          ['Chương trình đọc gì?', 'Hai số nguyên.'],
-          ['Vì sao dùng phép cộng?', 'Đề yêu cầu tổng hai số.'],
+          [`Dòng ${ranges[0].from_line} xuất giá trị nào?`, 'Tổng của hai số nguyên đã đọc.'],
+          [`Nếu nhập -3 và 5, dòng ${ranges[0].from_line} in gì? Giải thích.`, 'In 2 vì -3 + 5 = 2.'],
         ].entries())
-          ops.push(q("INSERT INTO viva VALUES(?,?,?,?,'[]')", sid, j + 1, question, answer))
+          ops.push(q('INSERT INTO viva VALUES(?,?,?,?,?)', sid, j + 1, question, answer, JSON.stringify(ranges)))
       }
     }
   }
