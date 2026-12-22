@@ -9,7 +9,9 @@
 | **Valid runs** | 1 | 1 | 1 | status == VALID & score != None |
 | **Invalid runs** | 0 | 0 | 0 | Không quy về 0 |
 | **Technical errors** | 0 | 0 | 0 | Lỗi kỹ thuật / timeout |
-| **Missing runs** | 0 | 0 | 0 | planned - len(runs) |
+| **Missing runs** | 0 | 0 | 0 | Số lượt dự kiến còn thiếu theo ID và replicate |
+| **Duplicate runs** | 0 | 0 | 0 | Bản ghi thừa cùng ID và replicate |
+| **Over planned** | 0 | 0 | 0 | Số bản ghi vượt kế hoạch |
 | **MAE (pairs)** | PENDING (0) | PENDING (0) | PENDING (0) | Cần GT consensus độc lập |
 | **Stability PASS** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread <= 0.50 |
 | **Stability FAIL** | 0 | 0 | 0 | 5 replicate phân biệt 1..5, spread > 0.50 |
