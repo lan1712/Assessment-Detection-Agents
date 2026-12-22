@@ -18,6 +18,18 @@ from research.src.reporting.abc_mock_runner import (
 
 
 class W23Tv4AbcMockTest(unittest.TestCase):
+    def test_over_planned_valid_runs_reported(self):
+        runs = [
+            dict(sample_id=sample, replicate_no=n, method="A", source_mode="MOCK",
+                 status="VALID", score="7.00")
+            for sample in ("syn_py_01", "syn_py_02")
+            for n in range(1, 4)
+        ]
+        result = evaluate_method_mock("A", planned_count=5, runs=runs, gt_by_sample=None)
+        self.assertEqual(result["statuses"]["planned"], 5)
+        self.assertEqual(result["statuses"]["valid"], 6)
+        self.assertEqual(result["statuses"]["over_planned"], 1)
+
     def test_pct_half_up(self):
         self.assertEqual(round_pct_dec2(1, 32), "3.13% (1/32)")
         self.assertEqual(round_pct_dec2(0, 0), "N/A (0/0)")

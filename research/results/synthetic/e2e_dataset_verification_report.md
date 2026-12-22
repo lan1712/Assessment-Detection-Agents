@@ -1,6 +1,6 @@
 # Bàn giao bộ synthetic MVP · #57
 
-**Phạm vi kiểm tra offline** · PR #117 kế thừa PR #99 tại `a2e36f4`. Dữ liệu mô phỏng, chưa chạy Native Judge hoặc Gemini cho bộ 20 bài này.
+**Phạm vi kiểm tra offline** · PR #117 kế thừa PR #99 tại `a2e36f4`. TV1 đã chạy Native Judge trên 20 bài synthetic. Phần đánh giá A/B/C dùng [phản hồi Mock cố định](replay26.md).
 
 ## Bộ mẫu và đầu ra kỳ vọng
 
@@ -17,7 +17,7 @@
 | 09 | Đếm giá trị đạt ngưỡng | Ví dụ cố định | 3 |
 | 10 | Đường đi có tổng nhỏ nhất trên lưới | Ví dụ cố định | 7 |
 
-Tổng cộng 80 lượt dự kiến. `AC` là kỳ vọng trong phạm vi trên. Tất cả kết quả quan sát vẫn là `NOT_RUN`. Các bài 06–10 tự khởi tạo dữ liệu, nên chỉ kiểm được ví dụ trong mã. Trước khi dùng để đánh giá tổng quát, cần thống nhất đầu vào, bổ sung ca biên và cập nhật hash nếu sửa nguồn.
+Đối chiếu bằng `native_handoff` với gói đầu vào gốc và JSONL do TV1 gửi cho thấy 20/20 bài AC, 80/80 ca đạt. Trường `NOT_RUN` trong kế hoạch mô tả thời điểm trước khi chạy. Kết quả gốc được lưu riêng. Các bài 06–10 tự khởi tạo dữ liệu, nên chỉ kiểm được ví dụ trong mã. Trước khi dùng để đánh giá tổng quát, cần thống nhất đầu vào, bổ sung ca biên và cập nhật hash nếu sửa nguồn.
 
 ## Kết quả kiểm tra và giới hạn
 

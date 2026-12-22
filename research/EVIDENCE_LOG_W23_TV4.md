@@ -43,6 +43,6 @@ Xem [kết quả và các bước còn chờ](results/synthetic/e2e_dataset_veri
 
 Hai lần chạy test trước khi thêm các hàm mới trả exit 1 do thiếu module native_handoff và hàm reproduce. Sau khi bổ sung, 8 test đối chiếu Native Judge và 2 test tái tạo A/B/C đều đạt trong bộ 37 test trên. Các dòng JSONL trong test đều là mô phỏng tạo trong bộ nhớ hoặc thư mục tạm.
 
-- `python -B -m research.src.reporting.native_handoff ../judge57-offline/inputs.json` trả exit 0 trên bản gốc lưu riêng. Đủ 20 yêu cầu, 80 ca dự kiến. Chưa nhận JSONL từ Huy. Xem [cách đối chiếu](README.md).
+- `python -B -m research.src.reporting.native_handoff ../judge57-offline/inputs.json` trả exit 0 trên bản gốc lưu riêng. Đủ 20 yêu cầu, 80 ca dự kiến. Đã đối chiếu thêm JSONL do TV1 gửi trong Task57-Results.zip bằng cùng CLI với hai đối số. Exit 0, nhận đủ 20 bài, 20 verdict khớp, 80/80 ca đạt. Kết quả này chỉ áp dụng cho bộ smoke 80 ca. Xem [cách đối chiếu](README.md).
 - `python -B -m research.src.reporting.abc_mock_runner --out research/results/local/abc-117` trả exit 0. Bảng Markdown và SVG khớp từng byte với bản tham chiếu. Chọn thư mục mới cho lần chạy sau.
 - [Kế hoạch chấm](ground_truth/REVIEW_PLAN_57.md) phân biệt 5 ca BT01 với 7 ca smoke và ghi rõ các tiêu chí đề xuất cho 06–10 đang chờ duyệt.
