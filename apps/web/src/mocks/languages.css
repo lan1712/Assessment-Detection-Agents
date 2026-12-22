@@ -1,0 +1,10 @@
+.mock-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.mock-choices, .mock-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.mock-choices label { padding: .65rem 0; cursor: pointer; }
+.mock-fields input[type=checkbox] { accent-color: var(--primary); }
+.mock-fields .mock-code { font: 14px/1.6 Consolas, monospace; }
+.mock-row { padding: 1rem 0; border-bottom: 1px solid var(--border); font-size: .9rem; }
+.mock-row a { margin-right: auto; min-width: 0; white-space: normal; }
+.mock-row span { color: var(--text-soft); }
+.mock-row strong { color: var(--green); }
+.mock-row:last-child { border-bottom: none; }

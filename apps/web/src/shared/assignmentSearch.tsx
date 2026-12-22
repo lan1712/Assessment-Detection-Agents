@@ -1,10 +1,9 @@
+import { normalize } from './normalize.ts'
 import { useSearchParams } from 'react-router'
 
 type Item = { title: string; status: string; deadline_at: string | null; language: string }
 
-export function normalize(value: string) {
-  return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
-}
+export { normalize }
 
 export function findAssignments<T extends Item>(items: T[], query: string, order: string) {
   const term = normalize(query)

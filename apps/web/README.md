@@ -125,3 +125,93 @@ During a temporary service outage, retry restoration on the same URL. If logout 
 ### Step 31: switching accounts
 
 After switching accounts, sign-in restores a protected deep link only if it belongs to the new role. Direct wrong-role access still returns the 403 screen.
+
+## Step 34: language selection (explicit mock only)
+
+Run from this worktree's apps/web directory in PowerShell: `$env:VITE_AUTH_MODE='mock'; npm.cmd run dev -- --host 127.0.0.1 --port 5194 --strictPort`. Use synthetic usernames and files only. The mock overview opens the assignment list.
+
+1. Sign in as a mock Lecturer. Create an assignment, select C++, Python or both and edit each starter separately. Save draft and reload to resume (one draft per lecturer username). Choose Open mock assignment for everyone for the standalone demo, or Save and assign to classes for the scoped flow below.
+2. Sign in as Student in a second tab at the same origin. Find the assignment by title or language, select one language and review a matching UTF-8 file up to 256 KiB. Switching language with a file asks before discarding it.
+3. Confirm submission, reload and check the receipt. Sign in with a different Student username to try the other language on the same assignment. Mock profiles share an ID, so the demo distinguishes students by normalized username.
+
+This simulation stores assignment text, templates and receipt metadata in localStorage, not uploaded source. It does not run code, call submission APIs, create grades, or validate server-side concurrency. It does not certify AC02. API mode retains the single-language v1.3 workflow.
+
+## Steps 35–36: Mock problem statements (#104)
+
+- In mock mode, open **Create assignment**. CKEditor 5 loads only when authoring. Use **Insert problem template** to append a starter outline with an example table, or write your own headings, lists and code blocks. The template is not a test generator. **Preview as Student** uses the Student statement renderer; **Back to editor** keeps the undo stack.
+- The mock form saves one draft per lecturer username in this tab after 600 ms of inactivity, on page hide or navigation, or via **Save draft**. It keeps temporarily disabled starter code in drafts only. Open assignments include only enabled starters. Use synthetic data only; tab storage is not an access-control boundary.
+- Legacy plain text stays literal. Rich statements use an explicit HTML format and a narrow DOMPurify allowlist before storage and display. No images, links, embeds, arbitrary styling or scripts. Do not put hidden tests in public examples. API v1.3 still uses the original plain text form; backend sanitization and a versioned format contract are required before live integration.
+- Local self-hosted CKEditor uses the GPL option without premium plugins or a cloud key. Check project distribution terms before sharing a build: https://ckeditor.com/docs/ckeditor5/latest/getting-started/licensing/license-key-and-activation.html
+- Regression tests: from the web workspace run `node --test tests/problem-statement.test.mjs tests/mock-languages.test.mjs`.
+
+## Step 36.2: Review 04 data boundary
+
+The Mock workspace reads earlier tab drafts and receipts. Saving converts the statement to TEXT or HTML and the language choices to languages with template and editable_lines. Disabled templates and their ranges stay in drafts only. Empty ranges are placeholders, not an authorization rule. No locked-line editor or server enforcement is implemented here.
+
+The frontend-only types under src/shared/api/v2 distinguish delivery, batch, individual result and job recovery. The public error labels do not trigger retries. This is not an HTTP client: the mock assignment and receipt still have local identifiers, and must not be sent directly to v2. Existing v1 routes and payloads are unchanged.
+
+## Step 36.3: isolated Review 04 client
+
+The opt-in factory in src/shared/api/v2/client.ts provides 32 typed operations. No screen imports it yet. Use it only with an API session key, never with mock identifiers. Reads accept an AbortSignal. Create a UUID once per confirmed POST intent, retain it for reconciliation of that same intent and payload, and never reuse it across deliveries. The shared transport renews the session but does not replay writes. A flat UNAUTHENTICATED ends the session; TOKEN_EXPIRED allows renewal. Confirm these codes with backend before wiring screens.
+
+Student and job projections filter response fields. Other lecturer DTOs are statically typed, not fully runtime validated. The server must enforce authorization and omit sensitive fields before transmission. Render rich statements with the sanitized viewer. Tests use intercepted fetch only: node --test tests/api-v2.test.mjs. This is not live backend acceptance.
+
+## Step 36.4: mock job monitoring
+
+In Mock mode, sign in as Lecturer and choose Job monitoring. The sample delivery is a fixed snapshot of eight jobs, separate from mock uploads. Choose a stage, status and language together. Stage counts reflect the status and language filters. Similarity is grouped by language. Auto-retry is a display category for queued work with a scheduled retry, not a new server state. Refresh reloads the snapshot without retrying a job. No scores are inferred from jobs.
+
+Check /lecturer/jobs?scenario=empty and /lecturer/jobs?scenario=error for the no-data and unavailable states. API mode continues to use the existing gradebook monitor.
+
+## Step 36.5: Classrooms (Mock only)
+
+Use synthetic accounts in the same browser profile and origin. Sign in as Lecturer, open Classrooms, create or rename a class, then generate a code. Add students directly using their mock usernames (case-insensitive; leading zeros preserved). A duplicate rejects the whole batch. To test self-enrollment, sign in as a Student not already on the roster in a separate tab, then enter the code in My classes. Refresh retains enrollment. Replacing a code invalidates the previous one. In this demo, removing a member also revokes the active code for the entire class; issue another to invite more students.
+
+## Steps 36.5.1 and 36.6: shared Mock data and class deliveries
+
+Use two tabs at http://127.0.0.1:5194 in the same browser profile. Do not mix localhost and 127.0.0.1 or normal and private windows. Auth and editor drafts stay per tab. Classes, assignment library, schedules and receipt metadata persist across tabs and browser restarts in localStorage until site data is cleared. No uploaded file contents or credentials are shared. Open an old tab's mock workspace once to migrate earlier tab records. Shared IDs win over stale tab copies. This is a synthetic demo, not server authorization.
+
+1. Lecturer: create two classrooms. Student: enter the class codes under My classes (not Join assignment). The lecturer roster updates without a refresh.
+2. Lecturer: use Save and assign to classes for a new private assignment, or choose an existing one under Class deliveries. Select classes and set opening time, deadline and mode for each. Dates are entered in browser time and stored in UTC. A valid class can succeed even when another fails; fix the remaining rows only. An assignment already delivered to a class cannot be added twice in this demo.
+3. Edit schedule changes the deadline and mode for one delivery before it closes. Stale revisions are rejected. Both modes close submissions at the deadline. AUTO and MANUAL describe grading intent only: there is no Worker or grade publication.
+4. Once assigned, a problem is no longer a standalone public demo. My assignments uses current class membership, hides future deliveries and keeps closed deliveries read-only. Each delivery has an independent submission receipt. Mock delivery settings do not change API v1.3.
+
+## Step 36.7: My assignments (Student Mock)
+
+Open My assignments in the Student tab. Each class has its own section. The same problem delivered to two classes counts twice, with separate receipts. General assignments have no class deadline. Pending work with the nearest deadline comes first. A missed deadline does not invalidate an existing receipt. Times use the browser time zone. These are submission states, not grades.
+
+Search by title or class name (Vietnamese accents optional). Class, language and status filters combine and survive refresh and the All assignments return link. Status counts reflect the other filters; overall and class progress always use the full visible-to-student workload. Clear filters restores the complete list.
+
+## Step 36.8: starter code and submission (Mock only)
+
+1. Lecturer: set a starter separately for each allowed language. Enter editable line numbers such as `2-4, 7` (inclusive, starting at 1). Check the preview and save a draft. Reload to verify the ranges. A nonempty starter needs valid ranges before opening; use **Allow all lines** to unlock the whole starter. Without a starter, students write freely.
+2. Student: choose C++ or Python, then **Write code**. Editable regions can grow to multiple lines. Switching languages keeps separate edits on this page; navigating away or reloading loses unsubmitted edits. **Reset code** restores only the selected language.
+3. Try **Upload file** with a changed locked line. Submission must stay disabled. Switch back to the editor, review the solution, confirm and submit. Reload to check the receipt.
+
+Both inputs enforce the 256 KiB limit and check locked text before submission. These are local text checks, not a security boundary or a grading result. The demo does not run code or call a submission API.
+
+## Step 36.9: Auto Publish (Review 05, frontend v2 client only)
+
+Student results expose only the status until the server returns PUBLISHED. WAITING_DEADLINE means graded but waiting for the deadline, not manual review. GRADING can follow while the worker records the decision. Never infer publication from browser time or Grade Now.
+
+Gradebook accepts WAITING_DEADLINE only for low risk without a hold, blocker, unavailable reason or final score. REVOKED is a review action response only. Subsequent reads return PENDING_REVIEW without the old final score. Reads use no-store. Run `node --test tests/api-v2.test.mjs` with intercepted synthetic responses. No v1 screen, worker or backend is switched by this step.
+
+## Step 36.10: My results (Student Mock)
+
+Open **My result** in the sidebar or **View result** on a submission receipt. The list shows the signed-in username's receipts for visible assignments, newest first. Separate class deliveries have independent results. Mock uploads remain Submitted until a lecturer adds a mock assessment.
+
+Use **View examples** for an isolated set of synthetic publication states. Only Published shows a score and expandable feedback. Search by assignment or class and filter by status; reloading preserves the URL filters. **My results** exits examples. No example is written to the student's history. API mode keeps the existing v1 results page.
+
+## Step 36.11: Gradebook (Lecturer Mock)
+
+Open Gradebook from the sidebar or a delivery schedule row. The latter selects that class and assignment, including when no one has submitted. The list uses your own standalone assignments and your class deliveries for current members. Unassigned shared samples have no lecturer owner. Receipts start as Submitted, without inferred risk or grades.
+
+**View examples** opens eight read-only synthetic rows. Filter by student, assignment, class, language and similarity. Queue counts reflect these filters before the selected queue is applied. Manual review includes pending reviews and Viva, not holds or submissions awaiting the deadline. No peer is not low risk. Only Published shows a final score. **Review demo** opens the separate legacy review workflow; its actions do not change these examples or receipts.
+
+## Step 36.12: Publication workflow (Mock only)
+
+Use separate Lecturer and Student tabs in the same browser profile and origin. Use synthetic data only. Open a submitted row in **Gradebook → Review**, not View examples or Review demo. Pick a synthetic scenario and proposed score, then save. Reopen Review for each decision. Student **My results** updates across tabs and after refresh.
+
+- Hold blocks publication until released. Keep publishes the proposed score. Adjust and Revoke require a private reason, validated but deliberately not persisted. Feedback is visible only with a published score. High risk requires confirmation of an in-person Viva on every publication. No peer has no risk rating and requires manual review.
+- The Mock Worker runs on the lecturer's own Gradebook when loaded, when shared data changes and every minute while open. It uses local simulated time, at most 50 eligible receipts per pass, and catches up when reopened. Only low-risk, unheld assessments with a deadline and no past decision qualify. AUTO and MANUAL delivery modes use the same publication policy. Without a deadline, publish manually.
+- To test early, choose **Simulate Worker at deadline** on a waiting receipt. This explicitly advances only that receipt's simulated check, not the actual schedule. The Student page never publishes a grade. After revocation, only a new manual decision can publish again.
+- This is a shared-browser demonstration, not server authorization or secure storage. No actual marking, live API, AI, scheduled cloud task or student code execution is involved.

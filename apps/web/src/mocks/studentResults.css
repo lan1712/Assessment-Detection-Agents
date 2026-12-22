@@ -1,0 +1,33 @@
+.mock-results .panel-heading { flex-wrap: wrap; gap: 8px; }
+.mock-results .panel-heading > span, .mock-result p, .result-score small {
+  font-size: var(--caption-size);
+  color: var(--text-soft);
+}
+.result-filters, .mock-result {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.result-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 32%);
+  margin: 16px 0 20px;
+}
+.result-filters .field, .result-filters input, .result-filters select { min-width: 0; }
+.mock-result {
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.mock-result:last-child { padding-bottom: 0; }
+.mock-result h3 { margin: 0; font-size: 1rem; }
+.mock-result .text-link { white-space: normal; }
+.mock-result p { margin: 6px 0 0; line-height: 1.55; }
+.result-summary .status-badge { vertical-align: middle; }
+.result-score { float: right; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.result-summary details { clear: both; padding-top: 8px; }
+.result-summary summary { cursor: pointer; font-weight: 600; color: var(--primary); }
+.result-summary details strong { display: block; color: var(--text); }
+.result-summary details p { white-space: pre-wrap; }
+@media (max-width: 760px) {
+  .result-filters, .mock-result { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

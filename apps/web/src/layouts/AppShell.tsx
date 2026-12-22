@@ -35,7 +35,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [])
   if (!user) return null
   const role: UserRole = user.role
-  const groups = role === 'student' ? studentNavigation : lecturerNavigation
+  const baseGroups = role === 'student' ? studentNavigation : lecturerNavigation
+  const groups = mode !== 'mock' ? baseGroups : baseGroups.map((group, index) =>
+    index === 0 ? { ...group, items: [...group.items, {
+      label: role === 'student' ? 'My classes' : 'Classrooms', to: '/' + role + '/classes', icon: '▥',
+    }, ...(role === 'lecturer' ? [{ label: 'Class deliveries', to: '/lecturer/deliveries', icon: '\u25a7' }] : [])] } : group)
 
   const handleLogout = async () => {
     if (warning && !window.confirm(warning)) return

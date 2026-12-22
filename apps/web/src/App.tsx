@@ -22,6 +22,10 @@ import { GradebookPage } from './features/lecturer/gradebook/GradebookPage.tsx'
 import { JobMonitoringPage } from './features/lecturer/jobs/JobMonitoringPage.tsx'
 import { FeedbackState } from './shared/components/FeedbackState.tsx'
 
+const DeliveryWorkspace = lazy(() => import('./mocks/DeliveryWorkspace.tsx'))
+const ClassWorkspace = lazy(() => import('./mocks/ClassWorkspace.tsx'))
+const LanguageWorkspace = lazy(() => import('./mocks/LanguageWorkspace.tsx'))
+
 const SubmissionReviewPage = lazy(() => import('./features/lecturer/submissions/SubmissionReviewPage.tsx').then(module => ({ default: module.SubmissionReviewPage })))
 
 function AssignmentLink({ target }: { target: 'gradebook' | 'jobs' | 'review' | 'submit' }) {
@@ -38,31 +42,49 @@ function WorkspaceRoutes() {
   const { user, mode } = useAuth()
   if (!user) return null
 
+  const results = mode === 'mock' ? <Suspense fallback={<p role="status">Loading results...</p>}>
+    <LanguageWorkspace results />
+  </Suspense> : <MyResultsPage />
+
+  const mockAssignments = (create = false) => <Suspense fallback={<p role="status">Loading mock assignments...</p>}>
+    <LanguageWorkspace create={create} />
+  </Suspense>
+
   return <AppShell>
     <Routes>
         <Route path="/" element={<Navigate to={homeFor(user.role)} replace />} />
+        {mode === 'mock' && <Route path={'/' + user.role + '/classes'} element={
+          <Suspense fallback={<p role="status">Loading classes...</p>}>
+            <ClassWorkspace key={user.role + ':' + user.username} actor={user} />
+          </Suspense>
+        } />}
+        {mode === 'mock' && user.role === 'lecturer' && <Route path="/lecturer/deliveries" element={
+          <Suspense fallback={<p role="status">Loading schedule...</p>}>
+            <DeliveryWorkspace key={user.username} owner={user.username.toLowerCase()} />
+          </Suspense>
+        } />}
         <Route path="/403" element={<WorkspaceError role={user.role} code={403} />} />
-        <Route path="/student/dashboard" element={<RoleGuard role="student"><StudentDashboard /></RoleGuard>} />
+        <Route path="/student/dashboard" element={<RoleGuard role="student">{mode === 'mock' ? mockAssignments() : <StudentDashboard />}</RoleGuard>} />
         <Route path="/student/assignments/join" element={<RoleGuard role="student"><Navigate replace to="/student/join" /></RoleGuard>} />
         <Route path="/student/assignments/:assignmentId/submit" element={<RoleGuard role="student"><AssignmentLink target="submit" /></RoleGuard>} />
-        <Route path="/student/assignments/:assignmentId/result" element={<RoleGuard role="student"><MyResultsPage /></RoleGuard>} />
-        <Route path="/student/assignments" element={<RoleGuard role="student"><AssignmentListPage /></RoleGuard>} />
-        <Route path="/student/assignments/:assignmentId" element={<RoleGuard role="student"><AssignmentDetailPage /></RoleGuard>} />
-        <Route path="/student/submit" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
+        <Route path="/student/assignments/:assignmentId/result" element={<RoleGuard role="student">{results}</RoleGuard>} />
+        <Route path="/student/assignments" element={<RoleGuard role="student">{mode === 'mock' ? mockAssignments() : <AssignmentListPage />}</RoleGuard>} />
+        <Route path="/student/assignments/:assignmentId" element={<RoleGuard role="student">{mode === 'mock' ? mockAssignments() : <AssignmentDetailPage />}</RoleGuard>} />
+        <Route path="/student/submit" element={<RoleGuard role="student">{mode === 'mock' ? mockAssignments() : <SubmitSolutionPage />}</RoleGuard>} />
         <Route path="/student/join" element={<RoleGuard role="student"><JoinAssignmentPage /></RoleGuard>} />
-        <Route path="/student/submit/:assignmentId" element={<RoleGuard role="student"><SubmitSolutionPage /></RoleGuard>} />
-        <Route path="/student/results" element={<RoleGuard role="student"><MyResultsPage /></RoleGuard>} />
-        <Route path="/lecturer" element={<RoleGuard role="lecturer"><LecturerDashboardPage /></RoleGuard>} />
+        <Route path="/student/submit/:assignmentId" element={<RoleGuard role="student">{mode === 'mock' ? mockAssignments() : <SubmitSolutionPage />}</RoleGuard>} />
+        <Route path="/student/results" element={<RoleGuard role="student">{results}</RoleGuard>} />
+        <Route path="/lecturer" element={<RoleGuard role="lecturer">{mode === 'mock' ? mockAssignments() : <LecturerDashboardPage />}</RoleGuard>} />
         <Route path="/lecturer/dashboard" element={<RoleGuard role="lecturer"><Navigate replace to="/lecturer" /></RoleGuard>} />
         <Route path="/lecturer/assignments/create" element={<RoleGuard role="lecturer"><Navigate replace to="/lecturer/assignments/new" /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/gradebook" element={<RoleGuard role="lecturer"><AssignmentLink target="gradebook" /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/jobs" element={<RoleGuard role="lecturer"><AssignmentLink target="jobs" /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/upload" element={<RoleGuard role="lecturer"><BatchUploadPage /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId/review" element={<RoleGuard role="lecturer"><AssignmentLink target="review" /></RoleGuard>} />
-        <Route path="/lecturer/assignments" element={<RoleGuard role="lecturer"><LecturerAssignmentListPage /></RoleGuard>} />
-        <Route path="/lecturer/assignments/:assignmentId" element={<RoleGuard role="lecturer"><LecturerAssignmentDetailPage /></RoleGuard>} />
+        <Route path="/lecturer/assignments" element={<RoleGuard role="lecturer">{mode === 'mock' ? mockAssignments() : <LecturerAssignmentListPage />}</RoleGuard>} />
+        <Route path="/lecturer/assignments/:assignmentId" element={<RoleGuard role="lecturer">{mode === 'mock' ? mockAssignments() : <LecturerAssignmentDetailPage />}</RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/edit" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
-        <Route path="/lecturer/assignments/new" element={<RoleGuard role="lecturer"><CreateAssignmentPage /></RoleGuard>} />
+        <Route path="/lecturer/assignments/new" element={<RoleGuard role="lecturer">{mode === 'mock' ? mockAssignments(true) : <CreateAssignmentPage />}</RoleGuard>} />
         <Route path="/lecturer/gradebook" element={<RoleGuard role="lecturer"><GradebookPage /></RoleGuard>} />
         <Route path="/lecturer/similarity-viva" element={<RoleGuard role="lecturer"><GradebookPage key="similarity" evidence /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId" element={

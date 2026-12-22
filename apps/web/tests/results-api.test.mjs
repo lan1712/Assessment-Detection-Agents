@@ -17,6 +17,40 @@ const token = 'synthetic'
 const base = '/api/v1/assignments/a/submissions/s'
 const ok = data => Response.json({ success: true, data })
 
+test('mock results match the signed-in student and visible delivery, never infer a grade from time', async () => {
+  const { ownResults } = await load('mocks/studentResults.ts')
+  const items = ['a', 'b', 'c'].map(id => ({ id, title: 'Sum', className: id, closed: true, deadline: '2020-01-01' }))
+  const receipts = ['a', 'b', 'hidden'].map(assignmentId => ({ assignmentId, student: '001', language: 'cpp', final_score: 9 }))
+  receipts.push({ assignmentId: 'c', student: '002', language: 'python' })
+  const rows = ownResults(items, receipts, '001')
+  assert.deepEqual(rows.map(r => [r.id, r.className, r.result]), [
+    ['b', 'b', { status: 'SUBMITTED' }], ['a', 'a', { status: 'SUBMITTED' }],
+  ])
+  assert.deepEqual(ownResults(items, receipts, '003'), [])
+  const twins = items.slice(0, 2).map(item => ({ ...item, className: 'Lab', classId: 'room-00000' + item.id }))
+  assert.deepEqual(ownResults(twins, receipts, '001').map(row => row.className), ['Lab · 00000b', 'Lab · 00000a'])
+  twins[1].classId = twins[0].classId
+  assert.deepEqual(ownResults(twins, receipts, '001').map(row => row.className), ['Lab', 'Lab'])
+})
+
+test('mock results render only public feedback and remove scores after revocation', async () => {
+  const { ResultSummary } = await load('mocks/StudentResults.tsx')
+  const render = status => renderToStaticMarkup(h(ResultSummary, { result: {
+    status, final_score: 8.25, ai_feedback: 'Public feedback', teacher_feedback: 'Well done',
+    private_reason: 'secret', risk: 'hidden-risk',
+  } }))
+  const visible = render('PUBLISHED')
+  assert.match(visible, /8.25/)
+  assert.match(visible, /Public feedback/)
+  assert.match(visible, /Well done/)
+  assert.doesNotMatch(visible, /secret|hidden-risk/)
+  for (const status of ['SUBMITTED', 'PROCESSING', 'GRADING', 'WAITING_SIMILARITY', 'WAITING_DEADLINE',
+    'PENDING_REVIEW', 'HELD', 'MEET_LECTURER', 'FAILED', 'REVOKED', 'UNKNOWN'])
+    assert.doesNotMatch(render(status), /8.25|Public feedback|Well done|secret|hidden-risk/)
+  assert.match(render('WAITING_DEADLINE'), /Waiting for deadline/)
+  assert.match(render('PENDING_REVIEW'), /Pending review/)
+})
+
 test('student breakdown shows only published test totals and valid rubric bars', async () => {
   const { PublishedResultPanel } = await load('features/student/results/components/PublishedResultPanel.tsx')
   const render = (processing_status, criterion_scores) => renderToStaticMarkup(h(PublishedResultPanel, {
