@@ -34,9 +34,16 @@ function AssignmentLink({ target }: { target: 'gradebook' | 'jobs' | 'review' | 
   return <Navigate replace to={path + hash} />
 }
 
+const Stage = lazy(()=>import('./Stage.tsx').then(m=>({default:m.Stage})))
+
 function WorkspaceRoutes() {
   const { user, mode } = useAuth()
+  const location = useLocation()
   if (!user) return null
+  if (mode==='api' && import.meta.env.VITE_STAGE_AUTH==='1') {
+    const denied = location.pathname.startsWith(user.role==='student'?'/lecturer':'/student')
+    return <AppShell>{denied ? <WorkspaceError role={user.role} code={403}/> : <Suspense fallback={<p>Đang tải…</p>}><Stage key={user.id}/></Suspense>}</AppShell>
+  }
 
   return <AppShell>
     <Routes>
