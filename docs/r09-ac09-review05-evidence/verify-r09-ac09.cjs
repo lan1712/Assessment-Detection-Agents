@@ -3,15 +3,17 @@
 // Bao phủ 8 nhóm:
 //  [1] Đủ 6 cặp duy nhất từ Mock-R09.json (A,B,C,D Python) & CHECK(left_id < right_id)
 //  [2] Nạp lặp (idempotency) & đảo chiều cặp (C–A -> A–C) vẫn đúng 6 cặp, 0 trùng lặp
-//  [3] Gradebook max_similarity & thứ tự giảm dần Similarity & Viva (sau F5) cho A, B, C, D
-//  [4] Thiếu cặp (PARTIAL): không điền 0%, giữ nhãn PARTIAL sau F5, KHÔNG tự công bố
+//  [3] Mô phỏng max_similarity và thứ tự giảm dần sau khi đọc lại từ D1 cho A, B, C, D
+//  [4] Thiếu cặp (PARTIAL): không điền 0%, đọc lại trạng thái PARTIAL, KHÔNG tự công bố
 //  [5] Tách ngôn ngữ & nhóm 1 bài (NO_PEER): trigger tự gán UNAVAILABLE/NO_PEER, risk=null, không Viva, duyệt tay
 //  [6] Chính sách Auto Publish: AVAILABLE+low tự công bố qua hạn; medium duyệt tay; high bắt buộc 2–3 câu Viva + viva_confirmed=1
-//  [7] PROVIDER_ERROR & WAITING: retry có giới hạn rồi BLOCKED; không tự công bố
+//  [7] PROVIDER_ERROR: ràng buộc trạng thái QUEUED/BLOCKED theo số lượt
 //  [8] Phân quyền xem mã nguồn: LECTURER xem 2 nguồn + vùng khớp; STUDENT bị chặn 403 / không lộ mã người khác
 
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
@@ -111,7 +113,7 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const loadSql = (file) => fs.readFileSync(file, 'utf8').replace(/^--.*$/gm, '').trim();
+    const loadSql = (file) => fs.readFileSync(path.join(reviewDir, file), 'utf8').replace(/^--.*$/gm, '').trim();
     const runSplit = async (sql) => {
       const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean);
       await db.batch(stmts.map(s => db.prepare(s)));
@@ -125,7 +127,7 @@ async function run() {
 
     const closeSql = loadSql('03-close.review.sql');
     const autoSql = loadSql('04-auto.review.sql');
-    const mock = JSON.parse(fs.readFileSync('Mock-R09.json', 'utf8'));
+    const mock = JSON.parse(fs.readFileSync(path.join(reviewDir, 'Mock-R09.json'), 'utf8'));
     const { A, B, C, D } = mock.ids;
     const CPP_SOLO = '00000000-0000-4000-8000-0000000000c1';
     const now = Math.floor(Date.now() / 1000);
@@ -144,7 +146,7 @@ async function run() {
       db.prepare("INSERT INTO criteria VALUES ('r1','c','Rubric',1000,1)"),
       db.prepare("INSERT INTO tests VALUES ('t1','r1',1,'PUBLIC','1','1','MOCK',1,1)"),
       db.prepare("UPDATE revisions SET approved_at=unixepoch() WHERE id='r1'"),
-      db.prepare("INSERT INTO deliveries VALUES ('d_r09','c1','r1',?,?, 'AUTO','OPEN',0,NULL)").bind(now - 600, now + 2),
+      db.prepare("INSERT INTO deliveries VALUES ('d_r09','c1','r1',?,?, 'AUTO','OPEN',0,NULL)").bind(now - 600, now + 600),
       db.prepare("INSERT INTO recipients VALUES ('d_r09','uA','CLASS'),('d_r09','uB','CLASS'),('d_r09','uC','CLASS'),('d_r09','uD','CLASS'),('d_r09','uE','CLASS')"),
       db.prepare("INSERT INTO submissions VALUES (?,'d_r09','uA','r1','python','print(\"A\")',?,unixepoch())").bind(A, sha256('A')),
       db.prepare("INSERT INTO submissions VALUES (?,'d_r09','uB','r1','python','print(\"B\")',?,unixepoch())").bind(B, sha256('B')),
@@ -153,8 +155,8 @@ async function run() {
       db.prepare("INSERT INTO submissions VALUES (?,'d_r09','uE','r1','cpp','int main(){return 0;}',?,unixepoch())").bind(CPP_SOLO, sha256('E')),
     ]);
 
-    // Chờ qua deadline để đủ điều kiện kiểm tra cả Auto Publish
-    await new Promise(r => setTimeout(r, 2500));
+    // Represent the deadline elapsing after valid submissions are seeded.
+    await db.prepare("UPDATE deliveries SET deadline_at=unixepoch()-1, revision=revision+1 WHERE id='d_r09'").run();
     const rev = await db.prepare("SELECT revision FROM deliveries WHERE id='d_r09'").first('revision');
     const closeRes = await db.prepare(closeSql)
       .bind('batch_r09', 'd_r09', rev, sha256('snap-r09'), 'AUTO', null)
@@ -171,13 +173,14 @@ async function run() {
       VALUES ('batch_r09','python',?,?,?,?,?)
       ON CONFLICT(batch_id,language,left_id,right_id) DO NOTHING
     `;
-    await db.batch(mock.unique_pairs.map((p) => {
+    const pairInserts = (pairs) => pairs.map((p) => {
       const n = normalizePair(p);
       return db.prepare(insertPairSql).bind(
         n.left_id, n.right_id, n.percent_bp,
         JSON.stringify(n.left_lines), JSON.stringify(n.right_lines)
       );
-    }));
+    });
+    await db.batch(pairInserts(mock.unique_pairs));
     const count1 = await db.prepare("SELECT count(*) n FROM pairs WHERE batch_id='batch_r09' AND language='python'").first('n');
     assert.equal(count1, 6);
     console.log('PASS [1] Loaded 6 unique pairs from Mock-R09.json & DB CHECK blocked reversed (C,A)');
@@ -191,6 +194,8 @@ async function run() {
     const normRev = normalizePair(reversed);
     assert.equal(normRev.left_id, A);
     assert.equal(normRev.right_id, C);
+    assert.deepEqual(normRev.left_lines, reversed.right_lines);
+    assert.deepEqual(normRev.right_lines, reversed.left_lines);
     await db.prepare(insertPairSql).bind(
       normRev.left_id, normRev.right_id, normRev.percent_bp,
       JSON.stringify(normRev.left_lines), JSON.stringify(normRev.right_lines)
@@ -200,9 +205,10 @@ async function run() {
     console.log('PASS [2] Idempotent reload & reversed pair normalization kept exact count=6');
 
     // [3] Gradebook max_similarity & thứ tự giảm dần Similarity & Viva cho A, B, C, D (sau F5)
-    const allRows = (await db.prepare(
+    const readPairs = async () => (await db.prepare(
       "SELECT left_id, right_id, percent_bp, left_lines, right_lines FROM pairs WHERE batch_id='batch_r09' AND language='python'"
     ).all()).results;
+    const allRows = await readPairs();
     const vA = formatSimilarityForSubmission(A, allRows);
     const vB = formatSimilarityForSubmission(B, allRows);
     const vC = formatSimilarityForSubmission(C, allRows);
@@ -218,11 +224,22 @@ async function run() {
     console.log('PASS [3] Ordering & max_similarity match 08-Similarity.md table for A, B, C, D');
 
     // [4] Thiếu cặp (PARTIAL): không điền 0%, giữ trạng thái PARTIAL, KHÔNG tự công bố
-    await db.prepare("UPDATE scans SET availability='PARTIAL', reason=NULL WHERE batch_id='batch_r09' AND language='python'").run();
+    const partial = mock.partial_example_A;
+    await db.batch([
+      db.prepare("UPDATE scans SET availability='PARTIAL', reason=NULL WHERE batch_id='batch_r09' AND language='python'"),
+      db.prepare("DELETE FROM pairs WHERE batch_id='batch_r09' AND language='python'"),
+      ...pairInserts(partial.pairs),
+    ]);
     const scanPy = await db.prepare("SELECT availability, reason FROM scans WHERE batch_id='batch_r09' AND language='python'").first();
-    assert.deepEqual(scanPy, { availability: 'PARTIAL', reason: null });
-    assert.equal(mock.partial_example_A.availability, 'PARTIAL');
-    assert.equal(mock.partial_example_A.pairs.length, 1);
+    assert.deepEqual(scanPy, { availability: partial.availability, reason: null });
+    const partialRows = await readPairs();
+    assert.equal(partialRows.length, 1);
+    const partialA = formatSimilarityForSubmission(A, partialRows);
+    assert.deepEqual(partialA.pairs.map(x => [x.peer_id, x.percent, x.my_lines, x.peer_lines]), [
+      [C, 70, partial.pairs[0].left_lines, partial.pairs[0].right_lines],
+    ]);
+    assert.equal(partialA.max_similarity, 70);
+    assert.equal(formatSimilarityForSubmission(B, partialRows).max_similarity, null);
 
     // Seed evaluations & 3 job SUCCEEDED cho đủ 5 bài
     const h = sha256('ok-evidence');
@@ -240,18 +257,27 @@ async function run() {
     // Khi PARTIAL: 04-auto.review.sql phải công bố 0 bài
     const autoPartial = await db.prepare(autoSql).run();
     assert.equal(autoPartial.meta.changes, 0);
-    console.log('PASS [4] PARTIAL state persists & blocks Auto Publish (changes=0)');
+    console.log('PASS [4] PARTIAL one-pair fixture blocks Auto Publish (changes=0)');
 
     // [5] Nhóm 1 bài C++ (NO_PEER) tự động được trigger gán UNAVAILABLE/NO_PEER, risk=null, duyệt tay không cần Viva
     const scanCpp = await db.prepare("SELECT availability, reason FROM scans WHERE batch_id='batch_r09' AND language='cpp'").first();
-    assert.deepEqual(scanCpp, { availability: 'UNAVAILABLE', reason: 'NO_PEER' });
+    assert.deepEqual(scanCpp, { availability: mock.singleton_example.availability, reason: mock.singleton_example.reason });
+    const loneCpp = formatSimilarityForSubmission(CPP_SOLO, await readPairs());
+    assert.deepEqual(loneCpp.pairs, mock.singleton_example.pairs);
+    assert.equal(loneCpp.max_similarity, null);
+    assert.equal(await db.prepare('SELECT risk FROM evaluations WHERE submission_id=?').bind(CPP_SOLO).first('risk'), null);
     await db.prepare(
       "INSERT INTO decisions(submission_id,actor_id,revision,decision,final_cents,teacher_feedback,private_reason,viva_confirmed,published_at) VALUES (?,'t1',0,'KEEP',900,'Manual OK',NULL,0,unixepoch())"
     ).bind(CPP_SOLO).run();
     console.log('PASS [5] Lone C++ submission => UNAVAILABLE/NO_PEER, risk=null, manual KEEP allowed without Viva');
 
     // [6] Chính sách Auto Publish & Viva khi python chuyển sang AVAILABLE
-    await db.prepare("UPDATE scans SET availability='AVAILABLE', reason=NULL WHERE batch_id='batch_r09' AND language='python'").run();
+    await db.batch([
+      db.prepare("DELETE FROM pairs WHERE batch_id='batch_r09' AND language='python'"),
+      ...pairInserts(mock.unique_pairs),
+      db.prepare("UPDATE scans SET availability='AVAILABLE', reason=NULL WHERE batch_id='batch_r09' AND language='python'"),
+    ]);
+    assert.equal((await readPairs()).length, 6);
     const autoAvail = await db.prepare(autoSql).run();
     assert.equal(autoAvail.meta.changes, 2, 'Only A (low) and D (low) must be auto-published');
     // C (high) chưa có Viva -> bị trigger REVIEW_BLOCKED chặn
@@ -260,10 +286,16 @@ async function run() {
       /REVIEW_BLOCKED/i
     );
     // Thêm 2 câu Viva và xác nhận viva_confirmed=1 -> cho phép duyệt tay
-    await db.batch([
-      db.prepare("INSERT INTO viva VALUES (?,1,'Q1','A1','[]'),(?,2,'Q2','A2','[]')").bind(C, C),
-      db.prepare("INSERT INTO decisions VALUES (?,'t1',0,'KEEP',900,'Viva OK',NULL,1,unixepoch())").bind(C),
-    ]);
+    const evidence = JSON.stringify([{ from_line: 1, to_line: 1 }]);
+    await db.prepare("INSERT INTO viva VALUES (?,1,'What runs first?','The print call',?),(?,2,'What is printed?','C',?)")
+      .bind(C, evidence, C, evidence).run();
+    const vivaRows = await db.prepare('SELECT evidence_lines FROM viva WHERE submission_id=? ORDER BY ordinal').bind(C).all();
+    assert.deepEqual(vivaRows.results.map(row => JSON.parse(row.evidence_lines)), [JSON.parse(evidence), JSON.parse(evidence)]);
+    await assert.rejects(
+      db.prepare("INSERT INTO decisions VALUES (?,'t1',0,'KEEP',900,'Unconfirmed',NULL,0,unixepoch())").bind(C).run(),
+      /REVIEW_BLOCKED/i
+    );
+    await db.prepare("INSERT INTO decisions VALUES (?,'t1',0,'KEEP',900,'Viva OK',NULL,1,unixepoch())").bind(C).run();
     // B (medium) duyệt tay bình thường
     await db.prepare("INSERT INTO decisions VALUES (?,'t1',0,'KEEP',900,'Medium OK',NULL,0,unixepoch())").bind(B).run();
     console.log('PASS [6] AVAILABLE: A+D(low) auto-published (2), B(medium) manual, C(high) required 2 Viva + confirmation');
@@ -281,7 +313,7 @@ async function run() {
     await db.prepare(
       "INSERT INTO jobs(id,job_key,generation,stage,batch_id,language,state,available_at,attempts,max_attempts,error_code) VALUES ('j_sim_blk','SIM:batch_r09:python',2,'SIMILARITY','batch_r09','python','BLOCKED',0,3,3,'SIMILARITY_PROVIDER_ERROR')"
     ).run();
-    console.log('PASS [7] SIMILARITY_PROVIDER_ERROR retries within limit & blocks when attempts=max_attempts');
+    console.log('PASS [7] SIMILARITY_PROVIDER_ERROR queue constraints enforce attempt limit');
 
     // [8] Phân quyền xem mã nguồn: LECTURER chủ lớp 200; LECTURER khác & STUDENT 403
     const okLec = await getPairComparison(db, { id: 't1', role: 'LECTURER' }, 'batch_r09', 'python', C, A);
@@ -294,7 +326,7 @@ async function run() {
     assert.equal(badLec.status, 403);
     assert.equal(badStu.status, 403);
     assert.equal('right_code' in badStu.body, false);
-    console.log('PASS [8] Access control: owner lecturer 200, other lecturer 403, student 403 (no code leak)');
+    console.log('PASS [8] Mock read access: owner lecturer 200, other lecturer 403, student 403');
 
     console.log('OK R09 / AC09 REVIEW 05: all 8 checks passed');
   } finally {
