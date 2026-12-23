@@ -1,17 +1,19 @@
-﻿// verify-review05-ac02.cjs â€” Kiá»ƒm chá»©ng Review 05 (1.4.0-review.5 / PR #119 / PR #123)
-// Bao phá»§:
-//  [1] Chia nhÃ³m theo (delivery_id, language): 30 cpp, 1 python
-//  [2] KhÃ´ng ghÃ©p chÃ©o ngÃ´n ngá»¯: bÃ i Python duy nháº¥t => NO_PEER, risk = null, chá»‰ duyá»‡t tay
-//  [3] Chá»‘ng ná»™p trÃ¹ng xuyÃªn ngÃ´n ngá»¯: UNIQUE(delivery_id, student_id), 0 job thá»«a
-//  [4] Äá»c láº¡i cáº¥u hÃ¬nh sau F5: cpp17 + python3 tÃ¡ch biá»‡t, 31 submissions, 31 JUDGE jobs
-//  [5] Ca 2 bÃ i cÃ¹ng ngÃ´n ngá»¯ cÃ³ Similarity risk = 'high': ná»™p trong háº¡n -> qua deadline váº«n KHÃ”NG tá»± cÃ´ng bá»‘ Ä‘iá»ƒm
-//  [6] Kiá»ƒm tra JSON gradebook & 2 nhÃ£n Lecturer cho dÃ²ng Python duy nháº¥t sau F5 (khÃ´ng suy NO_PEER tá»« null, khÃ´ng hiá»‡n %)
+// verify-review05-ac02.cjs — Kiểm chứng Review 05 (1.4.0-review.5 / PR #119 / PR #123)
+// Bao phủ:
+//  [1] Chia nhóm theo (delivery_id, language): 30 cpp, 1 python
+//  [2] Không ghép chéo ngôn ngữ: bài Python duy nhất => NO_PEER, risk = null, chỉ duyệt tay
+//  [3] Chống nộp trùng xuyên ngôn ngữ: UNIQUE(delivery_id, student_id), 0 job thừa
+//  [4] Đọc lại cấu hình sau F5: cpp17 + python3 tách biệt, 31 submissions, 31 JUDGE jobs
+//  [5] Ca 2 bài cùng ngôn ngữ có Similarity risk = 'high': nộp trong hạn -> qua deadline vẫn KHÔNG tự công bố điểm
+//  [6] Kiểm tra JSON gradebook & 2 nhãn Lecturer cho dòng Python duy nhất sau F5 (không suy NO_PEER từ null, không hiện %)
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 
-// LÆ°u Ã½: cÃ³ >= 2 bÃ i cÃ¹ng ngÃ´n ngá»¯ CHá»ˆ Ä‘á»§ Ä‘iá»u kiá»‡n cháº¡y Similarity,
-// cÃ²n giÃ¡ trá»‹ risk ('low' / 'high') trong test lÃ  Dá»® LIá»†U MáºªU (synthetic fixture).
+// Lưu ý: có >= 2 bài cùng ngôn ngữ CHỈ đủ điều kiện chạy Similarity,
+// còn giá trị risk ('low' / 'high') trong test là DỮ LIỆU MẪU (synthetic fixture).
 function evaluateAutoPublish({ groupSize, sampleRisk, nowSec, deadlineAt }) {
   if (groupSize < 2) {
     return {
@@ -32,29 +34,29 @@ function evaluateAutoPublish({ groupSize, sampleRisk, nowSec, deadlineAt }) {
   };
 }
 
-// Bá»™ Ä‘á»‹nh dáº¡ng nhÃ£n Lecturer cho Ã´ Similarity/Review trong Gradebook
+// Bộ định dạng nhãn Lecturer cho ô Similarity/Review trong Gradebook
 function formatLecturerSimilarityCell(row) {
-  // Æ¯u tiÃªn reason, tuyá»‡t Ä‘á»‘i KHÃ”NG suy NO_PEER chá»‰ tá»« risk === null
+  // Ưu tiên reason, tuyệt đối KHÔNG suy NO_PEER chỉ từ risk === null
   if (row.reason === 'NO_PEER') {
     return {
-      similarityLabel: 'KhÃ´ng cÃ³ bÃ i cÃ¹ng ngÃ´n ngá»¯ Ä‘á»ƒ so sÃ¡nh',
-      reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chá» giáº£ng viÃªn duyá»‡t' : row.status,
+      similarityLabel: 'Không có bài cùng ngôn ngữ để so sánh',
+      reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chờ giảng viên duyệt' : row.status,
       showPercent: false,
       countAsLow: false,
     };
   }
   if (row.max_similarity === null || row.max_similarity === undefined) {
     return {
-      similarityLabel: 'ChÆ°a cÃ³ káº¿t quáº£ so sÃ¡nh',
-      reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chá» giáº£ng viÃªn duyá»‡t' : row.status,
+      similarityLabel: 'Chưa có kết quả so sánh',
+      reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chờ giảng viên duyệt' : row.status,
       showPercent: false,
       countAsLow: false,
     };
   }
-  // Váº«n giá»¯ 0% khi cÃ³ káº¿t quáº£ so sÃ¡nh há»£p lá»‡ tháº­t
+  // Vẫn giữ 0% khi có kết quả so sánh hợp lệ thật
   return {
     similarityLabel: `${row.max_similarity}%`,
-    reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chá» giáº£ng viÃªn duyá»‡t' : row.status,
+    reviewLabel: row.status === 'PENDING_REVIEW' ? 'Chờ giảng viên duyệt' : row.status,
     showPercent: true,
     countAsLow: row.risk === 'low',
   };
@@ -74,12 +76,12 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const schema = fs.readFileSync('schema.sql', 'utf8').replace(/^--.*$/gm, '').trim();
+    const schema = fs.readFileSync(path.join(reviewDir, 'schema.sql'), 'utf8').replace(/^--.*$/gm, '').trim();
     await db.batch(schema.split(/\n(?=CREATE )/).map(s => db.prepare(s.trim())));
 
     const now = Math.floor(Date.now() / 1000);
 
-    // 1. Seed 1 giáº£ng viÃªn, 31 sinh viÃªn (30 C++ + 1 Python), Ä‘á» r_dual (2 ngÃ´n ngá»¯) vÃ  láº§n giao d_r05
+    // 1. Seed 1 giảng viên, 31 sinh viên (30 C++ + 1 Python), đề r_dual (2 ngôn ngữ) và lần giao d_r05
     const setupStmts = [
       db.prepare("INSERT INTO demo_slots VALUES ('gv','LECTURER',hex(zeroblob(32)))"),
       db.prepare("INSERT INTO demo_users VALUES ('t','gv','GV Demo',NULL)"),
@@ -105,7 +107,7 @@ async function run() {
     }
     await db.batch(setupStmts);
 
-    // 2. Ná»™p 30 bÃ i C++ (s1..s30) vÃ  1 bÃ i Python duy nháº¥t (s31) kÃ¨m job JUDGE
+    // 2. Nộp 30 bài C++ (s1..s30) và 1 bài Python duy nhất (s31) kèm job JUDGE
     const subStmts = [];
     for (let i = 1; i <= 31; i++) {
       const isPython = i === 31;
@@ -122,7 +124,7 @@ async function run() {
     }
     await db.batch(subStmts);
 
-    // [1] Chia nhÃ³m theo (delivery_id, language) â€” KHÃ”NG ghÃ©p chÃ©o ngÃ´n ngá»¯
+    // [1] Chia nhóm theo (delivery_id, language) — KHÔNG ghép chéo ngôn ngữ
     const groups = (await db.prepare(
       "SELECT delivery_id, language, count(*) AS total FROM submissions WHERE delivery_id='d_r05' GROUP BY delivery_id, language ORDER BY language"
     ).all()).results;
@@ -132,12 +134,12 @@ async function run() {
     ]);
     console.log('PASS [1] Cohort split by (delivery_id, language): 30 cpp, 1 python');
 
-    // [2] NO_PEER cho bÃ i Python duy nháº¥t & ghi rÃµ 'low' chá»‰ lÃ  dá»¯ liá»‡u máº«u cho nhÃ³m C++
+    // [2] NO_PEER cho bài Python duy nhất & ghi rõ 'low' chỉ là dữ liệu mẫu cho nhóm C++
     const cppGroup = groups.find(g => g.language === 'cpp');
     const pyGroup = groups.find(g => g.language === 'python');
     const cppEval = evaluateAutoPublish({
       groupSize: cppGroup.total,
-      sampleRisk: 'low', // Dá»® LIá»†U MáºªU (fixture): >=2 bÃ i chá»‰ Ä‘á»§ Ä‘iá»u kiá»‡n cháº¡y Similarity, khÃ´ng máº·c Ä‘á»‹nh lÃ  low
+      sampleRisk: 'low', // DỮ LIỆU MẪU (fixture): >=2 bài chỉ đủ điều kiện chạy Similarity, không mặc định là low
       nowSec: now,
       deadlineAt: now + 600,
     });
@@ -155,7 +157,7 @@ async function run() {
     assert.equal(pyEval.published_at, null);
     console.log('PASS [2] No cross-language peer pairing: lone Python => NO_PEER, risk=null, manual review (note: cpp "low" is sample fixture only)');
 
-    // [3] Chá»‘ng ná»™p trÃ¹ng xuyÃªn ngÃ´n ngá»¯: s31 (Ä‘Ã£ ná»™p Python) cá»‘ gá»­i thÃªm C++ -> UNIQUE cháº·n, 0 job thá»«a
+    // [3] Chống nộp trùng xuyên ngôn ngữ: s31 (đã nộp Python) cố gửi thêm C++ -> UNIQUE chặn, 0 job thừa
     await assert.rejects(
       db.batch([
         db.prepare("INSERT INTO submissions VALUES ('sub-31-dup','d_r05','s31','r_dual','cpp','int main(){}',?,unixepoch())").bind('f'.repeat(64)),
@@ -167,7 +169,7 @@ async function run() {
     assert.equal(dupJobs, 0, 'Rejected duplicate submission must not create a job');
     console.log('PASS [3] Cross-language duplicate blocked by UNIQUE(delivery_id, student_id), 0 extra jobs');
 
-    // [4] Äá»c láº¡i cáº¥u hÃ¬nh sau F5: Ä‘á»§ 2 ngÃ´n ngá»¯/runtime tÃ¡ch biá»‡t vÃ  Ä‘Ãºng 31 bÃ i ná»™p + 31 job
+    // [4] Đọc lại cấu hình sau F5: đủ 2 ngôn ngữ/runtime tách biệt và đúng 31 bài nộp + 31 job
     const langs = (await db.prepare("SELECT language, runtime FROM languages WHERE revision_id='r_dual' ORDER BY language").all()).results;
     const totalSubs = await db.prepare("SELECT count(*) n FROM submissions WHERE delivery_id='d_r05'").first('n');
     const totalJobs = await db.prepare("SELECT count(*) n FROM jobs WHERE stage='JUDGE'").first('n');
@@ -176,8 +178,8 @@ async function run() {
     assert.equal(totalJobs, 31);
     console.log('PASS [4] Reload intact: cpp17 + python3 separated, 31 submissions, 31 JUDGE jobs');
 
-    // [5] 2 bÃ i cÃ¹ng ngÃ´n ngá»¯ (python) cÃ³ Similarity risk = 'high':
-    //     ná»™p TRONG háº¡n -> sau Ä‘Ã³ mÃ´ phá»ng Ä‘á»“ng há»“ vÆ°á»£t qua deadline -> váº«n CHÆ¯A Ä‘Æ°á»£c cÃ´ng bá»‘ Ä‘iá»ƒm
+    // [5] 2 bài cùng ngôn ngữ (python) có Similarity risk = 'high':
+    //     nộp TRONG hạn -> sau đó mô phỏng đồng hồ vượt qua deadline -> vẫn CHƯA được công bố điểm
     const openDeadline = now + 600;
     await db.batch([
       db.prepare("INSERT INTO deliveries VALUES ('d_high_risk','c1','r_dual',?,?, 'MANUAL','OPEN',0,NULL)")
@@ -192,11 +194,11 @@ async function run() {
     ).first('total');
     assert.equal(highGroup, 2);
 
-    // MÃ´ phá»ng thá»i Ä‘iá»ƒm Ä‘Ã£ qua deadline (khÃ´ng cáº§n backdate DB Ä‘á»ƒ trÃ¡nh trigger STALE_SCHEDULE)
+    // Mô phỏng thời điểm đã qua deadline (không cần backdate DB để tránh trigger STALE_SCHEDULE)
     const afterDeadlineNow = openDeadline + 60;
     const highEvalAfterDeadline = evaluateAutoPublish({
       groupSize: highGroup,
-      sampleRisk: 'high', // Dá»® LIá»†U MáºªU: káº¿t quáº£ Similarity tráº£ vá» 'high' cho cáº·p bÃ i giá»‘ng nhau
+      sampleRisk: 'high', // DỮ LIỆU MẪU: kết quả Similarity trả về 'high' cho cặp bài giống nhau
       nowSec: afterDeadlineNow,
       deadlineAt: openDeadline,
     });
@@ -207,7 +209,7 @@ async function run() {
     assert.equal(highEvalAfterDeadline.reason, 'MANUAL_REVIEW_HIGH_RISK');
     console.log('PASS [5] Same-language pair (2 python) with risk=high after deadline: NOT auto-published (published_at=null, manual review)');
 
-    // [6] Kiá»ƒm tra JSON gradebook & nhÃ£n hiá»ƒn thá»‹ Lecturer cho dÃ²ng Python duy nháº¥t sau F5
+    // [6] Kiểm tra JSON gradebook & nhãn hiển thị Lecturer cho dòng Python duy nhất sau F5
     const gradebookPythonRow = {
       submission_id: 'sub-31',
       language: 'python',
@@ -215,24 +217,24 @@ async function run() {
       risk: null,
       status: 'PENDING_REVIEW',
       published_at: null,
-      // KhÃ´ng tráº£ max_similarity (trÃ¡nh hiá»‡n nháº§m 0% / 0.00%)
+      // Không trả max_similarity (tránh hiện nhầm 0% / 0.00%)
     };
     assert.equal('max_similarity' in gradebookPythonRow, false);
     const pyDisplay = formatLecturerSimilarityCell(gradebookPythonRow);
-    assert.equal(pyDisplay.similarityLabel, 'KhÃ´ng cÃ³ bÃ i cÃ¹ng ngÃ´n ngá»¯ Ä‘á»ƒ so sÃ¡nh');
-    assert.equal(pyDisplay.reviewLabel, 'Chá» giáº£ng viÃªn duyá»‡t');
+    assert.equal(pyDisplay.similarityLabel, 'Không có bài cùng ngôn ngữ để so sánh');
+    assert.equal(pyDisplay.reviewLabel, 'Chờ giảng viên duyệt');
     assert.equal(pyDisplay.showPercent, false);
     assert.equal(pyDisplay.countAsLow, false);
     assert.equal(gradebookPythonRow.published_at, null);
 
-    // Äá»‘i chá»©ng: risk=null nhÆ°ng KHÃ”NG pháº£i NO_PEER (vÃ­ dá»¥ Ä‘ang quÃ©t/lá»—i) thÃ¬ khÃ´ng Ä‘Æ°á»£c gÃ¡n NO_PEER
+    // Đối chứng: risk=null nhưng KHÔNG phải NO_PEER (ví dụ đang quét/lỗi) thì không được gán NO_PEER
     const nullNotNoPeer = formatLecturerSimilarityCell({
       reason: 'SCANNING',
       risk: null,
       status: 'PENDING_REVIEW',
       max_similarity: null,
     });
-    assert.equal(nullNotNoPeer.similarityLabel, 'ChÆ°a cÃ³ káº¿t quáº£ so sÃ¡nh');
+    assert.equal(nullNotNoPeer.similarityLabel, 'Chưa có kết quả so sánh');
     assert.equal(nullNotNoPeer.showPercent, false);
     console.log('PASS [6] Gradebook JSON & Lecturer labels for lone Python: NO_PEER label, pending review, no %, not counted as Low');
 

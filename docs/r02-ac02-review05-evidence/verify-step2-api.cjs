@@ -1,11 +1,13 @@
-﻿// verify-step2-api.cjs â€” Kiá»ƒm thá»­ chuyÃªn sÃ¢u BÆ°á»›c 2 (API + D1 local cho R02 / AC02)
+// verify-step2-api.cjs — Kiểm thử chuyên sâu Bước 2 (API + D1 local cho R02 / AC02)
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 
 const MAX_BYTES = 256 * 1024;
 
-// Worker mÃ´ phá»ng chÃ­nh xÃ¡c checklist BÆ°á»›c 2 trÆ°á»›c khi ghi D1 batch
+// Worker mô phỏng chính xác checklist Bước 2 trước khi ghi D1 batch
 const workerScript = `
 const MAX_BYTES = ${MAX_BYTES};
 const EXT_TO_LANG = { '.cpp': 'cpp', '.py': 'python' };
@@ -43,7 +45,7 @@ function validateFile(filename, bytes, declaredLang) {
   if (!bytes || bytes.length === 0 || bytes.length > MAX_BYTES) {
     return { ok: false, code: 'INVALID_FILE_TYPE', reason: 'bad_size:' + (bytes ? bytes.length : 0) };
   }
-  // Cháº·n byte null (nhá»‹ phÃ¢n) vÃ  UTF-8 lá»—i
+  // Chặn byte null (nhị phân) và UTF-8 lỗi
   if (bytes.includes(0)) {
     return { ok: false, code: 'INVALID_FILE_TYPE', reason: 'null_byte' };
   }
@@ -65,7 +67,7 @@ export default {
     const submitMatch = url.pathname.match(/^\\/api\\/v2\\/deliveries\\/([^/]+)\\/submissions$/);
     const getMatch = url.pathname.match(/^\\/api\\/v2\\/deliveries\\/([^/]+)\\/my-submission$/);
 
-    // XÃ¡c thá»±c Ä‘Æ¡n giáº£n mÃ´ phá»ng session #116
+    // Xác thực đơn giản mô phỏng session #116
     const auth = request.headers.get('authorization') || '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     if (!token) return json(401, { code: 'UNAUTHORIZED' });
@@ -75,7 +77,7 @@ export default {
     ).bind(token).first();
     if (!user) return json(401, { code: 'UNAUTHORIZED' });
 
-// GET: Ä‘á»c láº¡i biÃªn nháº­n sau F5 (Receipt v2 â€” khÃ´ng tráº£ source_sha256 cho UI)
+// GET: đọc lại biên nhận sau F5 (Receipt v2 — không trả source_sha256 cho UI)
     if (getMatch && request.method === 'GET') {
       const deliveryId = getMatch[1];
       const row = await env.DB.prepare(
@@ -99,14 +101,14 @@ export default {
     if (!submitMatch || request.method !== 'POST') return json(404, { code: 'NOT_FOUND' });
     const deliveryId = submitMatch[1];
 
-    // 1. Auth role & scope lá»›p há»c (#116)
+    // 1. Auth role & scope lớp học (#116)
     if (user.role !== 'STUDENT') return json(403, { code: 'FORBIDDEN' });
     const recipient = await env.DB.prepare(
       'SELECT 1 ok FROM recipients WHERE delivery_id = ? AND student_id = ?'
     ).bind(deliveryId, user.id).first();
     if (!recipient) return json(403, { code: 'FORBIDDEN' });
 
-    // 2. Cá»­a sá»• ná»™p & luÃ´n láº¥y revision_id tá»« deliveries (bá» qua náº¿u client gá»­i kÃ¨m)
+    // 2. Cửa sổ nộp & luôn lấy revision_id từ deliveries (bỏ qua nếu client gửi kèm)
     const delivery = await env.DB.prepare(
       'SELECT id, revision_id, status, opens_at, deadline_at FROM deliveries WHERE id = ?'
     ).bind(deliveryId).first();
@@ -117,7 +119,7 @@ export default {
       return json(409, { code: 'DELIVERY_CLOSED' });
     }
 
-    // 3. Parse multipart & kiá»ƒm tra ngÃ´n ngá»¯ Ä‘Æ°á»£c phÃ©p theo revision_id cá»§a server
+    // 3. Parse multipart & kiểm tra ngôn ngữ được phép theo revision_id của server
     const form = await request.formData();
     const declaredLang = String(form.get('language') || '').trim().toLowerCase();
     const langCfg = await env.DB.prepare(
@@ -125,7 +127,7 @@ export default {
     ).bind(delivery.revision_id, declaredLang).first();
     if (!langCfg) return json(400, { code: 'LANGUAGE_NOT_ALLOWED' });
 
-    // 4. Kiá»ƒm tra sá»‘ file & Ä‘á»‹nh dáº¡ng (giá»¯ nguyÃªn tÃªn file gá»‘c dÃ¹ workerd parse thÃ nh string)
+    // 4. Kiểm tra số file & định dạng (giữ nguyên tên file gốc dù workerd parse thành string)
     const files = form.getAll('file');
     if (files.length !== 1) {
       return json(400, { code: 'INVALID_FILE_TYPE', reason: 'file_count:' + files.length });
@@ -141,7 +143,7 @@ export default {
       return json(400, { code: check.code, reason: check.reason });
     }
 
-    // 5. Ghi nguyÃªn tá»­ submissions + jobs trong 1 D1 batch
+    // 5. Ghi nguyên tử submissions + jobs trong 1 D1 batch
     const subId = 'sub-' + crypto.randomUUID();
     const jobId = 'job-' + crypto.randomUUID();
     const sha = await sha256Hex(check.text);
@@ -157,7 +159,7 @@ export default {
            VALUES (?, ?, 1, 'JUDGE', ?, 'QUEUED', 0, 3)\`
         ).bind(jobId, 'JUDGE:' + subId, subId),
       ]);
-      // Receipt v2: tráº£ submission_id, language, runtime, accepted_at (khÃ´ng tráº£ hash cho UI)
+      // Receipt v2: trả submission_id, language, runtime, accepted_at (không trả hash cho UI)
       return json(201, {
         submission_id: subId,
         delivery_id: deliveryId,
@@ -195,7 +197,7 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const schema = fs.readFileSync('schema.sql', 'utf8').replace(/^--.*$/gm, '').trim();
+    const schema = fs.readFileSync(path.join(reviewDir, 'schema.sql'), 'utf8').replace(/^--.*$/gm, '').trim();
     await db.batch(schema.split(/\n(?=CREATE )/).map(s => db.prepare(s.trim())));
 
     const now = Math.floor(Date.now() / 1000);
@@ -227,21 +229,21 @@ async function run() {
       });
     };
 
-    // [1] Auth: khÃ´ng token & sai role LECTURER
+    // [1] Auth: không token & sai role LECTURER
     assert.equal((await post('d_dual', '', makeForm({ language: 'cpp' }, [{ name: 'main.cpp', content: 'int main(){}' }]))).status, 401);
     assert.equal((await post('d_dual', 't', makeForm({ language: 'cpp' }, [{ name: 'main.cpp', content: 'int main(){}' }]))).status, 403);
     console.log('PASS [1] Auth (401 no token, 403 lecturer role)');
 
-    // [2] Scope: SV lá»›p khÃ¡c biáº¿t delivery_id
+    // [2] Scope: SV lớp khác biết delivery_id
     assert.equal((await post('d_dual', 's_out', makeForm({ language: 'cpp' }, [{ name: 'main.cpp', content: 'int main(){}' }]))).status, 403);
     console.log('PASS [2] Scope (403 outsider student)');
 
-    // [3] Window: chÆ°a má»Ÿ & Ä‘Ã£ háº¿t háº¡n
+    // [3] Window: chưa mở & đã hết hạn
     assert.equal((await post('d_future', 's1', makeForm({ language: 'cpp' }, [{ name: 'main.cpp', content: 'int main(){}' }]))).status, 409);
     assert.equal((await post('d_expired', 's1', makeForm({ language: 'cpp' }, [{ name: 'main.cpp', content: 'int main(){}' }]))).status, 409);
     console.log('PASS [3] Window (409 future & expired)');
 
-    // [4] File validation: 0 byte, >256KiB, binary, 2 file, lá»‡ch Ä‘uÃ´i
+    // [4] File validation: 0 byte, >256KiB, binary, 2 file, lệch đuôi
     const badFiles = [
       [{ language: 'cpp' }, [{ name: 'main.cpp', content: '' }]],
       [{ language: 'cpp' }, [{ name: 'main.cpp', content: 'a'.repeat(MAX_BYTES + 1) }]],
@@ -259,19 +261,19 @@ async function run() {
     }
     console.log('PASS [4] File validation (empty, >256KiB, binary, multi-file, ext mismatch)');
 
-    // [5] Config: Ä‘á» cÅ© 1 ngÃ´n ngá»¯ (cpp) nhÆ°ng gá»­i python
+    // [5] Config: đề cũ 1 ngôn ngữ (cpp) nhưng gửi python
     const oldRes = await post('d_old', 's1', makeForm({ language: 'python' }, [{ name: 'main.py', content: 'print(1)' }]));
     assert.equal(oldRes.status, 400);
     assert.equal((await oldRes.json()).code, 'LANGUAGE_NOT_ALLOWED');
     console.log('PASS [5] Config (400 LANGUAGE_NOT_ALLOWED on legacy 1-lang revision)');
 
-    // [6] Tamper: giáº£ máº¡o revision_id cá»§a Ä‘á» 2 ngÃ´n ngá»¯ khi ná»™p vÃ o Ä‘á» cÅ© 1 ngÃ´n ngá»¯
+    // [6] Tamper: giả mạo revision_id của đề 2 ngôn ngữ khi nộp vào đề cũ 1 ngôn ngữ
     const tamperRes = await post('d_old', 's1', makeForm({ language: 'python', revision_id: 'r_dual' }, [{ name: 'main.py', content: 'print(1)' }]));
     assert.equal(tamperRes.status, 400);
     assert.equal((await tamperRes.json()).code, 'LANGUAGE_NOT_ALLOWED');
     console.log('PASS [6] Tamper (ignored client revision_id, enforced delivery.revision_id)');
 
-    // [7] Race: gá»­i Ä‘á»“ng thá»i .cpp vÃ  .py láº·p 10 láº§n trÃªn 10 delivery Ä‘á»™c láº­p
+    // [7] Race: gửi đồng thời .cpp và .py lặp 10 lần trên 10 delivery độc lập
     let winner;
     for (let i = 0; i < 10; i++) {
       const dId = `d_race_${i}`;
@@ -288,13 +290,18 @@ async function run() {
         console.error('RACE BODY:', await r1.clone().text(), await r2.clone().text());
       }
       assert.deepEqual(statuses, [201, 409], `Race #${i} expected [201, 409], got ${statuses}`);
+      const saved = await db.prepare(
+        "SELECT s.id, (SELECT count(*) FROM jobs j WHERE j.submission_id=s.id AND j.stage='JUDGE') AS judge_jobs FROM submissions s WHERE s.delivery_id=? AND s.student_id='s1'"
+      ).bind(dId).all();
+      assert.equal(saved.results.length, 1);
+      assert.equal(saved.results[0].judge_jobs, 1);
       if (i === 0) winner = await (r1.status === 201 ? r1 : r2).json();
     }
     const orphanJobs = await db.prepare('SELECT count(*) n FROM jobs WHERE submission_id NOT IN (SELECT id FROM submissions)').first('n');
     assert.equal(orphanJobs, 0, 'No orphan jobs allowed');
-    console.log('PASS [7] Race 10x (exactly 1x 201, 1x 409, 0 orphan jobs)');
+    console.log('PASS [7] Race 10x (exactly 1x 201, 1x 409, 1 JUDGE per winner, 0 orphan jobs)');
 
-    // [8] Reload sau F5: khá»›p Receipt v2 (submission_id, language, accepted_at), khÃ³a form, khÃ´ng tráº£ source_sha256
+    // [8] Reload sau F5: khớp Receipt v2 (submission_id, language, accepted_at), khóa form, không trả source_sha256
     const verifyReceiptReload = async (deliveryId, token, expected) => {
       const res = await mf.dispatchFetch(`http://127.0.0.1/api/v2/deliveries/${deliveryId}/my-submission`, {
         headers: { authorization: `Bearer ${token}` },
@@ -309,10 +316,10 @@ async function run() {
       assert.equal('source_sha256' in reloaded, false, 'UI Receipt v2 must not expose source_sha256');
     };
 
-    // 8a. Khá»›p biÃªn nháº­n bÃ i tháº¯ng á»Ÿ ca 2 tab Ä‘á»“ng thá»i (d_race_0)
+    // 8a. Khớp biên nhận bài thắng ở ca 2 tab đồng thời (d_race_0)
     await verifyReceiptReload('d_race_0', 's1', winner);
 
-    // 8b. Ná»™p riÃªng C++ vÃ  riÃªng Python trÃªn 2 delivery Ä‘á»™c láº­p rá»“i F5
+    // 8b. Nộp riêng C++ và riêng Python trên 2 delivery độc lập rồi F5
     await db.batch([
       db.prepare("INSERT INTO deliveries VALUES ('d_solo_cpp','c1','r_dual',?,?, 'MANUAL','OPEN',0,NULL)").bind(now - 60, now + 600),
       db.prepare("INSERT INTO deliveries VALUES ('d_solo_py','c1','r_dual',?,?, 'MANUAL','OPEN',0,NULL)").bind(now - 60, now + 600),

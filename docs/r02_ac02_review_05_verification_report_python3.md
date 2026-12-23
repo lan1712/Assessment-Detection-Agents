@@ -4,8 +4,8 @@
 * **Người thực hiện:** Tài (`TV6`)
 * **Phối hợp / Rà soát chéo:** `TV1` (Runtime), Nghĩa (`@nghia1408` · `TV2`), `TV3`, `TV5`
 * **Liên quan:** Issue `#103`, PR `#123`, `#116`, PR `#119`
-* **Môi trường kiểm thử:** Synthetic local (`Miniflare` D1 in-memory + `Node.js v24.11.0`, `schema.sql`)
-* **Giới hạn phạm vi:** Chỉ sử dụng **dữ liệu synthetic cục bộ**; **chưa chạy migration trên Cloudflare D1 staging thật**, **chưa bật VM / Native Judge thật**, **chưa chạy E2E trình duyệt**, và **không thay đổi code production / `main`**.
+* **Môi trường kiểm thử:** Synthetic local (`Miniflare` D1 in-memory + `Node.js v24.14.1`, `schema.sql`)
+* **Giới hạn phạm vi:** HTTP chạy qua Worker mô phỏng trong script. Receipt mở rộng, chính sách công bố và nhãn Gradebook được kiểm tra bằng mô phỏng cục bộ. Chỉ sử dụng **dữ liệu synthetic cục bộ**; **chưa chạy migration trên Cloudflare D1 staging thật**, **chưa bật VM / Native Judge thật**, **chưa chạy E2E trình duyệt**, và **không thay đổi code production**.
 
 ---
 
@@ -34,7 +34,7 @@
 | `[4] File validation` | Chặn `400` file rỗng, `>256KiB`, binary, nhiều file, lệch đuôi | **PASS** |
 | `[5] Config` | Chặn `400 LANGUAGE_NOT_ALLOWED` trên đề cũ chỉ cho phép 1 ngôn ngữ (`cpp`) | **PASS** |
 | `[6] Tamper` | Bỏ qua `revision_id` giả do client gửi kèm, ép dùng `delivery.revision_id` | **PASS** |
-| `[7] Race 10x` | Gửi đồng thời `.cpp` và `.py` lặp 10 lần → đúng `1× 201`, `1× 409`, `0` job mồ côi | **PASS** |
+| `[7] Race 10x` | Gửi đồng thời `.cpp` và `.py` lặp 10 lần → đúng `1× 201`, `1× 409`, `0` job mồ côi và một job JUDGE cho bài thắng | **PASS** |
 | `[8] Reload Receipt v2` | `GET /my-submission` khớp `submission_id`, `language`, `runtime`, `accepted_at`; không trả `source_sha256`; `can_submit_again: false` cho race, C++, Python | **PASS** |
 
 ```text
@@ -44,7 +44,7 @@ PASS [3] Window (409 future & expired)
 PASS [4] File validation (empty, >256KiB, binary, multi-file, ext mismatch)
 PASS [5] Config (400 LANGUAGE_NOT_ALLOWED on legacy 1-lang revision)
 PASS [6] Tamper (ignored client revision_id, enforced delivery.revision_id)
-PASS [7] Race 10x (exactly 1x 201, 1x 409, 0 orphan jobs)
+PASS [7] Race 10x (exactly 1x 201, 1x 409, 1 JUDGE per winner, 0 orphan jobs)
 PASS [8] Reload Receipt v2 (exact submission_id, language, accepted_at; no source_sha256; form locked for race, cpp, py)
 OK STEP 2 DEEP CHECK: all 8 groups passed
 ```
@@ -74,10 +74,11 @@ OK REVIEW 05 (1.4.0-review.5 / AC02): all 6 checks passed
 
 ## 3. Lệnh chạy lại
 
+Chạy từ gốc repo bằng Node 24 với Miniflare 5.20261216.0 và workerd tương thích trong đường dẫn phân giải module của Node. Script đọc SQL và fixture Review 05 từ checkout.
+
 ```powershell
-cd "C:\Users\Admin\Downloads\Codentity-v1.4-Job-Monitoring-Review04"
-node verify-step2-api.cjs
-node verify-review05-ac02.cjs
+node docs/r02-ac02-review05-evidence/verify-step2-api.cjs
+node docs/r02-ac02-review05-evidence/verify-review05-ac02.cjs
 ```
 
 ## 4. Hành động tiếp theo
