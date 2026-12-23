@@ -16,6 +16,33 @@ const api = {
   myResult: async () => ({ status: 'SUBMITTED' }),
 }
 
+test('AC12: personal publication is independent of class progress, on the list and detail', async () => {
+  for (const status of ['GRADING', 'COMPLETED']) {
+    const client = { ...api, myDeliveries: async () => [{ id: 'sum', status }],
+      myResult: async () => ({ status: 'PUBLISHED', proposed_score: 10, final_score: 7,
+        ai_feedback: 'AI', teacher_feedback: 'Check line 2', private_reason: 'private',
+        expected_answer: 'private', peer_code: 'private' }) }
+    for (const id of [undefined, 'sum']) {
+      const { rows } = await readPage(client, id, 1, signal)
+      assert.equal(rows[0].title, 'Assignment sum')
+      assert.deepEqual(rows[0].view, { label: 'Published', score: 7, ai: 'AI', teacher: 'Check line 2' })
+      assert.doesNotMatch(JSON.stringify(rows), /private|proposed_score|peer_code|expected_answer/)
+    }
+    const pending = { ...client, myResult: async () => ({ status: 'PENDING_REVIEW' }) }
+    assert.deepEqual((await readPage(pending, 'sum', 1, signal)).rows[0].view, { label: 'Pending review' })
+  }
+})
+
+test('AC12: failed delivery lists are not empty results; failed personal lookups retain the title only', async () => {
+  for (const status of [401, 403, 501]) {
+    const fail = async () => { throw new ApiError('private trace', status) }
+    await assert.rejects(readPage({ ...api, myDeliveries: fail }, undefined, 1, signal), { status })
+    const { rows } = await readPage({ ...api, myResult: fail }, '2', 1, signal)
+    assert.equal(rows[0].title, 'Assignment 2')
+    assert.deepEqual(rows[0].view, { label: 'Result unavailable' })
+  }
+})
+
 test('every unpublished status drops scores, feedback, Viva and internal reasons', () => {
   for (const status of unpublishedStatuses) {
     const result = resultView({ status, final_score: 9, ai_feedback: 'secret', teacher_feedback: 'secret',
