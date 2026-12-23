@@ -1,0 +1,362 @@
+{
+  "description": "Dữ liệu giả lập riêng của nhóm 1.2. Không phải JSON do nhóm 1.1 trả về. Chỉ dùng cho kiểm thử giao diện.",
+  "language": "python",
+  "ids": {
+    "A": "00000000-0000-4000-8000-000000000001",
+    "B": "00000000-0000-4000-8000-000000000002",
+    "C": "00000000-0000-4000-8000-000000000003",
+    "D": "00000000-0000-4000-8000-000000000004"
+  },
+  "unique_pairs": [
+    {
+      "left_id": "00000000-0000-4000-8000-000000000001",
+      "right_id": "00000000-0000-4000-8000-000000000003",
+      "percent": 70,
+      "left_lines": [
+        {
+          "from_line": 3,
+          "to_line": 4
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 8,
+          "to_line": 9
+        }
+      ]
+    },
+    {
+      "left_id": "00000000-0000-4000-8000-000000000001",
+      "right_id": "00000000-0000-4000-8000-000000000002",
+      "percent": 68,
+      "left_lines": [
+        {
+          "from_line": 6,
+          "to_line": 7
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 7,
+          "to_line": 8
+        }
+      ]
+    },
+    {
+      "left_id": "00000000-0000-4000-8000-000000000002",
+      "right_id": "00000000-0000-4000-8000-000000000004",
+      "percent": 61,
+      "left_lines": [
+        {
+          "from_line": 12,
+          "to_line": 13
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 14,
+          "to_line": 15
+        }
+      ]
+    },
+    {
+      "left_id": "00000000-0000-4000-8000-000000000003",
+      "right_id": "00000000-0000-4000-8000-000000000004",
+      "percent": 55,
+      "left_lines": [
+        {
+          "from_line": 16,
+          "to_line": 17
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 19,
+          "to_line": 20
+        }
+      ]
+    },
+    {
+      "left_id": "00000000-0000-4000-8000-000000000002",
+      "right_id": "00000000-0000-4000-8000-000000000003",
+      "percent": 45,
+      "left_lines": [
+        {
+          "from_line": 17,
+          "to_line": 18
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 3,
+          "to_line": 4
+        }
+      ]
+    },
+    {
+      "left_id": "00000000-0000-4000-8000-000000000001",
+      "right_id": "00000000-0000-4000-8000-000000000004",
+      "percent": 30,
+      "left_lines": [
+        {
+          "from_line": 21,
+          "to_line": 22
+        }
+      ],
+      "right_lines": [
+        {
+          "from_line": 6,
+          "to_line": 7
+        }
+      ]
+    }
+  ],
+  "responses_by_submission": {
+    "A": {
+      "availability": "AVAILABLE",
+      "pairs": [
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000003",
+          "percent": 70,
+          "left_lines": [
+            {
+              "from_line": 3,
+              "to_line": 4
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 8,
+              "to_line": 9
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000002",
+          "percent": 68,
+          "left_lines": [
+            {
+              "from_line": 6,
+              "to_line": 7
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 7,
+              "to_line": 8
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 30,
+          "left_lines": [
+            {
+              "from_line": 21,
+              "to_line": 22
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 6,
+              "to_line": 7
+            }
+          ]
+        }
+      ]
+    },
+    "B": {
+      "availability": "AVAILABLE",
+      "pairs": [
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000002",
+          "percent": 68,
+          "left_lines": [
+            {
+              "from_line": 6,
+              "to_line": 7
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 7,
+              "to_line": 8
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000002",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 61,
+          "left_lines": [
+            {
+              "from_line": 12,
+              "to_line": 13
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 14,
+              "to_line": 15
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000002",
+          "right_id": "00000000-0000-4000-8000-000000000003",
+          "percent": 45,
+          "left_lines": [
+            {
+              "from_line": 17,
+              "to_line": 18
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 3,
+              "to_line": 4
+            }
+          ]
+        }
+      ]
+    },
+    "C": {
+      "availability": "AVAILABLE",
+      "pairs": [
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000003",
+          "percent": 70,
+          "left_lines": [
+            {
+              "from_line": 3,
+              "to_line": 4
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 8,
+              "to_line": 9
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000003",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 55,
+          "left_lines": [
+            {
+              "from_line": 16,
+              "to_line": 17
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 19,
+              "to_line": 20
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000002",
+          "right_id": "00000000-0000-4000-8000-000000000003",
+          "percent": 45,
+          "left_lines": [
+            {
+              "from_line": 17,
+              "to_line": 18
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 3,
+              "to_line": 4
+            }
+          ]
+        }
+      ]
+    },
+    "D": {
+      "availability": "AVAILABLE",
+      "pairs": [
+        {
+          "left_id": "00000000-0000-4000-8000-000000000002",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 61,
+          "left_lines": [
+            {
+              "from_line": 12,
+              "to_line": 13
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 14,
+              "to_line": 15
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000003",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 55,
+          "left_lines": [
+            {
+              "from_line": 16,
+              "to_line": 17
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 19,
+              "to_line": 20
+            }
+          ]
+        },
+        {
+          "left_id": "00000000-0000-4000-8000-000000000001",
+          "right_id": "00000000-0000-4000-8000-000000000004",
+          "percent": 30,
+          "left_lines": [
+            {
+              "from_line": 21,
+              "to_line": 22
+            }
+          ],
+          "right_lines": [
+            {
+              "from_line": 6,
+              "to_line": 7
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "partial_example_A": {
+    "availability": "PARTIAL",
+    "pairs": [
+      {
+        "left_id": "00000000-0000-4000-8000-000000000001",
+        "right_id": "00000000-0000-4000-8000-000000000003",
+        "percent": 70,
+        "left_lines": [
+          {
+            "from_line": 3,
+            "to_line": 4
+          }
+        ],
+        "right_lines": []
+      }
+    ]
+  },
+  "singleton_example": {
+    "availability": "UNAVAILABLE",
+    "pairs": [],
+    "reason": "NO_PEER"
+  }
+}
