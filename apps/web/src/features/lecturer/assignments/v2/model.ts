@@ -1,6 +1,6 @@
 import type { CreateRevision, Language, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
-import { parseRanges } from '../../../../mocks/editorModel.ts'
+import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
 
 export type Starter = { language: Language; template: string; ranges: string }
 export class InputError extends Error {}
@@ -13,6 +13,7 @@ export function draftBody(title: string, statement: string, configs: Starter[], 
   const issue = rubricError(rows)
   if (issue) throw new InputError(issue)
   const languages = configs.map(({ language, template, ranges }) => {
+    if (template.length > 20000) throw new InputError(language + ": template exceeds 20,000 characters.")
     try { return { language, template, editable_lines: parseRanges(template, ranges) } }
     catch (cause) { throw new InputError(language + ': ' + (cause as Error).message) }
   })
@@ -32,4 +33,29 @@ export function schedule(start: string, end: string, now = Date.now()) {
   const opens = Date.parse(start), due = Date.parse(end)
   if (!(due > opens && due > now)) throw new InputError('The deadline must be in the future and after opening.')
   return { opens_at: new Date(opens).toISOString(), deadline_at: new Date(due).toISOString() }
+}
+
+export type SelectionLines = [number, number]
+
+// Dragging to column one stops just before that line.
+export function selectedLines(first: number, last: number, column: number): SelectionLines {
+  return [first, column === 1 && last > first ? last - 1 : last]
+}
+
+export function markLines(template: string, ranges: string, [first, last]: SelectionLines, editable: boolean) {
+  const count = template.split('\n').length
+  if (!template || first < 1 || last > count || first > last) throw new InputError('Select valid template lines.')
+  const allowed = new Uint8Array(count + 1)
+  if (ranges.trim()) {
+    for (const range of parseRanges(template, ranges)) allowed.fill(1, range.from_line, range.to_line + 1)
+  }
+  allowed.fill(editable ? 1 : 0, first, last + 1)
+  const result = []
+  for (let i = 1; i <= count; i++) {
+    if (!allowed[i]) continue
+    const start = i
+    while (allowed[i + 1]) i++
+    result.push({ from_line: start, to_line: i })
+  }
+  return formatRanges(result)
 }

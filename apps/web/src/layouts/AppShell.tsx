@@ -1,3 +1,4 @@
+import { hasIdeDrafts } from '../shared/ideStorage.ts'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { homeFor, lecturerNavigation, studentNavigation, type UserRole } from '../app/navigation.ts'
@@ -56,7 +57,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }))
 
   const handleLogout = async () => {
-    if (warning && !window.confirm(warning)) return
+    const message = warning || (workspace === 'v2' && hasIdeDrafts() ? 'Log out and delete your code drafts in this tab?' : '')
+    if (message && !window.confirm(message)) return
     if (!await signOut()) return
     navigate('/login', { replace: true, state: { signedOut: true } })
   }

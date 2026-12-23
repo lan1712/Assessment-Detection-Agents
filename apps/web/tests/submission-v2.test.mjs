@@ -24,3 +24,14 @@ test('only open window allows submission and empty tests do not imply success', 
   assert.equal(percentage(2,3),'66.67%')
   assert.equal(percentage(0,0),'No public tests available.')
 })
+
+test('IDE allows empty drafts but keeps the template shape and final submission checks', async () => {
+  const { draftEdits } = await import('../src/features/student/submissions/solution.ts')
+  assert.equal(typeof draftEdits, 'function')
+  assert.deepEqual(draftEdits(config, 'fixed\n\nend'), {1:''})
+  assert.throws(() => draftEdits(config, 'changed\n\nend'), /locked/)
+  assert.throws(() => draftEdits(config, 'fixed\nx\ny\nend'))
+  const free = { language: 'cpp', template: '', editable_lines: [] }
+  assert.deepEqual(draftEdits(free, ''), {0:''})
+  assert.throws(() => sourceEdits(free, ''))
+})

@@ -72,7 +72,7 @@ function WorkspaceRoutes() {
             </Suspense>
         : v2 && user.role === 'student' && isUuid(deliveryId)
           ? <Suspense fallback={<p role="status">Loading assignment…</p>}>
-              <V2Submission key={user.id + deliveryId} api={v2} id={deliveryId} />
+              <V2Submission userId={user.id} key={JSON.stringify([user.id, deliveryId])} api={v2} id={deliveryId} />
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs'].includes(location.pathname)
           ? <Suspense fallback={<p role="status">Loading gradebook…</p>}>

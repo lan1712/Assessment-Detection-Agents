@@ -1,9 +1,11 @@
+import { clearIdeStorage } from '../../shared/ideStorage.ts'
 import { refreshSession } from './auth.api.ts'
 import type { AuthMode, AuthSession, AuthUser } from './auth.types.ts'
 
 const key = 'codentity.auth.tab'
 
 export function forgetTab() {
+  clearIdeStorage()
   try {
     sessionStorage.removeItem(key)
   } catch { /* Storage may be disabled. */ }

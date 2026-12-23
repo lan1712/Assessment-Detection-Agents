@@ -1,7 +1,7 @@
 import { formatDateTime } from '../../../shared/display.ts'
-import { useContext, useEffect, useState } from 'react'
-import { useBlocker, useNavigate, useParams } from 'react-router'
-import { LeaveWarning } from '../../../layouts/AppShell.tsx'
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { useAuth } from '../../auth/useAuth.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
@@ -43,25 +43,6 @@ export function JoinCode({ code }: { code: string }) {
     <span aria-live="polite">{message}</span>
     <small>Save this code before leaving. It will not be shown again.</small>
   </div>
-}
-
-function useLeaveWarning(message: string) {
-  const setWarning = useContext(LeaveWarning)
-  useBlocker(({ currentLocation, nextLocation }) => Boolean(message) &&
-    currentLocation.pathname !== nextLocation.pathname && !nextLocation.state?.signedOut && !window.confirm(message))
-  useEffect(() => {
-    if (!message) return
-    setWarning(message)
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-      event.returnValue = true
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload)
-      setWarning('')
-    }
-  }, [message, setWarning])
 }
 
 function Wizard({ assignmentId }: { assignmentId?: string }) {

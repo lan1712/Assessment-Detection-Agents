@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import { languages, type Language } from '../../../../shared/api/v2/types.ts'
@@ -9,6 +9,8 @@ import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
 import { statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
 import { draftBody, type Starter } from './model.ts'
 import { useAction } from './requests.ts'
+
+const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
 
 export function Draft({ api }: { api: V2Client }) {
   const navigate = useNavigate()
@@ -45,18 +47,15 @@ export function Draft({ api }: { api: V2Client }) {
           <label className="field">Statement<textarea required rows={5} maxLength={20000} value={statement}
             onChange={e => setStatement(e.target.value)} /></label>
         </Panel>
-        <Panel title="Languages and starter code" description="Leave the template empty for free editing. Staging accepts only supported sample submissions.">
+        <Panel title="Languages and starter code" description="Select code or place the cursor on a line, then allow editing. Green lines are editable. Adding or removing lines clears permissions.">
           <div className="v2-options">{options.map(option => {
-            const { language, enabled, template, ranges } = option
+            const { language, enabled } = option
             const label = language === 'cpp' ? 'C++' : 'Python'
             return <div key={language}>
               <label><input type="checkbox" checked={enabled} onChange={e => update(language, { enabled: e.target.checked })} /> {label}</label>
-              {enabled && <>
-                <label className="field">{label} template<textarea rows={5} spellCheck={false} maxLength={20000} value={template}
-                  onChange={e => update(language, { template: e.target.value })} /></label>
-                {template && <label className="field">{label} editable lines<input required placeholder="2-4, 7" value={ranges}
-                  onChange={e => update(language, { ranges: e.target.value })} /></label>}
-              </>}
+              {enabled && <Suspense fallback={<p role="status">Loading editor...</p>}>
+                <StarterEditor starter={option} busy={busy} onChange={change => update(language, change)} />
+              </Suspense>}
             </div>
           })}</div>
         </Panel>

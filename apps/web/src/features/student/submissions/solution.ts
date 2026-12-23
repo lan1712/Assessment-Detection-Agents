@@ -1,4 +1,5 @@
-import { sections } from '../../../mocks/editorModel.ts'
+import { clearIdeStorage, idePrefix } from '../../../shared/ideStorage.ts'
+import { assemble, sections } from '../../../mocks/editorModel.ts'
 import type { Delivery, LanguageConfig } from '../../../shared/api/v2/types.ts'
 
 const limit = 256 * 1024
@@ -7,6 +8,11 @@ export const extension = (config: LanguageConfig) => config.language === 'cpp' ?
 export function sourceEdits(config: LanguageConfig, source: string) {
   if (!source.trim() || source.includes('\0')) throw new Error('Enter non-empty source without null characters.')
   if (new TextEncoder().encode(source).length > limit) throw new Error('Source exceeds 256 KiB.')
+  return draftEdits(config, source)
+}
+
+// The editor can be empty while typing; Run and Submit still require sourceEdits.
+export function draftEdits(config: LanguageConfig, source: string) {
   const text = source.replaceAll('\r\n', '\n')
   const edits: Record<number, string> = {}
   if (!config.template) {
@@ -41,4 +47,51 @@ export function canSubmit(row: Delivery, now: number) {
 
 export function percentage(passed: number, total: number) {
   return total ? Number((100 * passed / total).toFixed(2)) + '%' : 'No public tests available.'
+}
+
+export type EditsByLanguage = Record<string, Record<number, string>>
+
+export function solutionDrafts(userId: string, row: Pick<Delivery, 'id' | 'revision_id'>) {
+  const prefix = idePrefix + JSON.stringify([userId, row.id, row.revision_id]) + ':'
+  const active = prefix + 'active'
+  function restore(configs: LanguageConfig[]) {
+    const edits: EditsByLanguage = {}
+    let index = 0
+    try {
+      const selected = sessionStorage.getItem(active)
+      for (const [i, config] of configs.entries()) {
+        if (selected === config.language) index = i
+        const source = sessionStorage.getItem(prefix + config.language)
+        if (source === null || source.includes('\0') || new TextEncoder().encode(source).length > limit) continue
+        try { edits[config.language] = draftEdits(config, source) }
+        catch { /* Ignore a stale or tampered draft without losing other languages. */ }
+      }
+    } catch { /* Continue in memory when tab storage is blocked. */ }
+    return { edits, index }
+  }
+  function select(language: string) {
+    try { sessionStorage.setItem(active, language) } catch { /* Optional preference. */ }
+  }
+  function save(config: LanguageConfig, edits: Record<number, string>) {
+    const key = prefix + config.language
+    try {
+      const blocks = sections(config)
+      const source = assemble(blocks, edits)
+      if (source === assemble(blocks, {})) sessionStorage.removeItem(key)
+      else {
+        if (source.includes('\0') || new TextEncoder().encode(source).length > limit) {
+          sessionStorage.removeItem(key)
+          return false
+        }
+        sessionStorage.setItem(key, source)
+      }
+      select(config.language)
+      return true
+    } catch {
+      // Do not offer an older snapshot as the latest after a failed write.
+      try { sessionStorage.removeItem(key) } catch { /* unavailable */ }
+      return false
+    }
+  }
+  return { restore, save, select, clear: () => clearIdeStorage(prefix) }
 }

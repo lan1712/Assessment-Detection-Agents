@@ -1,0 +1,41 @@
+.solution-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 1rem;
+  container-type: inline-size;
+}
+.solution-workspace > .panel { margin: 0; min-width: 0; }
+.solution-workspace > .panel:first-child { max-height: 85dvh; overflow: auto; }
+.solution-tools, .solution-tools .mock-fields { display: grid; gap: .85rem; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.solution-tools:fullscreen { background: var(--surface); padding: 1rem; overflow: auto; display: block; }
+.solution-tools:fullscreen > .solution-actions { margin-bottom: .75rem; }
+.solution-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.solution-actions .field { display: flex; align-items: center; gap: .5rem; }
+.solution-actions select { width: auto; }
+.solution-actions .button { min-height: 34px; padding: .5rem .8rem; }
+.solution-actions .button-primary { margin-left: auto; }
+.solution-mode { flex: 1 1 13rem; color: var(--text-soft); font-size: .88rem; }
+.solution-source { background: #1e1e1e; border-radius: 8px; overflow: hidden; }
+.solution-canvas { height: clamp(240px, calc(100dvh - 565px), 570px); overflow-wrap: normal; }
+.solution-tools:fullscreen .solution-canvas { height: max(280px, calc(100dvh - 340px)); }
+.solution-locked { background: #ffffff10; }
+.solution-lock-bar { border-left: 3px solid #e6ac54; }
+.solution-caption { padding: .45rem .85rem; color: #e1e6f0; background: #293143; font-size: .86rem; }
+.solution-console { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; font-size: .9rem; font-weight: 600; }
+.solution-console pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 .9rem/1.5 ui-monospace, monospace; margin: .4rem 0 0; color: var(--text-soft); }
+.solution-console .field input, .solution-tools input[type=file] { min-width: 0; max-width: 100%; }
+@container (max-width: 850px) {
+  .solution-workspace > .panel { grid-column: 1 / -1; }
+  .solution-workspace > .panel:first-child { max-height: none; }
+}
+@media (max-width: 650px) {
+  .solution-console { grid-template-columns: minmax(0, 1fr); }
+  .solution-actions .button-primary { margin-left: 0; }
+}
+
+.solution-import { position: relative; overflow: hidden; cursor: pointer; }
+.solution-import:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.solution-import input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.solution-workspace h3 { margin-block: 1rem .6rem; font-weight: 600; }
+.solution-workspace .monaco-editor { overflow-wrap: normal; }

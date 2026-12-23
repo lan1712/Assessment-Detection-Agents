@@ -1,5 +1,23 @@
 # Codentity web
 
+## 37.3.21 - Student code drafts (API v2)
+
+Edits, samples and file imports save in sessionStorage for the current tab, student, delivery, revision and language. After access and submission checks, reopening an unsubmitted assignment restores the selected language and drafts automatically. A draft is not a submission. Test output and custom input are not stored. Reset code clears just the active language. Confirmed submission clears the delivery drafts; logout or session expiry clears all IDE drafts in the tab.
+
+If storage is blocked or full, or code exceeds 256 KiB, copy the code before navigating away. Check status preserves in-memory changes for the same revision. Browsers control whether a reload or tab close displays a warning.
+
+## 37.3.20 - Lecturer starter code (API v2)
+
+Under Create assignment > Languages and starter code, write a C++ or Python template. Select consecutive lines or place the cursor on one line, then choose **Allow editing** or **Lock lines**. Repeat to add separate ranges, or type ranges such as 2-4, 7. Green marks show the lines open to students. Adding or removing lines clears permissions to prevent shifting them to different code. An empty template allows free editing; a non-empty one needs at least one editable line.
+
+**Preview as Student** opens the same editor and restrictions students see, without running or submitting anything. **Back to template** discards preview edits. Save draft uses the original templates and permissions for enabled languages only.
+
+## 37.3.19 - Student IDE (API v2)
+
+Open Student > My assignments and select an open, unsubmitted delivery. The problem and solution sit side by side on wide screens and stack on phones. Monaco and its worker load locally on demand. Use Ctrl+Space for keyword suggestions, Ctrl+M to toggle Tab navigation and Esc to leave full screen. Load file accepts UTF-8 .cpp or .py up to 256 KiB. Reset code restores only the active language after confirmation; drafts are scoped to the current tab (see 37.3.21).
+
+When a template is present, shaded lines and total line count must stay unchanged. Without a template, editing is unrestricted. Output and public test results are separate and clear on source changes. Runs still use the synthetic staging simulator, not a compiler. Only Submit solution sends a final submission.
+
 One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
 ## 37.3.18 · Correct or revoke a published score (TV5 v2)
@@ -56,7 +74,7 @@ Use the synthetic staging Worker from 37.3.10. Go to Lecturer → Gradebook and 
 
 ## 37.3.11 · Student solution and receipt (TV5 v2)
 
-Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the assignment title. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate in-memory drafts. A template requires the original line count and unchanged locked lines.
+Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the assignment title. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate tab drafts. A template requires the original line count and unchanged locked lines.
 
 Run code accepts two integers from −1000 to 1000. Run public tests reports a percentage, not a grade. Both use the staging simulator, which matches known samples and never executes uploaded code. Submit solution sends the current editor contents once after confirmation. Save the returned receipt ID before leaving: on reload the result endpoint confirms prior submission but does not return the receipt ID. If submission is uncertain, check status rather than resending it.
 
