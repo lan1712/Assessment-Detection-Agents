@@ -1,5 +1,8 @@
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 
 async function run() {
   const mf = new Miniflare(convertV4MiniflareOptions({
@@ -17,7 +20,7 @@ async function run() {
     const db = await mf.getD1Database('DB');
 
     const loadSql = (file) =>
-      fs.readFileSync(file, 'utf8')
+      fs.readFileSync(path.join(reviewDir, file), 'utf8')
         .replace(/^--.*$/gm, '')
         .trim();
 
@@ -41,6 +44,11 @@ async function run() {
     const views = await db.prepare("SELECT name FROM sqlite_master WHERE type='view' ORDER BY name").all();
     const triggers = await db.prepare("SELECT count(*) AS total FROM sqlite_master WHERE type='trigger'").first('total');
 
+    assert.equal(tables.results.length, 24);
+    assert.deepEqual(views.results.map(r => r.name), [
+      'auto_eligible', 'current_publications', 'publication_candidates', 'waiting_deadline',
+    ]);
+    assert.equal(triggers, 39);
     console.log('TABLES:', tables.results.map(r => r.name));
     console.log('VIEWS:', views.results.map(r => r.name));
     console.log('TRIGGERS COUNT:', triggers);

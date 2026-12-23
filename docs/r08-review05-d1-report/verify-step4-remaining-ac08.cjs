@@ -1,5 +1,7 @@
-﻿const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
+const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
@@ -19,9 +21,9 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const loadSql = (file) => fs.readFileSync(file, 'utf8').replace(/^--.*$/gm, '').trim();
+    const loadSql = (file) => fs.readFileSync(path.join(reviewDir, file), 'utf8').replace(/^--.*$/gm, '').trim();
 
-    // Náº¡p ná»n 00 -> 01 -> 02
+    // Nạp nền 00 -> 01 -> 02
     const runSplit = async (sql) => {
       const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean);
       await db.batch(stmts.map(s => db.prepare(s)));
@@ -35,7 +37,7 @@ async function run() {
     const autoSql = loadSql('04-auto.review.sql');
     const now = Math.floor(Date.now() / 1000);
 
-    // Seed GV + Lá»›p + Äá» Ä‘Ã£ duyá»‡t
+    // Seed GV + Lớp + Đề đã duyệt
     await db.batch([
       db.prepare("INSERT INTO demo_slots VALUES ('gv','LECTURER',hex(zeroblob(32)))"),
       db.prepare("INSERT INTO demo_users VALUES ('t1','gv','GV Demo',NULL)"),
@@ -48,33 +50,32 @@ async function run() {
       db.prepare("UPDATE revisions SET approved_at=unixepoch() WHERE id='r1'"),
     ]);
 
-    // [1] Äá»•i háº¡n trÆ°á»›c khi chá»‘t (guard_schedule)
+    // [1] Đổi hạn trước khi chốt (guard_schedule)
     await db.prepare("INSERT INTO deliveries VALUES ('d_sched','c1','r1',?,?, 'AUTO','OPEN',0,NULL)")
       .bind(now - 600, now + 600).run();
 
-    // KhÃ´ng tÄƒng revision -> bá»‹ cháº·n
+    // Không tăng revision -> bị chặn
     await assert.rejects(
       db.prepare("UPDATE deliveries SET deadline_at=? WHERE id='d_sched'").bind(now + 1200).run(),
       /STALE_SCHEDULE/i
     );
-    // TÄƒng revision há»£p lá»‡ khi cÃ²n háº¡n -> thÃ nh cÃ´ng
+    // Tăng revision hợp lệ khi còn hạn -> thành công
     const updOk = await db.prepare("UPDATE deliveries SET deadline_at=?, revision=revision+1 WHERE id='d_sched' AND revision=0")
       .bind(now + 1200).run();
     assert.equal(updOk.meta.changes, 1);
     console.log('PASS [1] Reschedule before close works with revision+1, blocks without revision bump');
 
-    // [2] Lá»‹ch trÃ¹ng nÃºt báº¥m (GRADE_NOW vs AUTO song song)
-    // Táº¡o d_race vá»›i deadline = now + 2 Ä‘á»ƒ ná»™p bÃ i há»£p lá»‡, sau Ä‘Ã³ chá» Ä‘Ãºng 2.1s cho qua deadline
+    // [2] Lịch trùng nút bấm (GRADE_NOW vs AUTO song song)
     await db.prepare("INSERT INTO demo_slots VALUES ('sv_r1','STUDENT',?)").bind(sha256('kr1')).run();
     await db.prepare("INSERT INTO demo_users VALUES ('s_r1','sv_r1','SV Race 1','R001')").run();
     await db.prepare("INSERT INTO deliveries VALUES ('d_race','c1','r1',?,?, 'AUTO','OPEN',0,NULL)")
-      .bind(now - 60, now + 2).run();
+      .bind(now - 60, now + 600).run();
     await db.prepare("INSERT INTO recipients VALUES ('d_race','s_r1','CLASS')").run();
     await db.prepare("INSERT INTO submissions VALUES ('sub_r1','d_race','s_r1','r1','python','print(1)',?,unixepoch())")
       .bind(sha256('race1')).run();
 
-    // Chá» qua deadline_at (2.5s) Ä‘á»ƒ AUTO Ä‘á»§ Ä‘iá»u kiá»‡n cháº¡y
-    await new Promise(r => setTimeout(r, 2500));
+    // Move the deadline after seeding, as in the canonical Review 05 D1 test.
+    await db.prepare("UPDATE deliveries SET deadline_at=unixepoch()-1, revision=revision+1 WHERE id='d_race'").run();
     const revRace = await db.prepare("SELECT revision FROM deliveries WHERE id='d_race'").first('revision');
 
     const [btnRes, autoCloseRes] = await Promise.all([
@@ -87,11 +88,11 @@ async function run() {
     assert.equal(raceBatchCount, 1);
     console.log(`PASS [2] GRADE_NOW vs AUTO race created exactly 1 batch (${raceWinners[0].batch_id})`);
 
-    // [3] 04-auto.review.sql vá»›i 55 á»©ng viÃªn há»£p lá»‡ -> kiá»ƒm chá»©ng LIMIT 50 (50 -> 5 -> 0)
-    const d55Deadline = Math.floor(Date.now() / 1000) + 2;
+    // [3] 04-auto.review.sql với 55 ứng viên hợp lệ -> kiểm chứng LIMIT 50 (50 -> 5 -> 0)
+    const d55Deadline = Math.floor(Date.now() / 1000) + 600;
     const setup55 = [
       db.prepare("INSERT INTO deliveries VALUES ('d_55','c1','r1',?,?, 'AUTO','OPEN',0,NULL)")
-        .bind(d55Deadline - 600, d55Deadline),
+        .bind(d55Deadline - 1200, d55Deadline),
     ];
     for (let i = 1; i <= 55; i++) {
       const code = String(i).padStart(4, '0');
@@ -105,15 +106,15 @@ async function run() {
     }
     await db.batch(setup55);
 
-    // Chá» qua deadline cá»§a d_55 Ä‘á»ƒ Ä‘á»§ Ä‘iá»u kiá»‡n AUTO close & publication_candidates
-    await new Promise(r => setTimeout(r, 2500));
+    // Move the deadline after seeding, as in the canonical Review 05 D1 test.
+    await db.prepare("UPDATE deliveries SET deadline_at=unixepoch()-1, revision=revision+1 WHERE id='d_55'").run();
     const rev55 = await db.prepare("SELECT revision FROM deliveries WHERE id='d_55'").first('revision');
     const close55 = await db.prepare(closeSql)
       .bind('batch_55', 'd_55', rev55, sha256('snap-55'), 'AUTO', null)
       .all();
     assert.equal(close55.results.length, 1);
 
-    // ÄÃ¡nh dáº¥u scan AVAILABLE vÃ  chÃ¨n evaluations + 3 jobs SUCCEEDED (JUDGE/STATIC/ASSESS) cho Ä‘á»§ 55 bÃ i
+    // Đánh dấu scan AVAILABLE và chèn evaluations + 3 jobs SUCCEEDED (JUDGE/STATIC/ASSESS) cho đủ 55 bài
     const evalStmts = [
       db.prepare("UPDATE scans SET availability='AVAILABLE', reason=NULL WHERE batch_id='batch_55' AND language='python'"),
     ];
@@ -132,7 +133,7 @@ async function run() {
     }
     await db.batch(evalStmts);
 
-    // Cháº¡y 04-auto.review.sql 3 láº§n liÃªn tiáº¿p: 50 -> 5 -> 0
+    // Chạy 04-auto.review.sql 3 lần liên tiếp: 50 -> 5 -> 0
     const run1 = await db.prepare(autoSql).run();
     const run2 = await db.prepare(autoSql).run();
     const run3 = await db.prepare(autoSql).run();

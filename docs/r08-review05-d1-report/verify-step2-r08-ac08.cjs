@@ -1,5 +1,7 @@
-﻿const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
+const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
@@ -19,9 +21,9 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const loadSql = (file) => fs.readFileSync(file, 'utf8').replace(/^--.*$/gm, '').trim();
+    const loadSql = (file) => fs.readFileSync(path.join(reviewDir, file), 'utf8').replace(/^--.*$/gm, '').trim();
 
-    // Náº¡p ná»n 00 -> 01 -> 02
+    // Nạp nền 00 -> 01 -> 02
     const runSplit = async (sql) => {
       const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean);
       await db.batch(stmts.map(s => db.prepare(s)));
@@ -36,7 +38,7 @@ async function run() {
 
     const now = Math.floor(Date.now() / 1000);
 
-    // Seed dá»¯ liá»‡u synthetic: 1 GV, 2 SV, 1 Ä‘á» duyá»‡t, 3 láº§n giao (d_a cÃ³ bÃ i, d_b Ä‘ang má»Ÿ riÃªng, d_empty rá»—ng)
+    // Seed dữ liệu synthetic: 1 GV, 2 SV, 1 đề duyệt, 3 lần giao (d_a có bài, d_b đang mở riêng, d_empty rỗng)
     await db.batch([
       db.prepare("INSERT INTO demo_slots VALUES ('gv','LECTURER',hex(zeroblob(32)))"),
       db.prepare("INSERT INTO demo_users VALUES ('t1','gv','GV Demo',NULL)"),
@@ -61,7 +63,7 @@ async function run() {
       db.prepare("INSERT INTO submissions VALUES ('sub2','d_a','s2','r1','python','print(2)',?,unixepoch())").bind(sha256('s2')),
     ]);
 
-    // [1] Sai revision (giáº£ láº­p cÃ³ bÃ i má»›i sau khi má»Ÿ há»™p xÃ¡c nháº­n) -> 0 dÃ²ng
+    // [1] Sai revision (giả lập có bài mới sau khi mở hộp xác nhận) -> 0 dòng
     const revA = await db.prepare("SELECT revision FROM deliveries WHERE id='d_a'").first('revision');
     const staleRes = await db.prepare(closeSql)
       .bind('batch-stale', 'd_a', revA - 1, sha256('snap'), 'GRADE_NOW', 't1')
@@ -69,7 +71,7 @@ async function run() {
     assert.equal(staleRes.results.length, 0);
     console.log('PASS [1] Stale revision blocked (0 rows returned, no batch created)');
 
-    // [2] Lá»›p trá»‘ng (d_empty) -> 0 dÃ²ng, khÃ´ng táº¡o Ä‘á»£t rá»—ng
+    // [2] Lớp trống (d_empty) -> 0 dòng, không tạo đợt rỗng
     const revEmpty = await db.prepare("SELECT revision FROM deliveries WHERE id='d_empty'").first('revision');
     const emptyRes = await db.prepare(closeSql)
       .bind('batch-empty', 'd_empty', revEmpty, sha256('empty'), 'GRADE_NOW', 't1')
@@ -77,7 +79,7 @@ async function run() {
     assert.equal(emptyRes.results.length, 0);
     console.log('PASS [2] Empty delivery blocked (no empty batch created)');
 
-    // [3] Báº¥m trÃ¹ng 2 láº§n (Grade Now cáº¡nh tranh song song) -> chá»‰ 1 Ä‘á»£t tháº¯ng
+    // [3] Bấm trùng 2 lần (Grade Now cạnh tranh song song) -> chỉ 1 đợt thắng
     const t0 = performance.now();
     const [r1, r2] = await Promise.all([
       db.prepare(closeSql).bind('batch-a-1', 'd_a', revA, sha256('snap-a'), 'GRADE_NOW', 't1').all(),
@@ -93,7 +95,7 @@ async function run() {
     assert.equal(frozenCount, 2);
     console.log(`PASS [3] Concurrent Grade Now created 1 batch (${winningBatchId}), frozen=2, ${closeMs}ms, meta1=`, r1.meta, 'meta2=', r2.meta);
 
-    // [4] CÃ´ láº­p láº§n giao: d_a Ä‘Ã£ Ä‘Ã³ng (tá»« chá»‘i bÃ i má»›i), d_b váº«n ná»™p bÃ¬nh thÆ°á»ng
+    // [4] Cô lập lần giao: d_a đã đóng (từ chối bài mới), d_b vẫn nộp bình thường
     await assert.rejects(
       db.prepare("INSERT INTO submissions VALUES ('sub-late','d_a','s1','r1','python','print(9)',?,unixepoch())").bind(sha256('late')).run(),
       /WINDOW_CLOSED/i
@@ -101,10 +103,11 @@ async function run() {
     await db.prepare("INSERT INTO submissions VALUES ('sub-b1','d_b','s1','r1','python','print(1)',?,unixepoch())").bind(sha256('b1')).run();
     console.log('PASS [4] Isolation intact: d_a rejects late submission, d_b still accepts');
 
-    // [5] Kiá»ƒm chá»©ng 04-auto.review.sql (cháº¡y khÃ´ng lá»—i vÃ  Ä‘o meta)
+    // [5] Kiểm chứng 04-auto.review.sql (chạy không lỗi và đo meta)
     const tAuto = performance.now();
     const autoRes = await db.prepare(autoSql).run();
     const autoMs = (performance.now() - tAuto).toFixed(2);
+    assert.equal(autoRes.meta.changes, 0);
     console.log(`PASS [5] 04-auto.review.sql executed cleanly in ${autoMs}ms, meta=`, autoRes.meta);
 
     console.log('STEP 2 PASS: R08 & Review 05 core D1 guards verified.');

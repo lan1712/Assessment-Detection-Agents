@@ -1,5 +1,7 @@
-﻿const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
+const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const fs = require('node:fs');
+const path = require('node:path');
+const reviewDir = path.resolve(__dirname, '../v1.4/review05');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
@@ -19,9 +21,9 @@ async function run() {
 
   try {
     const db = await mf.getD1Database('DB');
-    const loadSql = (file) => fs.readFileSync(file, 'utf8').replace(/^--.*$/gm, '').trim();
+    const loadSql = (file) => fs.readFileSync(path.join(reviewDir, file), 'utf8').replace(/^--.*$/gm, '').trim();
 
-    // Náº¡p ná»n 00 -> 01 -> 02
+    // Nạp nền 00 -> 01 -> 02
     const runSplit = async (sql) => {
       const stmts = sql.split(/;\s*(?:\r?\n|$)/).map(s => s.trim()).filter(Boolean);
       await db.batch(stmts.map(s => db.prepare(s)));
@@ -35,7 +37,7 @@ async function run() {
     const jobsReadSql = loadSql('05-jobs.review.sql');
     const now = Math.floor(Date.now() / 1000);
 
-    // Seed dá»¯ liá»‡u synthetic (d1 Ä‘ang má»Ÿ háº¡n now + 600 Ä‘á»ƒ ná»™p bÃ i há»£p lá»‡)
+    // Seed dữ liệu synthetic (d1 đang mở hạn now + 600 để nộp bài hợp lệ)
     await db.batch([
       db.prepare("INSERT INTO demo_slots VALUES ('gv','LECTURER',hex(zeroblob(32)))"),
       db.prepare("INSERT INTO demo_users VALUES ('t1','gv','GV Demo',NULL)"),
@@ -53,12 +55,12 @@ async function run() {
       db.prepare("INSERT INTO submissions VALUES ('sub1','d1','s1','r1','python','print(1)',?,unixepoch())").bind(sha256('s1')),
     ]);
 
-    // [1] Lá»—i giá»¯a batch: rollback toÃ n bá»™, khÃ´ng táº¡o Ä‘á»£t dá»Ÿ dang
+    // [1] Lỗi giữa batch: rollback toàn bộ, không tạo đợt dở dang
     const rev1 = await db.prepare("SELECT revision FROM deliveries WHERE id='d1'").first('revision');
     await assert.rejects(
       db.batch([
         db.prepare(closeSql).bind('batch-rollback', 'd1', rev1, sha256('snap'), 'GRADE_NOW', 't1'),
-        // Lá»—i cá»‘ Ã½ vi pháº¡m UNIQUE(id)
+        // Lỗi cố ý vi phạm UNIQUE(id)
         db.prepare("INSERT INTO batches(id,delivery_id,reason,closed_at,snapshot_hash,accepted_count) VALUES ('batch-rollback','d1','GRADE_NOW',unixepoch(),?,1)").bind(sha256('dup')),
       ])
     );
@@ -68,38 +70,38 @@ async function run() {
     assert.equal(bCountAfterFail, 0);
     console.log('PASS [1] Mid-batch failure rolled back cleanly (status=OPEN, batches=0)');
 
-    // [2] Chá»‘t Ä‘á»£t thÃ nh cÃ´ng (GRADE_NOW)
+    // [2] Chốt đợt thành công (GRADE_NOW)
     const schedClose = await db.prepare(closeSql)
       .bind('batch-auto-1', 'd1', rev1, sha256('snap-ok'), 'GRADE_NOW', 't1')
       .all();
     assert.equal(schedClose.results.length, 1);
     console.log('PASS [2] Close succeeded (batch-auto-1), meta=', schedClose.meta);
 
-    // [3] Lease expiration & fencing token (chá»‘ng káº¿t quáº£ cÅ© tráº£ muá»™n)
+    // [3] Lease expiration & fencing token (chống kết quả cũ trả muộn)
     await db.prepare(
       "INSERT INTO jobs(id,job_key,generation,stage,submission_id,state,available_at,attempts,max_attempts,fence,lease_until,lease_owner) VALUES ('j_a1','ASSESS:sub1',1,'ASSESS','sub1','RUNNING',0,1,3,1,?,'worker-a')"
-    ).bind(now - 10).run(); // ÄÃ£ háº¿t háº¡n lease 10s trÆ°á»›c
+    ).bind(now - 10).run(); // Đã hết hạn lease 10s trước
 
-    // Worker B phÃ¡t hiá»‡n lease háº¿t háº¡n -> giÃ nh láº¡i job (tÄƒng fence lÃªn 2)
+    // Worker B phát hiện lease hết hạn -> giành lại job (tăng fence lên 2)
     const reclaim = await db.prepare(
       "UPDATE jobs SET fence=fence+1, lease_owner='worker-b', lease_until=?, attempts=attempts+1 WHERE id='j_a1' AND state='RUNNING' AND lease_until<=?"
     ).bind(now + 60, now).run();
     assert.equal(reclaim.meta.changes, 1);
 
-    // Worker A (cÅ©, fence=1) tráº£ káº¿t quáº£ muá»™n -> pháº£i bá»‹ cháº·n (0 dÃ²ng Ä‘á»•i)
+    // Worker A (cũ, fence=1) trả kết quả muộn -> phải bị chặn (0 dòng đổi)
     const staleWrite = await db.prepare(
       "UPDATE jobs SET state='SUCCEEDED', result_hash=?, lease_until=NULL, lease_owner=NULL WHERE id='j_a1' AND state='RUNNING' AND fence=1 AND lease_owner='worker-a'"
     ).bind(sha256('stale-result')).run();
     assert.equal(staleWrite.meta.changes, 0);
 
-    // Worker B (má»›i, fence=2) ghi káº¿t quáº£ há»£p lá»‡ -> thÃ nh cÃ´ng
+    // Worker B (mới, fence=2) ghi kết quả hợp lệ -> thành công
     const validWrite = await db.prepare(
       "UPDATE jobs SET state='SUCCEEDED', result_hash=?, lease_until=NULL, lease_owner=NULL WHERE id='j_a1' AND state='RUNNING' AND fence=2 AND lease_owner='worker-b'"
     ).bind(sha256('valid-result')).run();
     assert.equal(validWrite.meta.changes, 1);
     console.log('PASS [3] Lease expired -> reclaimed (fence=2), stale write blocked (changes=0), valid write succeeded');
 
-    // [4] AI_OUTCOME_UNKNOWN -> pháº£i BLOCKED, khÃ´ng tá»± quay vá» QUEUED (trÃ¡nh gá»i láº¡i AI)
+    // [4] AI_OUTCOME_UNKNOWN -> phải BLOCKED, không tự quay về QUEUED (tránh gọi lại AI)
     await assert.rejects(
       db.prepare(
         "INSERT INTO jobs(id,job_key,generation,stage,submission_id,state,available_at,attempts,max_attempts,error_code) VALUES ('j_bad','ASSESS:sub1',2,'ASSESS','sub1','QUEUED',0,1,3,'AI_OUTCOME_UNKNOWN')"
@@ -111,7 +113,7 @@ async function run() {
     ).run();
     console.log('PASS [4] AI_OUTCOME_UNKNOWN prevented from re-queueing and parked as BLOCKED');
 
-    // [5] Kiá»ƒm chá»©ng 05-jobs.review.sql chá»‰ tráº£ tháº¿ há»‡ má»›i nháº¥t (generation=2)
+    // [5] Kiểm chứng 05-jobs.review.sql chỉ trả thế hệ mới nhất (generation=2)
     const tRead = performance.now();
     const readRes = await db.prepare(jobsReadSql)
       .bind('t1', 'd1', null, null, null, '', '', 50)
