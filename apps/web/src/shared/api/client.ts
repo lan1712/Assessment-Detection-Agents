@@ -110,7 +110,7 @@ async function request<T>(path: string, options: ApiRequestOptions): Promise<T> 
   if (response.status === 401 && session) {
     const failure = await response.clone().json().catch(() => null)
     checkSession()
-    const code = failure?.error?.code
+    const code = failure?.error?.code ?? (path.startsWith('/api/v2/') ? failure?.code : undefined)
     if (!session.renew || (code && code !== 'TOKEN_EXPIRED')) {
       if (session.access === sent) expireSession(session)
     }
@@ -146,6 +146,16 @@ async function request<T>(path: string, options: ApiRequestOptions): Promise<T> 
     const retry = response.headers.get('Retry-After')
     const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry ?? '') - Date.now()
     const delay = Number.isFinite(wait) ? Math.max(0, wait) : undefined
+    if (path.startsWith('/api/v2/')) {
+      const requestId = typeof record?.request_id === 'string' ? record.request_id : undefined
+      const batchId = typeof record?.batch_id === 'string' ? record.batch_id : undefined
+      const safeMessage = response.status === 409 ? 'The state changed. Refresh before trying again.'
+        : response.status === 429 ? 'Too many requests. Please try again later.'
+        : response.status === 403 ? 'You do not have permission to perform this action.'
+        : response.status >= 500 ? 'Service temporarily unavailable. Check the latest status before trying again.'
+        : 'Request failed (' + response.status + ').'
+      throw new ApiError(safeMessage, response.status, code, delay, requestId, batchId)
+    }
     const safe = response.status === 403 ? 'You do not have permission to perform this action.'
       : response.status === 429 ? 'Too many requests. ' + (delay ? 'Try again in ' + Math.ceil(delay / 1000) + ' seconds.' : 'Please try again later.')
       : response.status >= 500 ? 'Service temporarily unavailable. Check the latest status before trying again.'

@@ -1,0 +1,48 @@
+.problem-content, .problem-editor .ck-content {
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+:is(.problem-content, .problem-editor .ck-content) :is(h2,h3,h4) {
+  font-weight: 700;
+  margin: 1.1em 0 .35em;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+:is(.problem-content, .problem-editor .ck-content) h2 { font-size: 1.35rem; }
+:is(.problem-content, .problem-editor .ck-content) h3 { font-size: 1.15rem; }
+:is(.problem-content, .problem-editor .ck-content) h4 { font-size: 1rem; }
+:is(.problem-content, .problem-editor .ck-content) p { margin: .55em 0; }
+:is(.problem-content, .problem-editor .ck-content) ul { list-style: disc; padding-inline-start: 1.6rem; }
+:is(.problem-content, .problem-editor .ck-content) ol { list-style: decimal; padding-inline-start: 1.6rem; }
+.problem-content > :first-child { margin-top: 0; }
+.problem-content > :last-child { margin-bottom: 0; }
+.problem-content figure.table { display: block; overflow-x: auto; margin: 1em 0; }
+.problem-content table { width: 100%; border-collapse: collapse; }
+.problem-content :is(td, th) {
+  border: 1px solid var(--border);
+  padding: .55rem .85rem;
+  text-align: start;
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: inherit;
+  text-transform: none;
+}
+.problem-content th { background: var(--surface-muted); font-weight: 650; }
+.problem-content pre, .problem-editor .ck-content pre {
+  overflow: auto;
+  padding: 1rem;
+  margin: .85rem 0;
+  background: var(--surface-muted);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  tab-size: 4;
+}
+.problem-content code { font: .94em/1.55 Consolas, monospace; }
+.problem-content :not(pre) > code { padding: .1em .3em; background: var(--surface-muted); border-radius: .25rem; }
+.problem-tools { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; }
+.problem-tools h3 { font-size: .95rem; font-weight: 650; }
+.problem-preview { padding: 1.25rem; border: 1px solid var(--border); border-radius: .7rem; min-height: 15rem; }
+.problem-preview > h3 { font-size: 1.45rem; font-weight: 700; margin-bottom: 1rem; overflow-wrap: anywhere; }

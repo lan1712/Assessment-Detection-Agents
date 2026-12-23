@@ -1,0 +1,43 @@
+import DOMPurify from 'dompurify'
+
+import type { Format } from '../../api/v2/types.ts'
+export type { Format }
+
+export const outline = [
+  '<h2>Description</h2><p>Describe the task here.</p>',
+  '<h2>Input</h2><p>Specify the input format.</p>',
+  '<h2>Output</h2><p>Specify the expected output.</p>',
+  '<h2>Constraints</h2><ul><li>List the limits here.</li></ul>',
+  '<h2>Examples</h2><figure class="table"><table><thead><tr><th>Input</th><th>Output</th></tr></thead>',
+  '<tbody><tr><td>2 3</td><td>5</td></tr></tbody></table></figure>',
+].join('')
+
+// Output is deliberately narrower than arbitrary HTML. No links, images, styles or embedded content.
+function clean(html: string) {
+  const fragment = DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['p', 'br', 'h2', 'h3', 'h4', 'strong', 'i', 'em', 'b', 'u', 'sup', 'sub',
+      'ol', 'ul', 'li', 'figure', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'pre', 'code'],
+    ALLOWED_ATTR: ['class', 'colspan', 'rowspan', 'start'],
+    ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, RETURN_DOM_FRAGMENT: true,
+  })
+  if (!fragment) return document.createDocumentFragment()
+  for (const element of fragment.querySelectorAll('[class]')) {
+    if (!element.matches('figure.table, code.language-cpp, code.language-python, code.language-plaintext') ||
+        element.classList.length !== 1) element.removeAttribute('class')
+  }
+  return fragment
+}
+
+export function statementHtml(value: string, format?: Format) {
+  const container = document.createElement('div')
+  if (format !== 'HTML') {
+    container.textContent = value
+    return value ? '<p>' + container.innerHTML.replace(/\r\n?|\n/g, '<br>') + '</p>' : ''
+  }
+  container.append(clean(value))
+  return container.innerHTML
+}
+
+export function statementText(html: string) {
+  return (clean(html).textContent ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
+}

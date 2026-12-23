@@ -1,0 +1,44 @@
+.comparison-reason { display: inline-block; max-width: 24ch; white-space: normal; line-height: 1.4; }
+
+.publication-dialog {
+  width: min(500px, 94vw);
+  max-height: 90dvh;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: clamp(16px, 4vw, 28px);
+  background: var(--surface);
+  color: var(--text);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.publication-dialog::backdrop { background: rgb(9 18 36 / 56%); }
+.publication-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.publication-dialog h2 { margin: 6px 0; }
+.publication-dialog p:not(.eyebrow, .field-error) { color: var(--text-soft); margin: 0; line-height: 1.5; }
+.publication-dialog fieldset { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.publication-dialog:has(.mock-pair) { width: min(740px, 94vw); }
+.publication-dialog li + li { margin-top: 10px; }
+.publication-dialog ol { padding-left: 20px; margin: 6px 0 12px; }
+.publication-dialog .field, .publication-dialog select { min-width: 0; width: 100%; }
+.publication-dialog .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.publication-notice { color: var(--green); overflow-wrap: anywhere; }
+.mock-gradebook { container-type: inline-size; }
+.mock-gradebook .panel-heading { flex-wrap: wrap; gap: 10px; }
+.grade-filters {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1.2fr 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0;
+}
+.grade-filters .field, .grade-filters select, .grade-filters input { min-width: 0; width: 100%; }
+.mock-gradebook .table-footer-note { margin: 12px 0 18px; }
+.mock-gradebook .cell-value { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mock-gradebook .status-badge { white-space: normal; }
+.mock-gradebook > .text-link { display: inline-block; margin-top: 16px; }
+@container (max-width: 900px) {
+  .grade-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grade-filters label:first-child { grid-column: 1 / -1; }
+}
+@container (max-width: 430px) {
+  .grade-filters { grid-template-columns: minmax(0, 1fr); }
+}

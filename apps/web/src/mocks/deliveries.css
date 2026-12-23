@@ -1,0 +1,14 @@
+﻿.delivery-form { display: grid; gap: 14px; }
+.delivery-form .button { justify-self: start; }
+.delivery-room, .schedule-row { border-top: 1px solid var(--border); padding: 12px 0 4px; overflow-wrap: anywhere; }
+.delivery-room > label, .schedule-summary { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.delivery-room > label { cursor: pointer; min-height: 32px; }
+.delivery-room input[type=checkbox] { accent-color: var(--primary); width: 16px; height: 16px; margin: 0; }
+.delivery-room span, .delivery-notice { color: var(--text-soft); font-size: var(--caption-size); }
+.delivery-notice { color: var(--green); }
+.schedule-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 14px; margin: 12px 0; }
+.schedule-fields input, .schedule-fields select { min-width: 0; max-width: 100%; }
+.schedule-summary > div { margin-right: auto; }
+.schedule-summary .text-link { min-height: 36px; }
+.schedule-row .button + .text-link { margin-left: 14px; }
+.schedule-row + .schedule-row { margin-top: 8px; }

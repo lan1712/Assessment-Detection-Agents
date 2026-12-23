@@ -1,5 +1,5 @@
 import { formatScore } from '../../../shared/display.ts'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
@@ -11,6 +11,7 @@ import type { GradebookRow } from '../lecturer.types.ts'
 import { gradebookDelay, publicationTone } from '../lecturerPresentation.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
+import { similarityFixtures } from '../../../mocks/fixtures/submissionReviews.ts'
 import { getMockGradebook } from './gradebook.mock.api.ts'
 import { filterSubmissions, riskCounts } from './submissionFilters.ts'
 import { AssignmentBrowser } from './AssignmentBrowser.tsx'
@@ -19,6 +20,8 @@ import { SubmissionMonitor } from '../jobs/SubmissionMonitor.tsx'
 import { useAuth } from '../../auth/useAuth.ts'
 import { gradebook, gradebookAssignments } from './gradebook.api.ts'
 import type { AssignmentSummary } from '../assignments/assignment.types.ts'
+
+const LecturerGradebook = lazy(() => import('../../../mocks/LecturerGradebook.tsx'))
 
 type RiskFilter = 'ALL' | GradebookRow['risk']
 
@@ -44,7 +47,14 @@ export function GradebookPage({ jobs = false, evidence = false }: { jobs?: boole
     return () => { active = false }
   }, [accessToken, mode, retry])
 
-  if (mode === 'mock') return <Results evidence={evidence} />
+  if (mode === 'mock') {
+    if (evidence) return <Results evidence />
+    if (params.get('view') === 'review') return <>
+      <Link className="text-link" to="/lecturer/gradebook">Back to my gradebook</Link>
+      <Results evidence={false} />
+    </>
+    return <Suspense fallback={<p role="status">Loading gradebook...</p>}><LecturerGradebook /></Suspense>
+  }
   if (!assignments && !error) return <FeedbackState kind="loading" title="Loading assignments" message="Preparing your workspace." />
   const selected = assignments?.find(item => item.id === assignmentId)
   return (
@@ -108,7 +118,13 @@ function Results({ assignment, token, jobs, evidence }: { assignment?: Assignmen
     { key: 'student', label: 'Student', render: row => <><strong>{row.learner}</strong>
       {row.mockEvidence && <StatusBadge tone="info">Mock data</StatusBadge>}
       {!assignment && <span className="table-subtext">{row.assignmentTitle}</span>}</> },
-    { key: 'risk', label: 'Similarity risk', render: row => <StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge> },
+    { key: 'risk', label: 'Similarity risk', render: row => {
+      const report = !assignment && similarityFixtures[row.id]
+      return <><StatusBadge tone={riskTone(row.risk)}>{row.risk}</StatusBadge>
+        {report && report.similarity_percent !== null && report.compared_with &&
+          <span className="table-subtext">{report.similarity_percent}% vs {report.compared_with}</span>}
+      </>
+    } },
     { key: 'publication', label: 'Publication', render: row => <StatusBadge tone={publicationTone(row.publication)}>{row.publication}</StatusBadge> },
     { key: 'evidence', label: 'Review', render: row => <div className="evidence-links">
       <Link className="text-link" state={{ fromEvidence: true }} to={reviewPath(row) + '#similarity'}>Similarity</Link>

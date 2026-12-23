@@ -17,6 +17,14 @@ int main() {
     return 0;
 }`
 
+// Separate numbered C++ reference snippets for the read-only lecturer report.
+const referenceLines = ['// Reference solution', ...sampleSource.split('\n')]
+export const comparisonReferences: Record<string, { name: string; lines: string[]; ranges: [number, number][] }> = {
+  'submission-synthetic-01': { name: 'Synthetic reference A', lines: ['// Count positive values', 'int positives(int values[], int count) {', '    int total = 0;', '    for (int i = 0; i < count; ++i) {', '        total += values[i] > 0;', '    }', '    return total;', '}'], ranges: [[3, 5]] },
+  'submission-synthetic-02': { name: 'Synthetic reference B', lines: referenceLines, ranges: [[6, 9], [13, 15]] },
+  'submission-synthetic-03': { name: 'Synthetic reference C', lines: referenceLines.slice(4, 11), ranges: [[1, 5]] },
+}
+
 export const submissionReviewFixtures: Record<string, LecturerSubmissionDetail> = {
   'submission-synthetic-01': {
     submission_id: 'submission-synthetic-01', assignment_title: 'Synthetic · Array basics', learner_label: 'Synthetic Student 01',

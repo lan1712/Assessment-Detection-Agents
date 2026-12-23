@@ -1,0 +1,55 @@
+﻿.student-progress, .student-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: var(--caption-size);
+}
+.student-progress progress {
+  flex: 1;
+  min-width: 50px;
+  height: 8px;
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--border);
+  accent-color: var(--green);
+}
+.student-progress progress::-webkit-progress-bar { background: var(--border); }
+.student-progress progress::-webkit-progress-value { background: var(--green); }
+.student-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(150px, 1fr);
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+.student-filters .field, .student-filters select, .student-filters input { min-width: 0; }
+.student-status { gap: 5px; }
+.student-status button[aria-pressed] {
+  background: transparent;
+  color: var(--text-soft);
+  font-weight: 600;
+  border: 0;
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+.student-status button:hover { background: var(--surface-muted); }
+.student-status button[aria-pressed=true] { background: var(--primary-soft); color: var(--primary); }
+.student-status .text-link { margin-left: auto; min-height: 36px; }
+.student-group { overflow-wrap: anywhere; }
+.student-group .panel-heading > span { color: var(--text-soft); font-size: var(--caption-size); flex: none; }
+.student-group .data-table .due-soon { color: var(--amber); }
+.student-group .text-link { white-space: normal; text-align: left; }
+@container (min-width: 661px) {
+  .student-group .data-table { table-layout: fixed; }
+  .student-group th:first-child { width: 33%; }
+  .student-group th:nth-child(3) { width: 27%; }
+}
+@media (max-width: 760px) {
+  .student-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-filters label:first-child { grid-column: 1 / -1; }
+  .student-status { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-status button[aria-pressed] { padding-inline: 3px; }
+  .student-status .text-link { grid-column: 1 / -1; }
+  .student-group .panel-heading { flex-wrap: wrap; gap: 6px; }
+}

@@ -1,0 +1,99 @@
+import { invalid, isUuid } from './response.ts'
+import { languages } from './types.ts'
+import type * as V from './types.ts'
+
+type Decoder<T> = (value: unknown) => T
+
+// Only project declared fields, including on nested records.
+function record<T extends object>(fields: { [K in keyof T]: Decoder<T[K]> }): Decoder<T> {
+  return value => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid()
+    const result = {} as T
+    for (const key in fields) result[key] = fields[key]((value as Record<string, unknown>)[key])
+    return result
+  }
+}
+
+function list<T>(decode: Decoder<T>, min = 0, max = Infinity): Decoder<T[]> {
+  return value => Array.isArray(value) && value.length >= min && value.length <= max
+    ? value.map(decode) : invalid()
+}
+
+function choice<T extends string>(...values: T[]): Decoder<T> {
+  return value => values.find(item => item === value) ?? invalid()
+}
+
+const uuid = (v: unknown) => isUuid(v) ? v : invalid()
+const text = (v: unknown) => typeof v === 'string' ? v : invalid()
+const required = (v: unknown) => text(v) || invalid()
+const flag = (v: unknown) => typeof v === 'boolean' ? v : invalid()
+const count = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : invalid()
+
+export function timestamp(value: unknown): string {
+  const date = text(value)
+  // Date.parse alone accepts date-only strings and rolls Feb 30 into March.
+  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/i.test(date) ||
+      !Number.isFinite(Date.parse(date))) return invalid()
+  const day = date.slice(0, 10)
+  return new Date(day).toISOString().startsWith(day) ? date : invalid()
+}
+
+export const classroom = record<V.Classroom>({ id: uuid, name: required })
+export const classes = list(classroom)
+export const members = list(record<V.Member>({ student_id: uuid, student_code: text, display_name: text }))
+export const membership = record({ affected: count })
+export const joinCode = record({ join_code: required })
+
+const identity = { assessment_id: uuid, revision_id: uuid }
+export const revision = record<V.RevisionIdentity>(identity)
+export const revisions = list(record<V.RevisionSummary>({ ...identity, title: text, version: count, approved: flag }))
+export const task = record({ task_id: uuid })
+export const tests = record<V.TestList>({
+  state: choice('PROCESSING', 'DONE', 'FAILED'),
+  tests: list(record<V.TestDraft>({
+    id: uuid, visibility: choice('PUBLIC', 'HIDDEN'), input: text, expected_output: text, verified: flag,
+  })),
+})
+export const removal = record({ removed: flag })
+export const approval = record({ revision_id: uuid })
+
+export const delivery = record<V.Delivery>({
+  id: uuid, class_id: uuid, revision_id: uuid, revision: count, mode: choice('AUTO', 'MANUAL'),
+  status: choice('SCHEDULED', 'OPEN', 'CLOSED', 'GRADING', 'COMPLETED'), opens_at: timestamp, deadline_at: timestamp,
+})
+export const deliveries = list(delivery)
+export const run = record({ run_id: uuid })
+export const receipt = record<V.Receipt>({ submission_id: uuid, accepted_at: timestamp, language: choice(...languages) })
+export const preview = record<V.GradePreview>({
+  delivery_id: uuid, class_name: required, title: required, revision: count, received: count, eligible: count, will_close: flag,
+})
+export const batch = record<V.Batch>({ delivery_id: uuid, batch_id: uuid, accepted_count: count, closed_at: timestamp })
+export const progress = record<V.BatchProgress>({
+  batch, status: choice('GRADING', 'BLOCKED', 'AWAITING_REVIEW', 'COMPLETED'), published: count, blocked: count,
+})
+
+const range = record<V.LineRange>({ from_line: count, to_line: count })
+export function lineRange(value: unknown) {
+  const lines = range(value)
+  return lines.from_line >= 1 && lines.to_line >= lines.from_line ? lines : invalid()
+}
+
+const pairs = list(record<V.Pair>({
+  left_id: uuid, right_id: uuid, left_lines: list(lineRange), right_lines: list(lineRange),
+  percent: v => typeof v === 'number' && v >= 0 && v <= 100 ? v : invalid(),
+}))
+
+export function similarity(data: V.Similarity): V.Similarity {
+  if (data?.availability === 'UNAVAILABLE') {
+    if (!Array.isArray(data.pairs) || data.pairs.length) return invalid()
+    return { availability: 'UNAVAILABLE', pairs: [], reason: choice('NO_PEER', 'PROVIDER_ERROR')(data.reason) }
+  }
+  if (!data || data.reason !== undefined) return invalid()
+  return { availability: choice('AVAILABLE', 'PARTIAL', 'WAITING')(data.availability), pairs: pairs(data.pairs) }
+}
+
+export const source = record<V.Source>({ language: choice(...languages), source_code: required })
+export const viva = list(record<V.VivaQuestion>({
+  question: required, expected_answer: required, evidence_lines: list(lineRange, 1),
+}), 2, 3)
+export const hold = record({ revision: count, held: flag })

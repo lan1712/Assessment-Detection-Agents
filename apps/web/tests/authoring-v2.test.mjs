@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { draftBody, approvalIds, schedule } from '../src/features/lecturer/assignments/v2/model.ts'
+
+const rubric = [{ key: ' correctness ', description: ' Sum ', points: '10.00' }]
+const configs = [{ language: 'cpp', template: '', ranges: '' }, { language: 'python', template: '# sum\npass', ranges: '2' }]
+test('TV5 draft uses plain text and maps rubric and independent editable lines', () => {
+  const draft = draftBody(' Sum ', ' Add ', configs, rubric)
+  assert.equal(draft.format, 'TEXT')
+  assert.equal(draft.title, 'Sum')
+  assert.deepEqual(draft.rubric, [{ key: 'correctness', description: 'Sum', max_score: 10 }])
+  assert.deepEqual(draft.languages.map(c => c.editable_lines), [[], [{ from_line: 2, to_line: 2 }]])
+  assert.throws(() => draftBody('Sum', 'Add', [], rubric))
+  assert.throws(() => draftBody('Sum', 'Add', [{ ...configs[1], ranges: '3' }], rubric))
+  assert.throws(() => draftBody('Sum', 'Add', configs, [{ ...rubric[0], points: '9' }]))
+})
+
+test('approval requires current verified tests including a public case, never stale IDs', () => {
+  const tests = [{ id: 'a', verified: true, visibility: 'PUBLIC' }, { id: 'b', verified: true, visibility: 'HIDDEN' },
+    { id: 'c', verified: false, visibility: 'PUBLIC' }]
+  assert.deepEqual(approvalIds(tests, ['a','b']), ['a','b'])
+  for (const ids of [[], ['b'], ['a','c'], ['a','unknown'], ['a','a']]) assert.throws(() => approvalIds(tests, ids))
+})
+
+test('delivery uses UTC seconds and requires a future deadline after opening', () => {
+  const start = '2032-01-01T07:00', end = '2032-01-01T08:30'
+  assert.deepEqual(schedule(start, end, 0), { opens_at: new Date(start).toISOString(), deadline_at: new Date(end).toISOString() })
+  assert.throws(() => schedule(end, start, 0))
+  assert.throws(() => schedule(start, end, Date.parse(end)))
+  assert.throws(() => schedule('', end, 0))
+})

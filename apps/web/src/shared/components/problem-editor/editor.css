@@ -1,0 +1,30 @@
+.problem-editor { min-width: 0; }
+.problem-editor > .text-link { margin-top: .65rem; }
+.problem-editor .ck.ck-editor { min-width: 0; max-width: 100%; }
+.problem-editor .ck.ck-editor__editable_inline {
+  min-height: 15rem;
+  max-height: 52vh;
+  padding: .6rem 1.2rem;
+  background: var(--surface);
+  color: var(--text);
+}
+.problem-editor .ck-content :is(th,td) { text-transform: none; white-space: normal; }
+.problem-editor .ck.ck-toolbar { padding: .3rem .5rem; }
+.app-root[data-theme=dark] .problem-editor {
+  --ck-color-base-background: var(--surface);
+  --ck-color-base-foreground: var(--surface-muted);
+  --ck-color-base-text: var(--text);
+  --ck-color-base-border: var(--border);
+  --ck-color-toolbar-background: var(--surface-muted);
+  --ck-color-text: var(--text);
+  --ck-color-button-default-hover-background: var(--primary-soft);
+  --ck-color-button-on-background: var(--primary-soft);
+  --ck-color-button-on-color: var(--text);
+  --ck-color-engine-placeholder-text: var(--text-soft);
+}
+.app-root[data-theme=dark] .problem-editor .ck.ck-toolbar { background: var(--surface-muted); }
+.app-root[data-theme=dark] .problem-editor .ck.ck-button { color: var(--text); }
+.app-root[data-theme=dark] .problem-editor .ck.ck-button:is(:hover,.ck-on) { background: var(--primary-soft); }
+@media(max-width: 540px) {
+  .problem-editor .ck.ck-editor__editable_inline { padding: .5rem .75rem; }
+}
