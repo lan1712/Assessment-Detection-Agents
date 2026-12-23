@@ -1,0 +1,3 @@
+.student-result-v2 { overflow-wrap: anywhere; }
+.student-result-v2 p { white-space: pre-wrap; }
+.student-result-v2 .published-score { font-size: 1.75rem; font-weight: 700; margin-top: .5rem; }

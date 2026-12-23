@@ -2,13 +2,48 @@
 
 One React SPA serves Student and Lecturer workspaces. Auth, assignments and student submissions use the local backend. In API mode the gradebook, source viewer, assessment, similarity, Viva, per-submission jobs and review use the backend. Publishing writes a final decision even when assessment evidence is labeled Mock data. In mock mode only, publication changes the in-memory preview. Batch upload is a browser-only mapping preview.
 
+## 37.3.18 · Correct or revoke a published score (TV5 v2)
+
+Open Gradebook → Review for a published submission. **Edit published score** starts from the current score, not the proposed score. Enter a private reason, confirm the oral review again for high-risk work and confirm the new score. New student feedback replaces the old comment; leaving it blank removes the previous comment. The gradebook does not return that comment for prefilling.
+
+**Revoke score** requires a separate private reason and confirmation. The request contains only REVOKE, revision and private reason. After success the submission returns to pending review and can be published again. Conflicts or unconfirmed writes lock the form until refresh. The current API session remembers locally revoked submission IDs to suppress Hold. After lecturer reload, staging does not distinguish a revoked result from ordinary pending review; it can reject Hold with 409.
+
+Student results check visible, non-scheduled rows every 10 seconds in detail and 30 seconds in the list, plus request time. Hiding the tab stops checks; returning reloads results. A revoked or failed lookup removes old grades and comments. Use Refresh results for newly opened assignments. This is polling, not instant push.
+
+## 37.3.17 · Student assignment navigation and classroom limits
+
+- **Overview** shows totals and up to three unsubmitted open assignments by earliest deadline. **My assignments** lists all deliveries, with title/ID search, status filters and pagination. **Submit solution** lists only open, unexpired work confirmed as not submitted. Open the editor from the assignment title or **Open editor**.
+- The staging list has no titles or personal submission flags. The UI reads titles once per accessible revision per refresh and checks individual results with bounded concurrency. It does not retain source templates, test data, scores or feedback in the catalog. Scheduled assignments and unavailable titles use a short ID. Unverified submissions are not treated as missing. The page rechecks at scheduled openings and deadlines; use Refresh for changes made elsewhere.
+- TV5 v2 shows **Join class** instead of **Join assignment**. The old join URL redirects to Join class. Batch upload is not implemented in v2: its old URL opens Assignments and it is omitted from the menu. Mock and legacy navigation are unchanged.
+- Both class forms validate names up to 160 characters. Roster updates allow up to 40 distinct student codes of up to 40 characters each. No silent truncation or automatic request splitting.
+
+## 37.3.16 · TV5 v2 pre-demo audit
+
+Use the local staging Worker with the settings in 37.3.8, not the limited classroom router. Use separate browser profiles for the lecturer and each student. This tests the web integration, not real code execution, AI grading or external similarity detection.
+
+- **Student:** use **Join class** for a class code. **Join assignment** has no v2 screen. Use Submit solution to select an assignment, then View result or My result.
+- **Lecturer:** use **Classrooms** and **Assignments**. Keep class names within 160 characters and submit at most 40 student codes of 40 characters each to staging. The v2 forms enforce these limits as of 37.3.17. **Batch upload** has no v2 screen.
+- **Demo path:** assign the sum sample to a class with two students. Submit the same supported Python sample twice, once per student. Confirm Grade Now and run the local scheduled handler. Check View jobs, review each submission, confirm Viva and use KEEP on one and ADJUST on the other. Verify only the published score and public comments appear in the student result.
+
+## 37.3.15 · Lecturer job monitoring (TV5 v2)
+
+Open **Job monitoring** or **View jobs** from a Gradebook batch. Select a class and delivery. Stage, status and language filters are applied by the API. Queued includes automatic retries, shown with the next attempt in ICT. Use the job ID when contacting support. No manual retry or other job write is available.
+
+Next and Previous use server cursors (eight jobs per page). Changing delivery or filters resets the cursor. **Refresh jobs** reloads the first page with the same filters. Completed jobs are not proof of publication; use **Open gradebook** to check the decision.
+
+## 37.3.14 · Student My Results (TV5 v2)
+
+Open **My result** in the Student sidebar, or **View result** beside a delivery or after submitting. The list reads five deliveries per page. The staging list does not supply titles, so open assignments provide their titles; scheduled work and unavailable titles use a short delivery identifier. A result lookup returning NOT_FOUND is different from an unavailable result.
+
+Open a title for details. Only PUBLISHED results show a final score and separate AI and lecturer feedback. Unpublished work shows a status only, including the instruction to meet the lecturer for oral review. No score is inferred from a deadline, and internal reasons are not used as comments. Use **Refresh results**, return to the tab or reload to recheck the server. This is not a live push subscription.
+
 ## 37.3.13 · Lecturer similarity, Viva and publication (TV5 v2)
 
 In Gradebook or Similarity & Viva, select a class and delivery, then **Review** beside a student. The URL identifies the submission, not the source or draft feedback. Refresh retrieves current evidence from the staging Worker; unsaved input and Viva confirmation are not persisted.
 
 - Select a comparison by student code and percentage. Highlighted ranges are read-only, with source and peer oriented to the selected student. A missing peer differs from a failed scan. Only a confirmed NO_PEER result can use the single-submission exception.
 - For high risk, check 2–3 questions, expected answers and referenced lines. Confirm the oral Viva only after conducting it. Holding a score prevents publication; releasing a low-risk hold can restore eligibility for automatic publication.
-- Keep the proposed score or adjust to 0–10 (up to two decimals) with a private reason. Use **Feedback for student** for the separate public comment. Confirm publication for the indicated student. After an uncertain or stale write, refresh and inspect the current status instead of resending. Published results are read-only here.
+- Keep the proposed score or adjust to 0–10 (up to two decimals) with a private reason. Use **Feedback for student** for the separate public comment. Confirm publication for the indicated student. After an uncertain or stale write, refresh and inspect the current status instead of resending. For corrections and revocation see 37.3.18.
 - Synthetic local example: two students submit the same supported Python sample in one delivery. Start Grade Now and run the staging scheduled handler. Review each student separately. Mock similarity and Viva evidence do not constitute a misconduct finding.
 
 ## 37.3.12 · Lecturer Gradebook and Grade Now (TV5 v2)
@@ -21,7 +56,7 @@ Use the synthetic staging Worker from 37.3.10. Go to Lecturer → Gradebook and 
 
 ## 37.3.11 · Student solution and receipt (TV5 v2)
 
-Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the delivery ID. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate in-memory drafts. A template requires the original line count and unchanged locked lines.
+Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the assignment title. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate in-memory drafts. A template requires the original line count and unchanged locked lines.
 
 Run code accepts two integers from −1000 to 1000. Run public tests reports a percentage, not a grade. Both use the staging simulator, which matches known samples and never executes uploaded code. Submit solution sends the current editor contents once after confirmation. Save the returned receipt ID before leaving: on reload the result endpoint confirms prior submission but does not return the receipt ID. If submission is uncertain, check status rather than resending it.
 
@@ -32,7 +67,7 @@ Use the TV5 v2 settings below with the **staging Worker running locally** (apps/
 1. Add students to a class before delivery. Lecturer → Create assignment → Use sum sample. The backend accepts plain text only; rich HTML stays in Mock. Choose C++, Python or both. Leave templates blank for free editing or set editable line ranges like 2-4, 7. Use compatible sample code when testing: staging rejects arbitrary submissions.
 2. Set unique rubric keys and a total of 10.00 points. Save draft. The server returns revision IDs; there is no revision-detail endpoint to restore the authoring form. Search by title in Assignments and open a revision to retrieve its test set after reload.
 3. Generate Mock tests, delete unwanted draft cases, select 1–10 verified tests with at least one PUBLIC case and approve. Approval locks that revision. Test generation is limited to the backend's sample catalog. Only the sum problem can be delivered by this simulator.
-4. Select a class, opening time and future deadline (local time), then choose MANUAL or AUTO. Confirm delivery; current members receive it. Refresh deliveries before repeating an uncertain write. Student → My assignments lists the delivery ID, schedule and status, not hidden test cases.
+4. Select a class, opening time and future deadline (local time), then choose MANUAL or AUTO. Confirm delivery; current members receive it. Refresh deliveries before repeating an uncertain write. Student → My assignments lists titles when available, deadlines and submission status, not hidden test cases.
 
 ## 37.3.9 · TV5 v2 classrooms
 
@@ -60,7 +95,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 53738 --strictPort
 
 TV5_DEV_BACKEND is a shell variable for the Vite proxy, default http://127.0.0.1:3000. It applies to auth, assignments and v2. Use a trusted local target only. Restart Vite when changing flags. A deployed build needs its own same-origin reverse proxy, not the Vite dev server.
 
-Priority: explicit mock → API staging (VITE_STAGE_AUTH=1) → TV5 v2 (VITE_TV5_V2=1) → existing v1. The v2 overview reads only the signed-in lecturer's classes or student's deliveries. Delivery ID and delivery status are not assignment title or personal grading status. Routes outside the overview, assignment, delivery and classroom tools show an unavailable message; there is no fallback to v1 assignments or Mock. Clear TV5_DEV_BACKEND and VITE_TV5_V2 when returning to the default v1 backend.
+Priority: explicit mock → API staging (VITE_STAGE_AUTH=1) → TV5 v2 (VITE_TV5_V2=1) → existing v1. The v2 overview reads only the signed-in lecturer's classes or student's deliveries. Delivery ID and delivery status are not assignment title or personal grading status. Unsupported routes show an unavailable message; there is no fallback to v1 assignments or Mock. Clear TV5_DEV_BACKEND and VITE_TV5_V2 when returning to the default v1 backend.
 
 Smoke: sign in with a synthetic account, reload the overview, visit the other role's route (403), then sign out and reload. Only the account ID, role and mode are kept in the API tab marker. Cookie renewal must match that identity. Expired sessions return to login; a forbidden list does not end a valid session.
 
@@ -117,7 +152,7 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Step 16: automatic status updates
 
-- In API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. Published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
+- In API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. In legacy v1 only, published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
 - Gradebook and Job monitoring refresh the selected assignment only. Open assignments can still receive new submissions, so the table checks every 30 seconds when otherwise idle. Review refreshes detail without reloading the source, resetting filters, or replacing the draft for the same evaluation.
 - These are GET requests only. Polling pauses on hidden tabs or offline, cancels stale requests and resumes on return. A refresh times out after 15 seconds. The client respects Retry-After and pauses after three failed cycles (immediately on 401/403/404); use Refresh to retry. No automatic submission, publication, worker dispatch or job recovery.
 

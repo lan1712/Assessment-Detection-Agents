@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type { V2Client } from '../../../app/workspace.ts'
+import { Pages } from '../../../shared/assignmentSearch.tsx'
+import { DataTable } from '../../../shared/components/DataTable.tsx'
+import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
+import { PageHeader } from '../../../shared/components/PageHeader.tsx'
+import { Panel } from '../../../shared/components/Panel.tsx'
+import { formatDateTime } from '../../../shared/display.ts'
+import { readPage, refreshResults } from './resultsV2.ts'
+import './resultsV2.css'
+
+type Props = { api: V2Client; id?: string }
+type Page = Awaited<ReturnType<typeof readPage>>
+
+export default function V2Results({ api, id }: Props) {
+  const [params, navigate] = useSearchParams()
+  const number = Number(params.get('page'))
+  const page = Number.isSafeInteger(number) && number > 0 ? number : 1
+  const [version, setVersion] = useState(0)
+  const refresh = () => setVersion(n => n + 1)
+  const [visible, setVisible] = useState(!document.hidden)
+  useEffect(() => {
+    const visibility = () => setVisible(!document.hidden)
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [])
+
+  // Discard the old projection before reading again, including after switching tabs.
+  const query = page === 1 ? '' : '?page=' + page
+  return <>
+    <PageHeader eyebrow="Student workspace" title={id ? 'Assignment result' : 'My results'}
+      description={id ? 'Published scores and feedback are checked every 10 seconds.' : 'Only published scores are visible. Results are checked every 30 seconds.'}
+      action={<button type="button" className="button button-secondary" onClick={refresh}>Refresh results</button>} />
+    {id && <Link className="text-link" to={'/student/results' + query}>Back to my results</Link>}
+    {visible && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
+      setPage={n => navigate({ page: String(n) })} />}
+  </>
+}
+
+function Results({ api, id, page, retry, setPage }: Props & { page: number; retry: () => void; setPage: (n: number) => void }) {
+  const [data, setData] = useState<Page>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer: number | undefined
+    async function check(previous?: Page) {
+      try {
+        const next = previous
+          ? { ...previous, rows: await refreshResults(api, previous.rows, signal) }
+          : await readPage(api, id, page, signal)
+        if (signal.aborted) return
+        setData(next)
+        if (next.rows.some(row => !row.scheduled))
+          timer = window.setTimeout(() => void check(next), id ? 10000 : 30000)
+      } catch {
+        if (!signal.aborted) setFailed(true)
+      }
+    }
+    void check()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [api, id, page])
+
+  if (failed) return <FeedbackState kind="error" title="Results unavailable"
+    message="Check your connection and assignment access." action={{ label: 'Try again', onClick: retry }} />
+  if (!data) return <FeedbackState kind="loading" title="Loading your results" message="Checking the latest publication status." />
+  const { rows, pages } = data
+  if (id) {
+    const { title, deadline_at, view } = rows[0]
+    return <div className="student-result-v2">
+      <Panel title={title} description={'Due ' + formatDateTime(deadline_at)}
+        action={<Link className="text-link" to={'/student/assignments/' + id}>Open assignment</Link>}>
+        <p role="status">{view.label}</p>
+        {view.score !== undefined && <p className="published-score">{view.score} / 10</p>}
+      </Panel>
+      {view.score !== undefined && <>
+        <Panel title="Lecturer feedback"><p>{view.teacher?.trim() || 'No comment from your lecturer.'}</p></Panel>
+        <Panel title="AI feedback"><p>{view.ai}</p></Panel>
+      </>}
+    </div>
+  }
+  return <Panel title="Assignment results" action={<Link className="text-link" to="/student/assignments">My assignments</Link>}>
+    <DataTable rows={rows} getRowKey={row => row.id}
+      emptyTitle="No assignments yet" emptyMessage="Results will appear here when your lecturer assigns work."
+      columns={[
+        { key: 'title', label: 'Assignment', render: row =>
+          <Link className="text-link" to={'/student/assignments/' + row.id + '/result?page=' + data.page}>{row.title}</Link> },
+        { key: 'due', label: 'Due date', render: row => formatDateTime(row.deadline_at) },
+        { key: 'status', label: 'Status', render: row => row.view.label },
+        { key: 'score', label: 'Final score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
+      ]} />
+    <Pages page={data.page} pages={pages} setPage={setPage} />
+  </Panel>
+}

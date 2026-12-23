@@ -36,3 +36,13 @@ test('join errors distinguish expired code from permission and ambiguous writes'
   assert.match(classroomError(new TypeError('private'), 'write'), /before trying again/)
   assert.doesNotMatch(classroomError(new ApiError('private', 503), 'read'), /private/)
 })
+
+test('TV5 v2 uses staging limits on both class forms and the roster', async () => {
+  const { studentCodes, className } = await vite.ssrLoadModule('/src/features/classes/classroom.ts')
+  assert.equal(studentCodes(Array.from({length:40}, (_,i)=>String(i)).join(',')).length,40)
+  assert.deepEqual(studentCodes('a'.repeat(40)),['a'.repeat(40)])
+  assert.throws(()=>studentCodes('a'.repeat(41)))
+  assert.throws(()=>studentCodes(Array.from({length:41}, (_,i)=>String(i)).join(',')))
+  assert.equal(className(' '+'a'.repeat(160)), 'a'.repeat(160))
+  for (const name of ['  ','a'.repeat(161)]) assert.throws(()=>className(name))
+})

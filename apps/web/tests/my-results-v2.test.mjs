@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import { createServer } from 'vite'
+
+const vite = await createServer({ configFile: false, envDir: false,
+  server: { middlewareMode: true, hmr: false, watch: null } })
+after(() => vite.close())
+const { resultView, readPage } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+const { ApiError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
+const { unpublishedStatuses } = await vite.ssrLoadModule('/src/shared/api/v2/types.ts')
+const signal = new AbortController().signal
+const deliveries = Array.from({ length: 8 }, (_, i) => ({ id: String(i), status: 'OPEN' }))
+const api = {
+  myDeliveries: async () => deliveries,
+  openAssignment: async id => ({ title: 'Assignment ' + id, statement: 'not needed' }),
+  myResult: async () => ({ status: 'SUBMITTED' }),
+}
+
+test('every unpublished status drops scores, feedback, Viva and internal reasons', () => {
+  for (const status of unpublishedStatuses) {
+    const result = resultView({ status, final_score: 9, ai_feedback: 'secret', teacher_feedback: 'secret',
+      question: 'secret', private_reason: 'secret' })
+    assert.deepEqual(Object.keys(result), ['label'])
+    assert.ok(result.label)
+    assert.doesNotMatch(result.label, /secret|9/)
+  }
+  assert.equal(resultView({status:'MEET_LECTURER'}).label, 'Meet your lecturer for an oral review.')
+})
+
+test('published zero is visible; teacher feedback never falls back to private or AI text', () => {
+  const data = {status:'PUBLISHED', final_score:0, ai_feedback:'AI', private_reason:'hidden'}
+  assert.deepEqual(resultView(data), {label:'Published', score:0, ai:'AI', teacher:undefined})
+  assert.equal(resultView({...data,teacher_feedback:'Public'}).teacher,'Public')
+})
+
+test('deep links require membership and a refresh replaces a revoked grade', async () => {
+  let calls = 0
+  const client = {...api, myResult: async () => ++calls === 1
+    ? {status:'PUBLISHED',final_score:7.25,ai_feedback:'AI',teacher_feedback:'Public'}
+    : {status:'PENDING_REVIEW'}}
+  await assert.rejects(readPage(client, 'outside', 1, signal))
+  assert.equal(calls,0)
+  assert.equal((await readPage(client,'2',1,signal)).rows[0].view.score,7.25)
+  assert.deepEqual((await readPage(client,'2',1,signal)).rows[0].view,{label:'Pending review'})
+})
+
+test('scheduled work is not opened; only explicit NOT_FOUND means no submission; failures are isolated', async () => {
+  const seen = []
+  const client = {...api, myDeliveries:async()=>[{id:'future', status:'SCHEDULED'}, ...deliveries],
+    openAssignment:async id=>{seen.push(id); return api.openAssignment(id)},
+    myResult: async id=>{
+      if (id==='0') throw new ApiError('hidden',404,'NOT_FOUND')
+      if (id==='1') throw new ApiError('hidden',403,'FORBIDDEN')
+      return api.myResult()
+    }}
+  const page = await readPage(client,undefined,1,signal)
+  assert.equal(page.rows.length,5)
+  assert.equal(page.pages,2)
+  assert.equal(seen.includes('future'),false)
+  assert.deepEqual(page.rows.map(r=>r.view.label),['Not open yet','Not submitted','Result unavailable','Submitted','Submitted'])
+  assert.doesNotMatch(JSON.stringify(page),/hidden|not needed/)
+  assert.equal((await readPage(client,undefined,2,signal)).rows.length,4)
+})
+
+test('background result checks update corrections, drop revoked feedback and isolate errors',async()=>{
+  const { refreshResults } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  const rows=['a','b','c'].map(id=>({id,title:id,view:{label:'Published',score:9,ai:'old',teacher:'old'}}))
+  const updated=await refreshResults({myResult:async id=>{
+    if(id==='a')return {status:'PUBLISHED',final_score:0,ai_feedback:'new'}
+    if(id==='b')return {status:'PENDING_REVIEW',final_score:9,teacher_feedback:'old'}
+    throw new ApiError('internal',403)
+  }},rows,signal)
+  assert.equal(updated[0].view.score,0)
+  assert.deepEqual(updated[1].view,{label:'Pending review'})
+  assert.deepEqual(updated[2].view,{label:'Result unavailable'})
+  assert.doesNotMatch(JSON.stringify(updated),/old|internal/)
+  await assert.rejects(refreshResults(api,rows,AbortSignal.abort()))
+})

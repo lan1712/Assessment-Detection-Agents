@@ -59,7 +59,8 @@ export default function V2Submission({ api, id }: Props) {
           {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
         </Panel>
         <Panel title="Your solution" className="submit-panel">
-          {data.submitted ? <p role="status">Already submitted. No further submission is needed.</p>
+          {data.submitted ? <p role="status">Already submitted. No further submission is needed.{' '}
+            <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link></p>
             : <Editor api={api} data={data} refresh={refresh} />}
         </Panel>
       </>}
@@ -162,6 +163,7 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
   if (receipt) return <div role="status" className="mock-example">
     <h3>Submission received</h3><p>{receipt.submission_id}</p>
     <p>{labels[receipt.language]} · {formatDateTime(receipt.accepted_at)}</p>
+    <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
   </div>
   if (uncertain || (!open && !busy)) return <>
     <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>

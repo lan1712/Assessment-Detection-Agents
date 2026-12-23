@@ -72,3 +72,38 @@ test('each TV5 overview links to the correct classroom workspace', async () => {
     assert.ok(html.includes(role === 'student' ? 'Join class' : 'Manage classes'))
   }
 })
+
+test('v2 assignment catalog scopes titles, protects scheduled work and filters submit candidates', async () => {
+  const { catalog, selectRows } = await vite.ssrLoadModule('/src/features/student/assignments/catalog.ts')
+  const { ApiError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
+  const signal = new AbortController().signal
+  const rows = ['OPEN','OPEN','SCHEDULED','CLOSED','OPEN'].map((status,i)=>({
+    id:String(i),revision_id:i===1?'0':String(i), status,opens_at:new Date(1).toISOString(),deadline_at:new Date(100).toISOString()
+  }))
+  const calls=[]
+  const api={
+    openAssignment:async id=>{calls.push(id);if(id==='4')throw Error();return {title:'Đếm số',statement:'secret'}},
+    myResult:async id=>{
+      if(id==='0')throw new ApiError('',404,'NOT_FOUND')
+      if(id==='4')throw new ApiError('',403,'FORBIDDEN')
+      return {status:'PUBLISHED',final_score:7,teacher_feedback:'secret'}
+    }
+  }
+  const list=await catalog(api,rows,signal,10)
+  assert.deepEqual(calls.sort(),['0','3','4'])
+  assert.doesNotMatch(JSON.stringify(list),/secret|final_score/)
+  assert.equal(selectRows(list,'dem so','all',10).length,3)
+  assert.deepEqual(selectRows(list,'','ready',10).map(r=>r.id),['0'])
+  assert.equal(selectRows(list,'','ready',100).length,0)
+  assert.equal(selectRows(list,'','scheduled',10).length,1)
+  assert.equal(list.find(r=>r.id==='4').submitted,undefined)
+  await assert.rejects(catalog(api,rows,AbortSignal.abort(),10))
+})
+
+test('next change rechecks a scheduled opening once and drops expired windows', async () => {
+  const { nextChange } = await vite.ssrLoadModule('/src/features/student/assignments/catalog.ts')
+  const rows = [{status:'SCHEDULED',opens_at:new Date(12).toISOString()}, {status:'OPEN',deadline_at:new Date(16).toISOString()}]
+  assert.equal(nextChange(rows,10),12)
+  assert.equal(nextChange(rows,12),16)
+  assert.equal(nextChange(rows,16),undefined)
+})

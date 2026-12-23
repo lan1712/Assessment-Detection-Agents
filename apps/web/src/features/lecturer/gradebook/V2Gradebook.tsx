@@ -10,18 +10,19 @@ import { formatDateTime } from '../../../shared/display.ts'
 import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
 import { canEdit, canGrade, confirmBody, localDeadline, needsPoll, statusLabel } from './grading.ts'
+import { V2Jobs } from '../jobs/V2Jobs.tsx'
 import { V2Review } from './V2Review.tsx'
 import '../assignments/v2/author.css'
 
 type Props = { api: V2Client }
 
-export default function V2Gradebook({ api, evidence }: Props & { evidence: boolean }) {
+export default function V2Gradebook({ api, evidence, jobs }: Props & { evidence: boolean; jobs: boolean }) {
   const [params, navigate] = useSearchParams()
   const { value, error, reload } = useList(api.listClasses)
   const room = params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title={evidence ? 'Similarity & Viva' : 'Gradebook'}
-      description={evidence ? 'Select a submission to compare code and review oral questions.' : 'Review submissions and start a Mock grading batch.'}
+    <PageHeader eyebrow="Lecturer workspace" title={jobs ? 'Job monitoring' : evidence ? 'Similarity & Viva' : 'Gradebook'}
+      description={jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review oral questions.' : 'Review submissions and start a Mock grading batch.'}
       action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
     <Panel title="Select class">
       {error ? <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
@@ -33,11 +34,11 @@ export default function V2Gradebook({ api, evidence }: Props & { evidence: boole
             {value.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}</option>)}
           </select></label>}
     </Panel>
-    {room && <Deliveries key={room.id} api={api} room={room.id} />}
+    {room && <Deliveries jobs={jobs} key={room.id} api={api} room={room.id} />}
   </>
 }
 
-function Deliveries({ api, room }: Props & { room: string }) {
+function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }) {
   const [params, navigate] = useSearchParams()
   const read = useCallback(async (signal: AbortSignal) => {
     const [rows, revisions] = await Promise.all([api.listDeliveries(room, signal), api.listRevisions(signal)])
@@ -56,7 +57,7 @@ function Deliveries({ api, room }: Props & { room: string }) {
   return <>
     <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
-    }}>Refresh gradebook</button>}>
+    }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
       {!value.length ? <p>No assignments have been delivered to this class.</p>
         : <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
           onChange={e => { setNotice(undefined); navigate({ class: room, delivery: e.target.value }) }}>
@@ -65,7 +66,8 @@ function Deliveries({ api, room }: Props & { room: string }) {
         </select></label>}
       {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{notice.message}</p>}
     </Panel>
-    {row && <Board api={api} key={row.id} row={row} refresh={message => { setNotice({ id: row.id, submission, message }); reload() }} />}
+    {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
+    {row && !jobs && <Board api={api} key={row.id} row={row} refresh={message => { setNotice({ id: row.id, submission, message }); reload() }} />}
   </>
 }
 
@@ -113,7 +115,7 @@ function Board({ api, row, refresh }: BoardProps) {
   }
   const filtered = rows.filter(r => r.student_code.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
-    {progress ? <Panel title="Grading progress" description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
+    {progress ? <Panel title="Grading progress" action={<Link className="text-link" to={'/lecturer/jobs' + base}>View jobs</Link>} description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
       <p role="status"><strong>{progress.status.replaceAll('_', ' ')}</strong> · {progress.batch.accepted_count} accepted · {progress.published} published · {progress.blocked} blocked</p>
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&
         <p>Scores waiting for the deadline are not visible to students. Refresh after the deadline.</p>}
