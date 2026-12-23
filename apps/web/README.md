@@ -6,6 +6,14 @@ Edits, samples and file imports save in sessionStorage for the current tab, stud
 
 If storage is blocked or full, or code exceeds 256 KiB, copy the code before navigating away. Check status preserves in-memory changes for the same revision. Browsers control whether a reload or tab close displays a warning.
 
+When submissions close or a submission cannot be confirmed, the selected draft stays available for copying after access checks. Switch languages to copy another draft. **Check status** reads the server state without resubmitting.
+
+Regression checks with synthetic data:
+
+1. Edit an allowed template line, then type on a locked line. Ctrl+Y must not restore the blocked edit. Ctrl+Z must still undo the valid edit.
+2. Simulate a closed window or an interrupted submit. Compare the read-only code with the draft and verify that Run and Submit are unavailable.
+3. Open a published result. Wait more than 10 seconds: there should be no second result request. In a mixed list, only pending rows should refresh after 30 seconds. Refresh manually after a revocation and check that the old grade and feedback disappear.
+
 ## 37.3.20 - Lecturer starter code (API v2)
 
 Under Create assignment > Languages and starter code, write a C++ or Python template. Select consecutive lines or place the cursor on one line, then choose **Allow editing** or **Lock lines**. Repeat to add separate ranges, or type ranges such as 2-4, 7. Green marks show the lines open to students. Adding or removing lines clears permissions to prevent shifting them to different code. An empty template allows free editing; a non-empty one needs at least one editable line.
@@ -26,7 +34,7 @@ Open Gradebook → Review for a published submission. **Edit published score** s
 
 **Revoke score** requires a separate private reason and confirmation. The request contains only REVOKE, revision and private reason. After success the submission returns to pending review and can be published again. Conflicts or unconfirmed writes lock the form until refresh. The current API session remembers locally revoked submission IDs to suppress Hold. After lecturer reload, staging does not distinguish a revoked result from ordinary pending review; it can reject Hold with 409.
 
-Student results check visible, non-scheduled rows every 10 seconds in detail and 30 seconds in the list, plus request time. Hiding the tab stops checks; returning reloads results. A revoked or failed lookup removes old grades and comments. Use Refresh results for newly opened assignments. This is polling, not instant push.
+Student results check pending rows every 10 seconds in detail and 30 seconds in the list, plus request time. Scheduled, published and failed rows are skipped. Hiding the tab stops checks; returning reloads results. Use Refresh results to check for corrections, revocations or newly opened assignments. A revoked or failed lookup removes old grades and comments.
 
 ## 37.3.17 · Student assignment navigation and classroom limits
 
@@ -170,7 +178,7 @@ On reload, both roles stay on the current URL. Before routing, the app checks a 
 
 ## Step 16: automatic status updates
 
-- In API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. In legacy v1 only, published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
+- In legacy v1 API mode, the submission receipt and My Result refresh active submissions every 5 seconds and waiting submissions every 30 seconds. Published results stop polling. Processing errors require manual refresh. A missing or mismatched response does not remove an accepted receipt.
 - Gradebook and Job monitoring refresh the selected assignment only. Open assignments can still receive new submissions, so the table checks every 30 seconds when otherwise idle. Review refreshes detail without reloading the source, resetting filters, or replacing the draft for the same evaluation.
 - These are GET requests only. Polling pauses on hidden tabs or offline, cancels stale requests and resumes on return. A refresh times out after 15 seconds. The client respects Retry-After and pauses after three failed cycles (immediately on 401/403/404); use Refresh to retry. No automatic submission, publication, worker dispatch or job recovery.
 

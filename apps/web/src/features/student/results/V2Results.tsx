@@ -7,7 +7,7 @@ import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
-import { readPage, refreshResults } from './resultsV2.ts'
+import { needsPolling, readPage, refreshResults } from './resultsV2.ts'
 import './resultsV2.css'
 
 type Props = { api: V2Client; id?: string }
@@ -35,7 +35,7 @@ export default function V2Results({ api, id }: Props) {
   const query = page === 1 ? '' : '?page=' + page
   return <>
     <PageHeader eyebrow="Student workspace" title={id ? 'Assignment result' : 'My results'}
-      description={id ? 'Published scores and feedback are checked every 10 seconds.' : 'Only published scores are visible. Results are checked every 30 seconds.'}
+      description={id ? 'Pending results update every 10 seconds. Refresh to check for grade changes.' : 'Only published scores are visible. Pending results update every 30 seconds.'}
       action={<button type="button" className="button button-secondary" onClick={refresh}>Refresh results</button>} />
     {id && <Link className="text-link" to={'/student/results' + query}>Back to my results</Link>}
     {visible && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
@@ -53,11 +53,11 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
     async function check(previous?: Page) {
       try {
         const next = previous
-          ? { ...previous, rows: await refreshResults(api, previous.rows, signal) }
+          ? { ...previous, rows: await refreshResults(api, previous.rows, signal, 'poll') }
           : await readPage(api, id, page, signal)
         if (signal.aborted) return
         setData(next)
-        if (next.rows.some(row => !row.scheduled))
+        if (next.rows.some(needsPolling))
           timer = window.setTimeout(() => void check(next), id ? 10000 : 30000)
       } catch {
         if (!signal.aborted) setFailed(true)

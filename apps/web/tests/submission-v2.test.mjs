@@ -35,3 +35,26 @@ test('IDE allows empty drafts but keeps the template shape and final submission 
   assert.deepEqual(draftEdits(free, ''), {0:''})
   assert.throws(() => sourceEdits(free, ''))
 })
+
+for (const [language, ext, wrong] of [['cpp', '.cpp', '.py'], ['python', '.py', '.cpp']]) {
+  test('AC06 ' + language + ': IDE and file enforce identical locked lines and byte limits', async () => {
+    const starter = {
+      language, template: 'header\nfirst\nfixed\nsecond\nend',
+      editable_lines: [{ from_line: 2, to_line: 2 }, { from_line: 4, to_line: 4 }],
+    }
+    const file = text => new File([text], 'answer' + ext)
+    const valid = 'header\na\nfixed\nb\nend'
+    assert.deepEqual(sourceEdits(starter, valid), { 1: 'a', 3: 'b' })
+    assert.deepEqual(await readSolution(starter, file(valid.replaceAll('\n', '\r\n'))), sourceEdits(starter, valid))
+    for (const invalid of [valid.replace('fixed', 'changed'), valid + '\n', valid.replace('a\nfixed', 'fixed\na')]) {
+      assert.throws(() => sourceEdits(starter, invalid))
+      await assert.rejects(readSolution(starter, file(invalid)))
+    }
+    await assert.rejects(readSolution(starter, new File([valid], 'answer' + wrong)), /Choose a/)
+    const free = { language, template: '', editable_lines: [] }
+    const exact = '\u00e9'.repeat(131072)
+    assert.deepEqual(await readSolution(free, file(exact)), sourceEdits(free, exact))
+    assert.throws(() => sourceEdits(free, exact + 'x'), /256 KiB/)
+    await assert.rejects(readSolution(free, file(exact + 'x')), /256 KiB/)
+  })
+}

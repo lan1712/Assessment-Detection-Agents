@@ -20,7 +20,7 @@ const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
 type Props = { api: V2Client; id: string }
 type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsaved: Record<string, boolean> }
-type Loaded = { row: Delivery; problem: StudentAssignment; submitted: boolean }
+type Loaded = { row: Delivery; problem: StudentAssignment; submitted: boolean | undefined }
 
 async function load({ api, id }: Props, signal: AbortSignal): Promise<Loaded> {
   const row = (await api.myDeliveries(signal)).find(item => item.id === id)
@@ -29,6 +29,8 @@ async function load({ api, id }: Props, signal: AbortSignal): Promise<Loaded> {
   const problem = await api.openAssignment(id, signal)
   const submitted = await api.myResult(id, signal).then(() => true, error => {
     if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') return false
+    // Only show a read-only draft after membership and problem access were verified.
+    if (!signal.aborted && (!(error instanceof ApiError) || error.status >= 500)) return undefined
     throw error
   })
   return { row, problem, submitted }
@@ -81,7 +83,7 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
   </>
 }
 
-function Editor({ userId, api, data: { row, problem }, refresh, snapshot }: {
+function Editor({ userId, api, data: { row, problem, submitted }, refresh, snapshot }: {
   userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
 }) {
   const [store] = useState(() => solutionDrafts(userId, row))
@@ -101,7 +103,7 @@ function Editor({ userId, api, data: { row, problem }, refresh, snapshot }: {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [invalidUpload, setInvalidUpload] = useState(false)
-  const [uncertain, setUncertain] = useState(false)
+  const [uncertain, setUncertain] = useState(submitted === undefined)
   const [receipt, setReceipt] = useState<Receipt>()
   const [open, setOpen] = useState(() => canSubmit(row, Date.now()))
   const dirty = !receipt && Object.keys(drafts).length > 0
@@ -212,10 +214,6 @@ function Editor({ userId, api, data: { row, problem }, refresh, snapshot }: {
     <p>{labels[receipt.language]} · {formatDateTime(receipt.accepted_at)}</p>
     <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
   </div>
-  if (uncertain || (!open && !busy)) return <>
-    <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
-    <button className="button button-secondary" onClick={() => refresh({ revision: row.revision_id, index, edits: drafts, unsaved })}>Check status</button>
-  </>
   const languageSelector = (
     <label className="field">Language <select aria-label="Language" value={index} onChange={event => {
       clear()
@@ -229,6 +227,17 @@ function Editor({ userId, api, data: { row, problem }, refresh, snapshot }: {
   try { sections(config) } catch {
     return <>{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
   }
+  if (uncertain || (!open && !busy)) return <div className="solution-tools">
+    <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
+    <div className="solution-actions">
+      {languageSelector}
+      <button className="button button-secondary" onClick={() => refresh({ revision: row.revision_id, index, edits: drafts, unsaved })}>Check status</button>
+    </div>
+    <label className="field">Read-only solution
+      <textarea readOnly rows={14} wrap="off" spellCheck={false} value={assemble(sections(config), edits)} />
+    </label>
+    {failed && <p role="alert">A draft could not be saved in this tab. Copy your code before leaving.</p>}
+  </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
       <span className="solution-mode">Mock simulation only. Runs match sum samples without executing code.</span>

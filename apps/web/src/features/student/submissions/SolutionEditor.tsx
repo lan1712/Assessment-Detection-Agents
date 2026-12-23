@@ -41,17 +41,28 @@ export default function SolutionEditor({ config, edits, onChange, busy }: Props)
         warn('')
         return
       }
+      // Undoing a rejected edit restores the current draft, not a new change.
+      if (event.isUndoing && source === accepted) return
       let next: Edits
       try { next = draftEdits(config, source) }
       catch {
         // Reject the entire transaction, including multi-cursor edits and paste.
         const position = Range.getStartPosition(event.changes[0].range)
-        model.setValue(accepted)
-        if (position) view.setPosition(position)
+        // setValue flushes the entire undo history. Revert just this transaction.
+        const version = model.getVersionId()
+        const revert = () => {
+          if (model.isDisposed() || model.getVersionId() !== version) return
+          view.trigger('locked-edit', 'undo', null)
+          view.setPosition(position)
+        }
+        // Monaco locks its history until the current redo has finished.
+        if (event.isRedoing) queueMicrotask(revert)
+        else revert()
         warn('Edit only the allowed lines. Keep the original line count.')
         return
       }
       accepted = source
+      if (config.template && !event.isUndoing && !event.isRedoing) view.pushUndoStop()
       warn('')
       latest.current.onChange(next)
     })

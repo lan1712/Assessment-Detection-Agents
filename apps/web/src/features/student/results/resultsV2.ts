@@ -22,22 +22,28 @@ export function resultView(result: StudentResult): View {
   return { label: 'Published', score: result.final_score, ai: result.ai_feedback, teacher: result.teacher_feedback }
 }
 
-type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; scheduled?: boolean }
+type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; scheduled?: boolean; terminal?: boolean }
+export function needsPolling(row: ResultRow) {
+  return !row.scheduled && !row.terminal
+}
 type Reads = Pick<V2Client, 'myDeliveries' | 'myResult' | 'openAssignment'>
 
-async function readView(api: Pick<Reads, 'myResult'>, id: string, signal: AbortSignal): Promise<View> {
-  try { return resultView(await api.myResult(id, signal)) }
+async function readView(api: Pick<Reads, 'myResult'>, id: string, signal: AbortSignal) {
+  try {
+    const result = await api.myResult(id, signal)
+    return { view: resultView(result), terminal: result.status === 'PUBLISHED' || result.status === 'FAILED' }
+  }
   catch (error) {
-    return { label: error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
-      ? 'Not submitted' : 'Result unavailable' }
+    return { terminal: false, view: { label: error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
+      ? 'Not submitted' : 'Result unavailable' } }
   }
 }
 
 // Revalidate only the visible results, never retaining the last grade on a failed lookup.
-export async function refreshResults(api: Pick<Reads, 'myResult'>, rows: ResultRow[], signal: AbortSignal) {
+export async function refreshResults(api: Pick<Reads, 'myResult'>, rows: ResultRow[], signal: AbortSignal, mode: 'refresh' | 'poll' = 'refresh') {
   signal.throwIfAborted()
-  const updated = await Promise.all(rows.map(async row => row.scheduled ? row :
-    { ...row, view: await readView(api, row.id, signal) }))
+  const updated = await Promise.all(rows.map(async row => row.scheduled || (mode === 'poll' && !needsPolling(row)) ? row :
+    { ...row, ...await readView(api, row.id, signal) }))
   signal.throwIfAborted()
   return updated
 }
@@ -47,11 +53,11 @@ async function readRow(api: Reads, row: Delivery, signal: AbortSignal): Promise<
   const fallback = 'Delivery ' + id.slice(-8)
   if (row.status === 'SCHEDULED') return { id, deadline_at, title: fallback, scheduled: true, view: { label: 'Not open yet' } }
   // Review 05 staging lists IDs and dates only. Never retain the statement, templates or tests.
-  const [title, view] = await Promise.all([
+  const [title, result] = await Promise.all([
     api.openAssignment(id, signal).then(problem => problem.title.trim() || fallback, () => fallback),
     readView(api, id, signal),
   ])
-  return { id, deadline_at, title, view }
+  return { id, deadline_at, title, ...result }
 }
 
 const pageSize = 5

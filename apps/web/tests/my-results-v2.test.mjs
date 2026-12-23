@@ -62,7 +62,7 @@ test('scheduled work is not opened; only explicit NOT_FOUND means no submission;
   assert.equal((await readPage(client,undefined,2,signal)).rows.length,4)
 })
 
-test('background result checks update corrections, drop revoked feedback and isolate errors',async()=>{
+test('explicit result checks update corrections, drop revoked feedback and isolate errors',async()=>{
   const { refreshResults } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
   const rows=['a','b','c'].map(id=>({id,title:id,view:{label:'Published',score:9,ai:'old',teacher:'old'}}))
   const updated=await refreshResults({myResult:async id=>{
@@ -75,4 +75,20 @@ test('background result checks update corrections, drop revoked feedback and iso
   assert.deepEqual(updated[2].view,{label:'Result unavailable'})
   assert.doesNotMatch(JSON.stringify(updated),/old|internal/)
   await assert.rejects(refreshResults(api,rows,AbortSignal.abort()))
+})
+
+test('poll only unfinished rows and stop after publication, including zero scores', async () => {
+  const { refreshResults, needsPolling } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  const statuses = ['PUBLISHED', 'FAILED', 'GRADING', 'WAITING_DEADLINE']
+  const client = { ...api, myDeliveries: async () => [...deliveries.slice(0, 4), {id:'4',status:'SCHEDULED'}],
+    myResult: async id => ({status: statuses[id], final_score: 0, ai_feedback: 'Public'}) }
+  const { rows } = await readPage(client, undefined, 1, signal)
+  const seen = []
+  const updated = await refreshResults({myResult: async id => {
+    seen.push(id)
+    return {status:'PUBLISHED', final_score:7, ai_feedback:'AI'}
+  }}, rows, signal, 'poll')
+  assert.deepEqual(seen, ['2', '3'])
+  assert.equal(updated.some(needsPolling), false)
+  assert.equal(updated[0].view.score, 0)
 })
