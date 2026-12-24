@@ -176,10 +176,9 @@ async function studentEndpoint(ctx, d) {
   }
   if (op.endsWith('/runs')) return runSample(ctx, d)
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
-  const sid = id(),
-    ts = now()
+  const sid = id()
   const insert = q(
-    'INSERT INTO submissions VALUES(?,?,?,?,?,?,?,?)',
+    'INSERT INTO submissions VALUES(?,?,?,?,?,?,?,unixepoch())',
     sid,
     d.id,
     user.id,
@@ -187,7 +186,6 @@ async function studentEndpoint(ctx, d) {
     b.language,
     source,
     await hash(source),
-    ts,
   )
-  return save([insert], { submission_id: sid, accepted_at: iso(ts), language: b.language }, 201, sid)
+  return save([insert], { submission_id: sid, language: b.language }, 201, sid)
 }

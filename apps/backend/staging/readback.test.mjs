@@ -59,6 +59,7 @@ test('Student retrieves only their own Submit receipt before and after the deadl
   const upload = new FormData()
   upload.set('language', 'cpp')
   upload.set('file', new File([samples.cpp[0]], 'sum.cpp'))
+  s.advance(3) // D1 can cross a second boundary while the Worker hashes the source.
   const submit = await s.request('alice', path, upload)
   assert.equal(submit.status, 201)
   assert.deepEqual(Object.keys(submit.body).sort(), ['accepted_at','language','submission_id'])

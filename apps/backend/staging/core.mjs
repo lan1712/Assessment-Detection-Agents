@@ -126,7 +126,16 @@ export async function writeContext(ctx, req, path, body) {
         event,
       ),
     ]
-    if (post)
+    const receipt = post && path.endsWith('/submissions')
+    if (receipt) {
+      // Bind the idempotent response to the timestamp accepted by D1's submit_guard.
+      ops.push(q(
+        `INSERT INTO requests SELECT ?,?,?,?,
+         json_object('submission_id',id,'accepted_at',strftime('%Y-%m-%dT%H:%M:%fZ',accepted_at,'unixepoch'),'language',language),
+         ?,unixepoch() FROM submissions WHERE id=? AND student_id=? RETURNING resource_id`,
+        ...scope, digest, status, resource, user.id,
+      ))
+    } else if (post)
       ops.push(
         q(
           'INSERT INTO requests VALUES (?,?,?,?,?,?,unixepoch())',
@@ -137,7 +146,8 @@ export async function writeContext(ctx, req, path, body) {
         ),
       )
     try {
-      await db.batch(ops)
+      const writes = await db.batch(ops)
+      if (receipt) return json(JSON.parse(writes.at(-1).results[0].resource_id), status)
     } catch (e) {
       const prior = await replay()
       if (prior) return prior
