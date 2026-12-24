@@ -9,6 +9,7 @@ import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
+import { deliveryCode } from '../../../shared/delivery.ts'
 import { catalog, filters, nextChange, selectRows, state, type Entry, type Filter } from './catalog.ts'
 
 const screens = {
@@ -90,7 +91,7 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
               { key: 'title', label: 'Assignment', render: row => <>
                 {state(row, now) === 'scheduled' ? row.title :
                   <Link className="text-link" to={'/student/assignments/' + row.id}>{row.title}</Link>}
-                <span className="table-subtext">ID · {row.id.slice(-8)}</span>
+                <span className="table-subtext">Delivery ID · {deliveryCode(row.id)}</span>
               </> },
               { key: 'deadline', label: 'Due date', render: row => <>
                 {formatDateTime(row.deadline_at)}

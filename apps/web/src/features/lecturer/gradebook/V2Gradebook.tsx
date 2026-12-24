@@ -7,6 +7,7 @@ import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
+import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
 import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
 import { canEdit, canGrade, confirmBody, localDeadline, needsPoll, statusLabel } from './grading.ts'
@@ -46,6 +47,7 @@ function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }
     return rows.filter(d => d.class_id === room).map(d => ({ ...d, title: titles.get(d.revision_id) ?? d.revision_id }))
   }, [api, room])
   const { value, error, reload } = useList(read)
+  const [query, setQuery] = useState('')
   const row = params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
   const submission = params.get('submission')
   const [notice, setNotice] = useState<{ id: string; submission: string | null; message: string }>()
@@ -54,16 +56,36 @@ function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }
   }, [row, room, params, navigate])
   if (error) return <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
   if (!value) return <p role="status">Loading deliveries…</p>
+  const matches = filterDeliveries(value, query)
+  const selectedOutsideFilter = row && !matches.includes(row)
   return <>
     <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
     }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
       {!value.length ? <p>No assignments have been delivered to this class.</p>
-        : <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
-          onChange={e => { setNotice(undefined); navigate({ class: room, delivery: e.target.value }) }}>
-          {!row && <option disabled value="">Select an available delivery</option>}
-          {value.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {d.id.slice(-6)}</option>)}
-        </select></label>}
+        : <>
+          <div className="v2-options">
+            {!jobs && <label className="field">Search assignments
+              <input type="search" placeholder="Title or delivery ID" value={query}
+                onChange={e => setQuery(e.target.value)} />
+            </label>}
+            <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
+              onChange={e => {
+                setNotice(undefined)
+                setQuery('')
+                navigate({ class: room, delivery: e.target.value })
+              }}>
+              {!row && <option disabled value="">Select an available delivery</option>}
+              {selectedOutsideFilter && <option disabled value={row.id}>Current: {row.title} · {deliveryCode(row.id)}</option>}
+              {matches.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {deliveryCode(d.id)}</option>)}
+            </select></label>
+          </div>
+          {query && <div className="v2-actions">
+            <span role="status">{matches.length ? matches.length + ' of ' + value.length + ' assignments' : 'No matching assignments.'}
+              {selectedOutsideFilter && ' The current assignment is still displayed below.'}</span>
+            <button type="button" className="text-link" onClick={() => setQuery('')}>Clear search</button>
+          </div>}
+        </>}
       {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{notice.message}</p>}
     </Panel>
     {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
