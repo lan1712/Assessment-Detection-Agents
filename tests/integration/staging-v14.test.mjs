@@ -96,6 +96,10 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
         body: form ? new Uint8Array(await form.arrayBuffer()) : JSON.stringify(value),
       })
       const data = await r.json()
+      if (Array.isArray(status)) {
+        assert.ok(status.includes(r.status), JSON.stringify(data))
+        return { status: r.status, data }
+      }
       assert.equal(
         r.status,
         status,
@@ -358,6 +362,16 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   )
   assert.deepEqual(await student(route + '/result/me'), { status: 'WAITING_DEADLINE' })
   const high = route + '/submissions/' + rows[2].submission_id
+  // Race real D1 batches through the authenticated API. Whichever commits
+  // first invalidates the other operation's preview.
+  const mediumPath = route + '/submissions/' + rows[1].submission_id
+  const raced = await Promise.all([
+    teacher(mediumPath + '/hold', { hold: true, revision: 0 }, [200, 409]),
+    teacher(mediumPath + '/review', { decision: 'KEEP', revision: 0, viva_confirmed: false }, [200, 409]),
+  ])
+  assert.deepEqual(raced.map(r => r.status).sort(), [200, 409])
+  const mediumState = (await teacher(route + '/gradebook'))[1]
+  assert.equal(mediumState.status, raced[0].status === 200 ? 'HELD' : 'PUBLISHED')
   await teacher(high + '/review', { decision: 'KEEP', revision: 0, viva_confirmed: false }, 409)
   const viva = await teacher(high + '/viva')
   assert.equal(viva.length, 2)

@@ -92,6 +92,30 @@ export async function tick(db) {
     .run()
 }
 
+// Recheck evidence inside the decision INSERT. A retry can supersede a ready
+// evaluation between the API read and D1 batch. review_guard checks revision,
+// owner, hold, scan, Viva count and confirmation in the same statement.
+const reviewEvidence = `
+  (SELECT count(DISTINCT j.stage) FROM jobs j
+   WHERE j.submission_id=e.submission_id
+     AND (j.stage IN ('JUDGE','STATIC','ASSESS') OR (e.risk='high' AND j.stage='VIVA'))
+     AND j.state='SUCCEEDED' AND j.error_code IS NULL AND length(j.result_hash)=64
+     AND j.generation=(SELECT max(n.generation) FROM jobs n
+       WHERE n.submission_id=j.submission_id AND n.stage=j.stage))=CASE WHEN e.risk='high' THEN 4 ELSE 3 END
+  AND (e.risk IS NOT 'high' OR (
+    (SELECT count(*) FROM viva WHERE submission_id=e.submission_id) BETWEEN 2 AND 3
+    AND NOT EXISTS (
+    SELECT 1 FROM viva v WHERE v.submission_id=e.submission_id AND (
+      trim(v.question)='' OR trim(v.expected_answer)=''
+      OR json_type(v.evidence_lines)<>'array' OR json_array_length(v.evidence_lines)=0
+      OR EXISTS (SELECT 1 FROM json_each(v.evidence_lines) line
+        WHERE line.type<>'object'
+          OR json_type(line.value,'$.from_line') IS NOT 'integer'
+          OR json_type(line.value,'$.to_line') IS NOT 'integer'
+          OR line.value->>'from_line' < 1 OR line.value->>'to_line' < line.value->>'from_line')
+    )
+  )))`
+
 const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.student_code,e.revision base_revision,
  e.proposed_cents,e.held,e.risk,e.ready,e.ai_feedback,p.final_cents,p.teacher_feedback,p.decision,
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
@@ -226,19 +250,20 @@ export async function board(ctx, d) {
           (adjust ? ' final_score private_reason' : ''),
   )
   check(revoke || ((adjust || b.decision === 'KEEP') && typeof b.viva_confirmed === 'boolean'))
-  check(revoke || (r.ready && !r.held), 'INCOMPLETE_EVIDENCE', 409)
-  if (!revoke && r.risk === 'high') {
-    const questions = await all('SELECT evidence_lines FROM viva WHERE submission_id=?', sid)
-    check(questions.length >= 2 && questions.length <= 3 &&
-      questions.every(item => JSON.parse(item.evidence_lines).length > 0), 'INCOMPLETE_EVIDENCE', 409)
+  check(revoke || !r.held, 'HELD', 409)
+  check(revoke || (r.ready && !r.failure && (r.risk !== 'high' || b.viva_confirmed)), 'INCOMPLETE_EVIDENCE', 409)
+  if (!revoke) {
+    const valid = await one(`SELECT 1 FROM evaluations e WHERE e.submission_id=? AND ${reviewEvidence}`, sid)
+    check(valid, 'INCOMPLETE_EVIDENCE', 409)
   }
   const cents = revoke ? null : adjust ? Math.round(b.final_score * 100) : r.proposed_cents
   if (adjust) check(cents >= 0 && cents <= 1000 && cents / 100 === b.final_score)
   const reason = adjust || revoke ? text(b.private_reason, 1500) : null
   const feedback = b.teacher_feedback === undefined ? null : text(b.teacher_feedback, 1500)
   const stmt = q(
-    'INSERT INTO decisions VALUES(?,?,?,?,?,?,?,?,unixepoch())',
-    sid,
+    `INSERT INTO decisions
+     SELECT e.submission_id,?,?,?,?,?,?,?,unixepoch() FROM evaluations e
+     WHERE e.submission_id=? AND (${revoke ? '1' : reviewEvidence})`,
     user.id,
     b.revision,
     b.decision,
@@ -246,6 +271,7 @@ export async function board(ctx, d) {
     feedback,
     reason,
     b.viva_confirmed ? 1 : 0,
+    sid,
   )
   return save(
     [stmt],
