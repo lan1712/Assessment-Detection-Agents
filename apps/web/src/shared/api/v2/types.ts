@@ -29,7 +29,7 @@ export type Receipt = { submission_id: string; accepted_at: string; language: La
 export type Source = { language: Language; source_code: string }
 export type RunInput = Source & ({ mode: 'RUN_CODE'; input: string } | { mode: 'RUN_TEST'; input?: never })
 export type RunResult =
-  | { status: 'PROCESSING' | 'FAILED'; output?: never; passed?: never; total?: never }
+  | { status: 'PROCESSING' | 'FAILED'; error_code?: string; output?: never; passed?: never; total?: never }
   | { status: 'DONE'; output: string; passed?: never; total?: never }
   | { status: 'DONE'; passed: number; total: number; output?: never }
 

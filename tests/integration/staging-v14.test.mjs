@@ -36,7 +36,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
         {
           name: 'stage',
           modules: [
-            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation'].map(
+            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation', 'native-run'].map(
               (m) => base + m + '.mjs',
             ),
             'contracts/staging-samples.mjs',

@@ -21,7 +21,7 @@ for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'd
         {
           name: 'stage',
           modules: [
-            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation'].map(
+            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation', 'native-run'].map(
               (m) => base + m + '.mjs',
             ),
             'contracts/staging-samples.mjs',

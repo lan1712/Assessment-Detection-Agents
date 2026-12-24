@@ -20,6 +20,17 @@ import { type EditsByLanguage, canSubmit, extension, percentage, readSolution, s
 
 const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
+const runErrors = new Map([
+  ['LIMIT_REACHED', 'Run limit reached. Wait a minute before running again.'],
+  ['EXECUTION_DISABLED', 'Native Judge is locked. Ask your instructor to open a test session.'],
+  ['JUDGE_UNAVAILABLE', 'Native Judge is unavailable. Try again later.'],
+  ['RUN_OUTCOME_UNKNOWN', 'Could not confirm the run result. The code was not sent again.'],
+  ['COMPILE_ERROR', 'Compilation failed. Check your code.'],
+  ['RUNTIME_ERROR', 'The program stopped with a runtime error.'],
+  ['TIME_LIMIT', 'The program exceeded the time limit.'],
+  ['RESOURCE_LIMIT', 'The program exceeded the sandbox resource limit.'],
+])
+
 type Props = { api: V2Client; id: string }
 type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsaved: Record<string, boolean> }
 type Loaded = Awaited<ReturnType<typeof loadSubmission>>
@@ -152,7 +163,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
     } catch (cause) {
       return setError(cause instanceof Error ? cause.message : 'Check your source.')
     }
-    if (action === 'RUN_CODE' && (!/^-?\d{1,4}\s+-?\d{1,4}$/.test(input.trim()) ||
+    if (action === 'RUN_CODE' && (!/^-?\d{1,4}[ \t]+-?\d{1,4}$/.test(input.trim()) ||
         input.trim().split(/\s+/).some(n => Math.abs(Number(n)) > 1000)))
       return setError('Enter two integers between -1000 and 1000.')
     const submit = action === 'SUBMIT'
@@ -161,7 +172,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
-    setBusy(submit ? 'Submitting…' : 'Running simulation…')
+    setBusy(submit ? 'Submitting…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Simulating public tests…')
     try {
       const key = crypto.randomUUID()
       if (submit) {
@@ -173,24 +184,26 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
       }
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
         ? { language, source_code, mode: action, input } : { language, source_code, mode: action }, key)
-      for (let i = 0; i < 15 && !signal.aborted; i++) {
+      for (let i = 0; i < (action === 'RUN_CODE' ? 75 : 15) && !signal.aborted; i++) {
         const result = await api.runStatus(row.id, run_id, signal)
-        if (result.status === 'FAILED') return setError('Simulation failed.')
+        if (result.status === 'FAILED') return setError(runErrors.get(result.error_code ?? '') ?? 'Run failed.')
         if (result.status === 'DONE') {
           if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output || 'No output.')
           if (action === 'RUN_TEST' && result.passed !== undefined)
             return setTests('Public tests passed: ' + percentage(result.passed, result.total))
-          return setError('Unexpected simulation result.')
+          return setError('Unexpected run result.')
         }
         await new Promise(resolve => setTimeout(resolve, 800))
       }
-      if (!signal.aborted) setError('Simulation is taking too long. Try again later.')
+      if (!signal.aborted) setError('Still waiting for the run result. No result was confirmed.')
     } catch (cause) {
       if (signal.aborted) return
       if (cause instanceof ApiError && cause.code === 'SYNTHETIC_SAMPLE_REQUIRED')
         setError('Only supported synthetic samples are accepted. Load a compatible sample.')
       else if (cause instanceof ApiError && cause.code === 'WINDOW_CLOSED') setOpen(false)
       else if (submit && (!(cause instanceof ApiError) || ![400, 422, 429].includes(cause.status))) setUncertain(true)
+      else if (action === 'RUN_CODE' && cause instanceof ApiError)
+        setError(runErrors.get(cause.code ?? '') ?? readError(cause))
       else setError('Request failed. Check your input and try again.')
     } finally {
       active.current = null
@@ -229,7 +242,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
   </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
-      <span className="solution-mode">This demo accepts only sample solutions for the sum problem. It does not execute your code.</span>
+      <span className="solution-mode">Run code uses Native Judge for the sum samples during an open test session. Public tests and grading are simulated.</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
@@ -268,9 +281,9 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
       </Suspense>
       <div className="solution-console">
         <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
-          setInput(event.target.value); setOutput('')
+          setInput(event.target.value); setOutput(''); setError('')
         }} /></label>
-        <div>Simulated output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
+        <div>Standard output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
         <div>Simulated test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
       </div>
       <div className="solution-actions">

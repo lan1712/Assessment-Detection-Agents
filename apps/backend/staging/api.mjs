@@ -14,6 +14,7 @@ import {
   now,
   iso,
 } from './core.mjs'
+import { startRun, readRun } from './native-run.mjs'
 import { variant } from './simulation.mjs'
 import { classes, revisions, deliver, asDelivery } from './teaching.mjs'
 import { grade, board, runSample } from './grading.mjs'
@@ -27,7 +28,7 @@ const studentRoutes = new Set([
   'POST /deliveries/:id/submissions',
   'GET /deliveries/:id/result/me',
 ])
-export async function api(req, db, user, geminiConfig) {
+export async function api(req, db, user, geminiConfig, judge) {
   try {
     const url = new URL(req.url),
       path = url.pathname.slice(7),
@@ -36,7 +37,7 @@ export async function api(req, db, user, geminiConfig) {
     const student = studentRoutes.has(op)
     check(user.role === (student ? 'STUDENT' : 'LECTURER'), 'FORBIDDEN', 403)
     const body = await input(req, op === 'POST /deliveries/:id/submissions')
-    const ctx = { ...query(db), parts, op, user, body, url }
+    const ctx = { ...query(db), parts, op, user, body, url, judge }
     if (op === 'POST /revisions/:id/test-drafts' && req.headers.has('X-Gemini-Synthetic')) {
       ctx.gemini = {
         config: geminiConfig,
@@ -125,12 +126,13 @@ async function studentEndpoint(ctx, d) {
   if (op === 'GET /deliveries/:id/runs/:id') {
     const run = found(
       await one(
-        'SELECT * FROM runs WHERE id=? AND delivery_id=? AND student_id=? AND expires_at>unixepoch()',
+        'SELECT *,unixepoch() AS checked_at FROM runs WHERE id=? AND delivery_id=? AND student_id=? AND expires_at>unixepoch()',
         parts[3],
         d.id,
         user.id,
       ),
     )
+    if (run.mode === 'RUN_CODE') return readRun(ctx, run)
     if (run.state !== 'DONE') return json({ status: run.state })
     return json(
       run.mode === 'RUN_TEST'
@@ -165,7 +167,7 @@ async function studentEndpoint(ctx, d) {
       422,
     )
   }
-  if (op.endsWith('/runs')) return runSample(ctx, d)
+  if (op.endsWith('/runs')) return b.mode === 'RUN_CODE' ? startRun(ctx, d) : runSample(ctx, d)
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id(),
     ts = now()

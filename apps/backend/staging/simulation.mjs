@@ -15,27 +15,15 @@ function matchedCalculation(row, language) {
 }
 export async function runSample(ctx, d) {
   const { q, one, save, body: b } = ctx
-  fields(b, b.mode === 'RUN_CODE' ? 'language source_code mode input' : 'language source_code mode')
-  check(['RUN_CODE', 'RUN_TEST'].includes(b.mode))
+  fields(b, 'language source_code mode')
+  check(b.mode === 'RUN_TEST')
   check(variant(d.statement, b.language, b.source_code) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
-  let output = null,
-    count = null
-  if (b.mode === 'RUN_CODE') {
-    check(
-      typeof b.input === 'string' &&
-        b.input.length <= 64 &&
-        /^-?\d{1,4}\s+-?\d{1,4}$/.test(b.input.trim()),
+  const count = (
+    await one(
+      "SELECT count(*) n FROM tests WHERE revision_id=? AND selected=1 AND visibility='PUBLIC'",
+      d.revision_id,
     )
-    const [x, y] = b.input.trim().split(/\s+/).map(Number)
-    check(Math.abs(x) <= 1000 && Math.abs(y) <= 1000)
-    output = String(x + y) + '\n'
-  } else
-    count = (
-      await one(
-        "SELECT count(*) n FROM tests WHERE revision_id=? AND selected=1 AND visibility='PUBLIC'",
-        d.revision_id,
-      )
-    ).n
+  ).n
   const rid = id()
   return save(
     [
@@ -46,9 +34,9 @@ export async function runSample(ctx, d) {
         ctx.user.id,
         b.language,
         b.mode,
-        b.input ?? null,
+        null,
         now() + 900,
-        output,
+        null,
         count,
         count,
         d.id,
