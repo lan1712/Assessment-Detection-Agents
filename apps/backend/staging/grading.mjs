@@ -1,4 +1,5 @@
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
+import { dispatchGrade, reserveGrades } from './native-grade.mjs'
 import { processBatch } from './simulation.mjs'
 const summary = (b) => ({
   delivery_id: b.delivery_id,
@@ -46,17 +47,19 @@ export async function grade(ctx, d, auto = false) {
     d.revision,
     +auto,
   )
-  if (auto) return statement.run()
+  const writes = [statement]
+  if (ctx.judge?.delivery === d.id) writes.push(...reserveGrades(q, batch, list))
+  if (auto) return ctx.db.batch(writes)
   return ctx.save(
-    [statement],
+    writes,
     summary({ id: batch, accepted_count: list.length, closed_at: now(), delivery_id: d.id }),
     202,
     d.id,
   )
 }
 
-export async function tick(db) {
-  const ctx = query(db)
+export async function tick(db, judge) {
+  const ctx = { ...query(db), judge }
   await db.batch([
     ctx.q(
       "UPDATE jobs SET state='FAILED',error_code='AI_OUTCOME_UNKNOWN',lease_until=NULL,lease_owner=NULL WHERE stage='TEST_GEN' AND provider='GEMINI' AND state='RUNNING' AND lease_until<=unixepoch()",
@@ -73,6 +76,7 @@ export async function tick(db) {
     "SELECT * FROM deliveries d WHERE status='CLOSED' AND mode='AUTO' AND deadline_at<=unixepoch() AND EXISTS(SELECT 1 FROM submissions WHERE delivery_id=d.id) ORDER BY deadline_at LIMIT 3",
   )
   for (const d of due) await grade(ctx, d, true)
+  await dispatchGrade(ctx, judge)
   const pending = await ctx.all(
     "SELECT b.* FROM batches b WHERE EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
   )

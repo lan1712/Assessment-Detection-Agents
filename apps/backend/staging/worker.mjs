@@ -103,11 +103,13 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
   return fail(501,'STAGING_AUTH_ONLY','Use the staging v2 workspace.')
 }
 
+const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
+  delivery:env.JUDGE_GRADE_DELIVERY,epoch:env.JUDGE_DEPLOYMENT_EPOCH})
 export function createWorker(handleV2 = api) { return {
-  async scheduled(controller,env){await tick(env.DB)},
+  async scheduled(controller,env){await tick(env.DB,nativeJudge(env))},
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN,handleV2,{service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY}) }
+    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN,handleV2,nativeJudge(env)) }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
 } }
