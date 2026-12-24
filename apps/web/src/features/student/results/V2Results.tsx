@@ -7,6 +7,7 @@ import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
+import { deliveryCode } from '../../../shared/delivery.ts'
 import { needsPolling, readPage, refreshResults } from './resultsV2.ts'
 import './resultsV2.css'
 
@@ -74,7 +75,7 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
   if (id) {
     const { title, deadline_at, view } = rows[0]
     return <div className="student-result-v2">
-      <Panel title={title} description={'Due ' + formatDateTime(deadline_at)}
+      <Panel title={title} description={'Delivery ID · ' + deliveryCode(id) + ' · Due ' + formatDateTime(deadline_at)}
         action={<Link className="text-link" to={'/student/assignments/' + id}>Open assignment</Link>}>
         <p role="status">{view.label}</p>
         {view.score !== undefined && <p className="published-score">{view.score} / 10</p>}
@@ -90,7 +91,9 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
       emptyTitle="No assignments yet" emptyMessage="Results will appear here when your lecturer assigns work."
       columns={[
         { key: 'title', label: 'Assignment', render: row =>
-          <Link className="text-link" to={'/student/assignments/' + row.id + '/result?page=' + data.page}>{row.title}</Link> },
+          <><Link className="text-link" aria-label={row.title + ', delivery ' + deliveryCode(row.id)}
+            to={'/student/assignments/' + row.id + '/result?page=' + data.page}>{row.title}</Link>
+            <span className="table-subtext">Delivery ID · {deliveryCode(row.id)}</span></> },
         { key: 'due', label: 'Due date', render: row => formatDateTime(row.deadline_at) },
         { key: 'status', label: 'Status', render: row => row.view.label },
         { key: 'score', label: 'Final score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },

@@ -80,7 +80,7 @@ function WorkspaceRoutes() {
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/assignments', '/lecturer/assignments/new'].includes(location.pathname)
           ? <Suspense fallback={<p role="status">Loading assignments…</p>}>
-              <V2Assignments key={user.id} api={v2} create={location.pathname.endsWith('/new')} />
+              <V2Assignments key={user.id} userId={user.id} api={v2} create={location.pathname.endsWith('/new')} />
             </Suspense>
         : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">Loading classes…</p>}>
             <V2Classes key={user.id} api={v2} role={user.role} />

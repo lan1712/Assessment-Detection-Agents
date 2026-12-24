@@ -2,10 +2,11 @@ import { useContext, useEffect } from 'react'
 import { useBlocker } from 'react-router'
 import { LeaveWarning } from '../../layouts/AppShell.tsx'
 
-export function useLeaveWarning(message: string, logoutMessage = message) {
+export function useLeaveWarning(message: string, logoutMessage = message, blockWhileSaving = false) {
   const setWarning = useContext(LeaveWarning)
   useBlocker(({ currentLocation, nextLocation }) => Boolean(message) &&
-    currentLocation.pathname !== nextLocation.pathname && !nextLocation.state?.signedOut && !window.confirm(message))
+    currentLocation.pathname !== nextLocation.pathname && !nextLocation.state?.signedOut &&
+    (blockWhileSaving || !window.confirm(message)))
   useEffect(() => {
     if (!message) return
     setWarning(logoutMessage)

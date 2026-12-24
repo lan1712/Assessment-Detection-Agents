@@ -1,7 +1,9 @@
 import type { PublicTest } from '../shared/api/v2/types.ts'
 import { editTest, generateTests, newTest, rubricError, totalPoints, type Authoring, type Case, type RubricRow } from './authoring.ts'
 
-export function RubricEditor({ rows, onChange }: { rows: RubricRow[]; onChange: (rows: RubricRow[]) => void }) {
+export function RubricEditor({ rows, onChange, maxRows = Infinity }: {
+  rows: RubricRow[]; onChange: (rows: RubricRow[]) => void; maxRows?: number
+}) {
   function update(index: number, patch: Partial<RubricRow>) {
     onChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row))
   }
@@ -17,7 +19,7 @@ export function RubricEditor({ rows, onChange }: { rows: RubricRow[]; onChange: 
         onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove criterion</button>
     </fieldset>)}
     <div className="problem-tools">
-      <button type="button" className="button button-secondary" onClick={() => onChange([...rows,
+      <button type="button" className="button button-secondary" disabled={rows.length >= maxRows} onClick={() => onChange([...rows,
         { key: '', description: '', points: '' }])}>+ Add criterion</button>
       <p role="status" className={'rubric-total' + (error ? '' : ' is-valid')}>Total: {(totalPoints(rows) / 100).toFixed(2)} / 10.00 points</p>
     </div>

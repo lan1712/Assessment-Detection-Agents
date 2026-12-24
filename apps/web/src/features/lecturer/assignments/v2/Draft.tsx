@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
-import { languages, type Language } from '../../../../shared/api/v2/types.ts'
+import type { Language } from '../../../../shared/api/v2/types.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
-import { initialAuthoring } from '../../../../mocks/authoring.ts'
+import { useLeaveWarning } from '../../../../shared/hooks/useLeaveWarning.ts'
+import { blankDraft, tabDraft } from './tabDraft.ts'
 import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
 import { statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
 import { draftBody, type Starter } from './model.ts'
@@ -12,18 +13,36 @@ import { useAction } from './requests.ts'
 
 const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
 
-export function Draft({ api }: { api: V2Client }) {
+export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const navigate = useNavigate()
-  const [title, setTitle] = useState('')
-  const [statement, setStatement] = useState('')
-  const [rubric, setRubric] = useState(() => initialAuthoring().rubric)
-  const [options, setOptions] = useState(() => languages.map(language => ({
-    language, enabled: true, template: '', ranges: '',
-  })))
+  const [store] = useState(() => tabDraft(userId))
+  const [restored] = useState(store.read)
+  const [form, setForm] = useState(() => restored ?? blankDraft())
+  const { title, statement, rubric, options } = form
+  const [failed, setFailed] = useState(false)
+  const [savedId, setSavedId] = useState('')
+  const [generation, resetEditors] = useState(0)
+  const mounted = useRef(false)
+  const { busy, error, run, clear } = useAction()
+  const dirty = !savedId && JSON.stringify(form) !== JSON.stringify(blankDraft())
+  const warning = failed ? 'Your draft could not be stored. Leave and lose your changes?'
+    : 'Leave this assignment? Your draft is saved only in this tab.'
+  useLeaveWarning(dirty ? warning : '', 'Log out and delete your assignment draft in this tab?', busy)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => {
+    if (dirty) setFailed(!store.save(form))
+    else { store.clear(); setFailed(false) }
+  }, [form, dirty, store])
+  // Navigate only after the leave blocker has observed the confirmed save.
+  useEffect(() => {
+    if (savedId) navigate('/lecturer/assignments?revision=' + savedId, { replace: true })
+  }, [savedId, navigate])
   function update(language: Language, change: Partial<Starter & { enabled: boolean }>) {
-    setOptions(rows => rows.map(row => row.language === language ? { ...row, ...change } : row))
+    setForm(prev => ({ ...prev, options: prev.options.map(o => o.language === language ? { ...o, ...change } : o) }))
   }
-  const { busy, error, run } = useAction()
   return <>
     <PageHeader eyebrow="Lecturer workspace" title="Create assignment"
       description="Save a draft, verify its tests, then assign it to a class."
@@ -33,25 +52,36 @@ export function Draft({ api }: { api: V2Client }) {
       void run(async () => {
         const body = draftBody(title, statement, options.filter(o => o.enabled), rubric)
         const saved = await api.createRevision(body, crypto.randomUUID())
-        navigate('/lecturer/assignments?revision=' + saved.revision_id, { replace: true })
+        if (mounted.current) setSavedId(saved.revision_id)
       })
     }}>
-      <fieldset className="v2-author" disabled={busy}>
+      <fieldset className="v2-author" disabled={busy || !!savedId}>
+        {dirty && <div className="problem-tools">
+          {busy ? <span role="status">Saving… Please wait before leaving this page.</span>
+            : failed ? <span role="alert" className="field-error">Cannot save in this tab. Copy your work before leaving.</span>
+            : <span role="status">{form === restored ? 'Draft restored from this tab.' : 'Draft saved in this tab.'} Not saved to the server yet.</span>}
+          <button type="button" className="text-link" onClick={() => {
+            if (window.confirm('Discard this local draft and start over?')) {
+              setForm(blankDraft())
+              resetEditors(n => n + 1)
+              clear()
+            }
+          }}>Discard local draft</button>
+        </div>}
         <Panel title="Problem statement" description="Plain text only. The staging simulator can deliver only the sum problem."
           action={<button type="button" className="button button-secondary" onClick={() => {
             if (statement.trim() && !window.confirm('Replace the current statement with the sum sample?')) return
-            setStatement(sumStatement)
-            if (!title.trim()) setTitle('Sum of two integers')
+            setForm({ ...form, statement: sumStatement, title: title.trim() ? title : 'Sum of two integers' })
           }}>Use sum sample</button>}>
-          <label className="field">Title<input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
+          <label className="field">Title<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
           <label className="field">Statement<textarea required rows={5} maxLength={20000} value={statement}
-            onChange={e => setStatement(e.target.value)} /></label>
+            onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
         </Panel>
         <Panel title="Languages and starter code" description="Select code or place the cursor on a line, then allow editing. Green lines are editable. Adding or removing lines clears permissions.">
           <div className="v2-options">{options.map(option => {
             const { language, enabled } = option
             const label = language === 'cpp' ? 'C++' : 'Python'
-            return <div key={language}>
+            return <div key={language + generation}>
               <label><input type="checkbox" checked={enabled} onChange={e => update(language, { enabled: e.target.checked })} /> {label}</label>
               {enabled && <Suspense fallback={<p role="status">Loading editor...</p>}>
                 <StarterEditor starter={option} busy={busy} onChange={change => update(language, change)} />
@@ -60,7 +90,7 @@ export function Draft({ api }: { api: V2Client }) {
           })}</div>
         </Panel>
         <Panel title="Rubric" description="Up to 12 criteria, totaling 10 points.">
-          <RubricEditor rows={rubric} onChange={setRubric} />
+          <RubricEditor rows={rubric} maxRows={12} onChange={rubric => setForm({ ...form, rubric })} />
         </Panel>
         {error && <p role="alert" className="field-error">{error}</p>}
         <button className="button button-primary">{busy ? 'Saving…' : 'Save draft'}</button>
