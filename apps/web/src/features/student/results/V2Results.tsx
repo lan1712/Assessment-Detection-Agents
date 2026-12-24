@@ -8,6 +8,8 @@ import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode } from '../../../shared/delivery.ts'
+import { usePageActivity } from '../../../shared/usePageActivity.ts'
+import { readError } from '../../../shared/api/errors.ts'
 import { needsPolling, readPage, refreshResults } from './resultsV2.ts'
 import './resultsV2.css'
 
@@ -20,16 +22,11 @@ export default function V2Results({ api, id }: Props) {
   const page = Number.isSafeInteger(number) && number > 0 ? number : 1
   const [version, setVersion] = useState(0)
   const refresh = () => setVersion(n => n + 1)
-  const [visible, setVisible] = useState(!document.hidden)
+  const activity = usePageActivity()
   useEffect(() => {
-    const visibility = () => setVisible(!document.hidden)
     const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
-    document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pageshow', restore)
-    return () => {
-      document.removeEventListener('visibilitychange', visibility)
-      window.removeEventListener('pageshow', restore)
-    }
+    return () => window.removeEventListener('pageshow', restore)
   }, [])
 
   // Discard the old projection before reading again, including after switching tabs.
@@ -37,16 +34,17 @@ export default function V2Results({ api, id }: Props) {
   return <>
     <PageHeader eyebrow="Student workspace" title={id ? 'Assignment result' : 'My results'}
       description={id ? 'Pending results update every 10 seconds. Refresh to check for grade changes.' : 'Only published scores are visible. Pending results update every 30 seconds.'}
-      action={<button type="button" className="button button-secondary" onClick={refresh}>Refresh results</button>} />
+      action={<button type="button" className="button button-secondary" disabled={activity !== 'active'} onClick={refresh}>Refresh results</button>} />
     {id && <Link className="text-link" to={'/student/results' + query}>Back to my results</Link>}
-    {visible && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
+    {activity === 'offline' && <p role="status">Offline. Results will refresh when you reconnect.</p>}
+    {activity === 'active' && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
       setPage={n => navigate({ page: String(n) })} />}
   </>
 }
 
 function Results({ api, id, page, retry, setPage }: Props & { page: number; retry: () => void; setPage: (n: number) => void }) {
   const [data, setData] = useState<Page>()
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -60,33 +58,37 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
         setData(next)
         if (next.rows.some(needsPolling))
           timer = window.setTimeout(() => void check(next), id ? 10000 : 30000)
-      } catch {
-        if (!signal.aborted) setFailed(true)
+      } catch (cause) {
+        if (!signal.aborted) setError(readError(cause))
       }
     }
     void check()
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [api, id, page])
 
-  if (failed) return <FeedbackState kind="error" title="Results unavailable"
-    message="Check your connection and assignment access." action={{ label: 'Try again', onClick: retry }} />
+  if (error) return <FeedbackState kind="error" title="Results unavailable"
+    message={error} action={{ label: 'Try again', onClick: retry }} />
   if (!data) return <FeedbackState kind="loading" title="Loading your results" message="Checking the latest publication status." />
   const { rows, pages } = data
   if (id) {
-    const { title, deadline_at, view } = rows[0]
+    const { title, deadline_at, view, error: resultError } = rows[0]
     return <div className="student-result-v2">
       <Panel title={title} description={'Delivery ID · ' + deliveryCode(id) + ' · Due ' + formatDateTime(deadline_at)}
         action={<Link className="text-link" to={'/student/assignments/' + id}>Open assignment</Link>}>
-        <p role="status">{view.label}</p>
+        {resultError
+          ? <FeedbackState kind="error" title={view.label} message={resultError} />
+          : <p role="status">{view.label}</p>}
         {view.score !== undefined && <p className="published-score">{view.score} / 10</p>}
       </Panel>
       {view.score !== undefined && <>
         <Panel title="Lecturer feedback"><p>{view.teacher?.trim() || 'No comment from your lecturer.'}</p></Panel>
-        <Panel title="AI feedback"><p>{view.ai}</p></Panel>
+        <Panel title="Simulated AI feedback"><p>{view.ai}</p></Panel>
       </>}
     </div>
   }
   return <Panel title="Assignment results" action={<Link className="text-link" to="/student/assignments">My assignments</Link>}>
+    {rows.some(row => row.error) &&
+      <p role="alert">Some results could not be loaded. Refresh results to try again.</p>}
     <DataTable rows={rows} getRowKey={row => row.id}
       emptyTitle="No assignments yet" emptyMessage="Results will appear here when your lecturer assigns work."
       columns={[
@@ -96,7 +98,7 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
             <span className="table-subtext">Delivery ID · {deliveryCode(row.id)}</span></> },
         { key: 'due', label: 'Due date', render: row => formatDateTime(row.deadline_at) },
         { key: 'status', label: 'Status', render: row => row.view.label },
-        { key: 'score', label: 'Final score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
+        { key: 'score', label: 'Published score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
       ]} />
     <Pages page={data.page} pages={pages} setPage={setPage} />
   </Panel>

@@ -50,7 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const withClasses = !showClasses ? baseGroups : baseGroups.map((group, index) =>
     index === 0 ? { ...group, items: [...group.items, {
       label: role === 'lecturer' ? 'Classrooms' : workspace === 'v2' ? 'Join class' : 'My classes', to: '/' + role + '/classes', icon: '▥',
-    }, ...(mode === 'mock' && role === 'lecturer' ? [{ label: 'Class deliveries', to: '/lecturer/deliveries', icon: '▧' }] : [])] } : group)
+    }, ...(role === 'lecturer' ? [{ label: 'Class deliveries', to: '/lecturer/deliveries', icon: '▧' }] : [])] } : group)
 
   const groups = workspace !== 'v2' ? withClasses : withClasses.map(group => ({
     ...group, items: group.items.filter(item => item.to !== '/student/join' && item.to !== '/lecturer/batch-upload'),
@@ -73,14 +73,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     </section>)}
   </nav>
   return (
-    <div className="app-root" data-theme={isDark ? 'dark' : 'light'}>
+    <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
       <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
       <header className="topbar">
         <button className="menu-trigger button button-secondary" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
           onClick={() => drawer.current?.showModal()}>Menu</button>
         <Link aria-label="Codentity AI home" className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'TV5 · API v2' : 'Auth PoC API'}</span>
+          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'API v2 · Demo' : 'Auth PoC API'}</span>
           <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button"><span aria-hidden="true">{isDark ? '☀' : '◐'}</span><span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span></button>
           <button className="button button-secondary logout-button" disabled={loading} onClick={handleLogout} type="button">Log out</button>
         </div>

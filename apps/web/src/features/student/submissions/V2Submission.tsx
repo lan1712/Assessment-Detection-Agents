@@ -3,7 +3,8 @@ import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link } from 'react-router'
 import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError } from '../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../shared/api/errors.ts'
+import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import type { Receipt } from '../../../shared/api/v2/types.ts'
 import { loadSubmission } from './loadSubmission.ts'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
@@ -42,15 +43,16 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
       setData(result)
     }).catch(cause => {
       if (!signal.aborted) setError(cause instanceof ApiError && cause.code === 'NOT_OPEN'
-        ? 'This assignment is not open yet.' : 'Cannot verify assignment access or submission status.')
+        ? 'This assignment is not open yet.' : readError(cause))
     })
     return () => controller.abort()
   }, [api, id, userId, attempt])
   const refresh = () => retry(n => n + 1)
   return <>
     <Link className="text-link" to="/student/assignments">Back to my assignments</Link>
-    {error ? <p role="alert">{error} <button className="button button-secondary" onClick={refresh}>Refresh</button></p>
-      : !data ? <p role="status">Checking submission status…</p>
+    {error ? <FeedbackState kind="error" title="Assignment unavailable" message={error}
+        action={{ label: 'Refresh', onClick: refresh }} />
+      : !data ? <FeedbackState kind="loading" title="Opening assignment" message="Checking submission status…" />
       : <>
         <PageHeader title={data.problem.title} description={'Due ' + formatDateTime(data.row.deadline_at)} />
         <div className="solution-workspace">
@@ -175,7 +177,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError('Simulation failed.')
         if (result.status === 'DONE') {
-          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput('Output: ' + result.output)
+          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output || 'No output.')
           if (action === 'RUN_TEST' && result.passed !== undefined)
             return setTests('Public tests passed: ' + percentage(result.passed, result.total))
           return setError('Unexpected simulation result.')
@@ -227,7 +229,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
   </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
-      <span className="solution-mode">Mock simulation only. Runs match sum samples without executing code.</span>
+      <span className="solution-mode">This demo accepts only sample solutions for the sum problem. It does not execute your code.</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
@@ -268,8 +270,8 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
         <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
           setInput(event.target.value); setOutput('')
         }} /></label>
-        <div>Output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
-        <div>Test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
+        <div>Simulated output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
+        <div>Simulated test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
       </div>
       <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>

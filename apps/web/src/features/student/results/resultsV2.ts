@@ -1,5 +1,5 @@
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError } from '../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../shared/api/errors.ts'
 import type { Delivery, StudentResult } from '../../../shared/api/v2/types.ts'
 
 const labels: Record<Exclude<StudentResult['status'], 'PUBLISHED'>, string> = {
@@ -22,7 +22,7 @@ export function resultView(result: StudentResult): View {
   return { label: 'Published', score: result.final_score, ai: result.ai_feedback, teacher: result.teacher_feedback }
 }
 
-type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; scheduled?: boolean; terminal?: boolean }
+type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; scheduled?: boolean; terminal?: boolean; error?: string }
 export function needsPolling(row: ResultRow) {
   return !row.scheduled && !row.terminal
 }
@@ -31,11 +31,13 @@ type Reads = Pick<V2Client, 'myDeliveries' | 'myResult' | 'openAssignment'>
 async function readView(api: Pick<Reads, 'myResult'>, id: string, signal: AbortSignal) {
   try {
     const result = await api.myResult(id, signal)
-    return { view: resultView(result), terminal: result.status === 'PUBLISHED' || result.status === 'FAILED' }
+    return { view: resultView(result), error: undefined, terminal: result.status === 'PUBLISHED' || result.status === 'FAILED' }
   }
   catch (error) {
-    return { terminal: false, view: { label: error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
-      ? 'Not submitted' : 'Result unavailable' } }
+    // Only a confirmed pending submission should schedule another read.
+    const missing = error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
+    return { terminal: true, error: missing ? undefined : readError(error),
+      view: { label: missing ? 'Not submitted' : 'Result unavailable' } }
   }
 }
 
@@ -65,7 +67,7 @@ export async function readPage(api: Reads, id: string | undefined, requested: nu
   const deliveries = await api.myDeliveries(signal)
   signal.throwIfAborted()
   const items = id ? deliveries.filter(row => row.id === id) : deliveries
-  if (id && !items.length) throw new Error('Unknown delivery')
+  if (id && !items.length) throw new ApiError('Unknown delivery', 404)
   const pages = Math.max(1, Math.ceil(items.length / pageSize))
   const page = Math.min(pages, Math.max(1, requested))
   const visible = items.slice((page - 1) * pageSize, page * pageSize)

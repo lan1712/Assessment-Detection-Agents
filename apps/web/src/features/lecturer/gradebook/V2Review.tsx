@@ -8,7 +8,7 @@ import { validRange } from '../similarity.ts'
 import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError } from '../assignments/v2/model.ts'
 import './review.css'
-import { statusLabel } from './grading.ts'
+import { publicationLabel, statusLabel } from './grading.ts'
 import { canHold, comparison, lineCount, publishBlock, reviewBody, revokeBody, type Draft } from './reviewModel.ts'
 
 type Props = {
@@ -50,10 +50,11 @@ export function V2Review({ api, delivery, row, rows, refresh }: Props) {
     (invalidPeer ? 'Check the comparison source and line references.' : '')
 
   return <>
-    <Panel title={'Review · ' + row.student_code} description={statusLabel[row.status] + ' · Risk: ' + (row.risk ?? 'Not assessed')}>
-      <p>Proposed score: <strong>{row.proposed_score ?? '—'}</strong> · Published score: <strong>{published ? row.final_score ?? '—' : '—'}</strong></p>
+    <Panel title={'Review · ' + row.student_code} description={statusLabel[row.status] + ' · Simulated risk: ' + (row.risk ?? 'Not assessed')}>
+      <p>Simulated proposal: <strong>{row.proposed_score ?? '—'}</strong> · Published score: <strong>{published ? row.final_score ?? '—' : '—'}</strong></p>
+      {published && <span className="table-subtext">{publicationLabel(row)}</span>}
     </Panel>
-    <Panel title="Similarity" description="Mock evidence. A match alone does not establish misconduct.">
+    <Panel title="Similarity" description="Percentages and highlighted lines are simulated. They do not establish misconduct.">
       {scan.error ? <p role="alert">Similarity unavailable. Refresh the gradebook.</p>
         : !scan.value ? <p role="status">Checking similarity…</p>
         : scan.value.availability === 'UNAVAILABLE' ? <p>{scan.value.reason === 'NO_PEER'
@@ -77,7 +78,7 @@ export function V2Review({ api, delivery, row, rows, refresh }: Props) {
       {match && (other && !invalidPeer ? <Code row={match.peer} source={other} ranges={match.other} peer />
         : <p role="status">{peer.error || other ? 'Comparison evidence unavailable.' : 'Loading comparison…'}</p>)}
     </div>
-    <Panel title="Viva questions" description="Lecturer only · Mock oral review">
+    <Panel title="Viva questions" description="Lecturer only · Sample questions and expected answers for the oral review.">
       {!high ? <p>{row.risk || row.reason === 'NO_PEER' ? 'Viva is not required.' : 'Waiting for risk assessment.'}</p>
         : viva.error ? <p role="alert">Viva evidence is incomplete or unavailable. Refresh the gradebook.</p>
         : !viva.value ? <p role="status">Loading questions…</p>

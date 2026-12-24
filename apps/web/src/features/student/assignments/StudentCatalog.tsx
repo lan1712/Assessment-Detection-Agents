@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
+import { readError } from '../../../shared/api/errors.ts'
 import { pageOf, Pages, useListQuery } from '../../../shared/assignmentSearch.tsx'
 import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
@@ -22,17 +23,17 @@ const tones = { ready: 'info', submitted: 'positive', closed: 'neutral', schedul
 
 export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
   const [rows, setRows] = useState<Entry[]>()
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
   const [version, refresh] = useState(0)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    setFailed(false)
+    setError('')
     setRows(undefined)
     void api.myDeliveries(signal).then(list => catalog(api, list, signal)).then(entries => {
       if (!signal.aborted) { setNow(Date.now()); setRows(entries) }
-    }).catch(() => { if (!signal.aborted) setFailed(true) })
+    }).catch(cause => { if (!signal.aborted) setError(readError(cause)) })
     return () => controller.abort()
   }, [api, version])
   useEffect(() => {
@@ -53,27 +54,30 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
   const ready = selectRows(rows ?? [], '', 'ready', now)
   const visible = overview ? ready.slice(0, 3) : selectRows(rows ?? [], query.search, submit ? 'ready' : filter, now)
   const page = pageOf(visible, query.requested, 8)
-  const unknown = rows?.some(row => state(row, now) === 'unknown')
+  const unknown = rows?.some(row => row.submitted === undefined && state(row, now) !== 'scheduled')
+  const unverifiedOpen = rows?.some(row => state(row, now) === 'unknown')
+  const incomplete = !visible.length && !query.search &&
+    (overview || submit || filter === 'ready' ? unverifiedOpen : filter === 'submitted' && unknown)
   const searching = !!query.search || (!submit && filter !== 'all')
   const [title, description] = screens[view]
   return <>
     <PageHeader eyebrow="Student workspace" title={title} description={description}
       action={<div className="dashboard-actions">
-        <button className="button button-secondary" disabled={!rows && !failed} onClick={() => refresh(n => n + 1)}>Refresh</button>
+        <button className="button button-secondary" disabled={!rows && !error} onClick={() => refresh(n => n + 1)}>Refresh</button>
         <Link className="button button-primary" to="/student/classes">Join class</Link>
       </div>} />
     {overview && rows && <div className="metric-grid metric-grid-three">
       <MetricCard label="All assignments" value={rows.length} />
-      <MetricCard label="To submit" value={ready.length} tone="accent" />
-      <MetricCard label="Submitted" value={rows.filter(row => row.submitted).length} />
+        <MetricCard label="To submit" value={unverifiedOpen ? '—' : ready.length} tone="accent" />
+        <MetricCard label="Submitted" value={unknown ? '—' : rows.filter(row => row.submitted).length} />
     </div>}
     <Panel title={overview ? 'Due next' : submit ? 'Ready to submit' : 'All assignments'}
       action={view === 'assignments' ? <Link className="text-link" to="/student/submit">Submit solution</Link>
         : <Link className="text-link" to="/student/assignments">View all assignments</Link>}>
-      {failed ? <FeedbackState kind="error" title="Assignments unavailable" message="Check your connection and refresh." />
+      {error ? <FeedbackState kind="error" title="Assignments unavailable" message={error} />
         : !rows ? <FeedbackState kind="loading" title="Loading assignments" message="Checking submission status…" />
         : <>
-          {unknown && <p role="status">Some submission statuses could not be verified. Refresh before submitting.</p>}
+          {unknown && !incomplete && <p role="status">Some submission statuses could not be verified. Refresh before submitting.</p>}
           {!overview && <div className="table-toolbar assignment-list-toolbar">
             <label className="field">Search assignments
               <input type="search" placeholder="Title or delivery ID" value={query.search} onChange={e => query.setSearch(e.target.value)} />
@@ -84,8 +88,10 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
               </select>
             </label>}
           </div>}
+          {incomplete ? <FeedbackState kind="error" title="Submission status unavailable"
+            message="Refresh to check which assignments are ready to submit." /> :
           <DataTable rows={page.items} getRowKey={item => item.id}
-            emptyTitle={searching ? 'No matches' : !rows.length ? 'No assignments yet' : 'No assignments due'}
+            emptyTitle={searching ? 'No matches' : !rows.length ? 'No assignments yet' : 'No assignments ready to submit'}
             emptyMessage={searching ? 'Try a different title or filter.' : !rows.length ? 'Join a class to receive assignments.' : 'Check all assignments for upcoming work or results.'}
             columns={[
               { key: 'title', label: 'Assignment', render: row => <>
@@ -104,7 +110,7 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
               { key: 'action', label: 'Action', render: row => row.submitted
                 ? <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
                 : state(row, now) === 'ready' ? <Link className="button button-secondary button-small" to={'/student/assignments/' + row.id}>Open editor</Link> : '—' },
-            ]} />
+            ]} />}
           <Pages page={page.page} pages={page.pages} setPage={query.setPage} />
         </>}
     </Panel>

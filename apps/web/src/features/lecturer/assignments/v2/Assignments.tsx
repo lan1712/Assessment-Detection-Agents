@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
-import type { RevisionSummary } from '../../../../shared/api/v2/types.ts'
+import type { RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
+import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
-import { DataTable } from '../../../../shared/components/DataTable.tsx'
+import { DataTable, type DataColumn } from '../../../../shared/components/DataTable.tsx'
 import { normalize } from '../../../../shared/normalize.ts'
+import { usePageActivity } from '../../../../shared/usePageActivity.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
 import { approvalIds, canReview } from './model.ts'
@@ -31,43 +33,94 @@ function Library({ api, userId }: Props & { userId: string }) {
     <PageHeader eyebrow="Lecturer workspace" title={match?.title ?? 'Assignments'}
       action={id ? <Link className="text-link" to="/lecturer/assignments">All assignments</Link>
         : <Link className="button button-primary" to="/lecturer/assignments/new">Create assignment</Link>} />
-    {error || (id && value && !match) ? <p role="alert" className="field-error">{error || 'Revision not found.'}
-      {' '}<button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>
-      : !rows ? <p role="status">Loading assignments…</p>
+    {error || (id && value && !match) ? <FeedbackState kind="error" title="Assignments unavailable"
+        message={error || 'Revision not found. Choose another revision from All assignments.'}
+        action={{ label: 'Refresh assignments', onClick: reload }} />
+      : !rows ? <FeedbackState kind="loading" title="Loading assignments" message="Checking revisions and approval status…" />
+      : match && params.get('view') === 'details'
+        ? <RevisionDetails key={match.revision_id} api={api} userId={userId} row={match} />
       : match ? <Revision key={match.revision_id} api={api} userId={userId} row={match} reload={reload} />
       : <Panel title="Assignment library" action={<button className="text-link" onClick={reload}>Refresh assignments</button>}>
           <label className="field">Search assignments<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          {search && <button className="text-link" onClick={() => setSearch('')}>Clear search</button>}
           <DataTable rows={rows} getRowKey={r => r.revision_id}
             emptyTitle={search ? 'No matches' : 'No assignments yet'} emptyMessage={search ? 'Try another title.' : 'Create a draft to get started.'}
             columns={[
               { key: 'title', label: 'Title', render: r => <Link className="text-link" to={'?revision=' + r.revision_id}>{r.title}</Link> },
               { key: 'version', label: 'Revision', render: r => 'v' + r.version + ' · ' + r.revision_id.slice(-6) },
               { key: 'state', label: 'Tests', render: r => r.approved ? 'Approved' : 'Draft' },
+              { key: 'details', label: 'Review', render: r => <Link className="text-link"
+                to={'?revision=' + r.revision_id + '&view=details'}>View details</Link> },
             ]} />
         </Panel>}
   </>
 }
 
-function Revision({ api, userId, row, reload }: Props & { userId: string; row: RevisionSummary; reload: () => void }) {
+const testColumns: DataColumn<TestDraft>[] = [
+  { key: 'type', label: 'Visibility', render: t => t.visibility },
+  { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
+  { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
+  // Staging #105 currently returns verified Mock cases and unverified Gemini proposals only.
+  { key: 'verified', label: 'Source / verification', render: t => t.verified ? 'Mock · Verified' : 'Gemini · Unverified' },
+]
+
+function useRevisionTests(api: V2Client, id: string) {
+  const read = useCallback((signal: AbortSignal) => api.listTests(id, signal), [api, id])
+  const tests = useList(read)
+  const activity = usePageActivity()
+  const refresh = tests.reload
+  useEffect(() => {
+    if (tests.value?.state !== 'PROCESSING' || activity !== 'active') return
+    const timer = window.setTimeout(refresh, 2500)
+    return () => clearTimeout(timer)
+  }, [tests.value, refresh, activity])
+  return tests
+}
+
+type RevisionProps = Props & { userId: string; row: RevisionSummary }
+
+function RevisionDetails({ api, userId, row }: RevisionProps) {
+  const id = row.revision_id
+  const [saved] = useState(() => revisionProgress(userId, id).read())
+  const form = saved?.form?.title.trim() === row.title ? saved.form : undefined
+  const { value, error, reload } = useRevisionTests(api, id)
+  const rows = value?.tests ?? []
+  const publicCount = rows.filter(t => t.visibility === 'PUBLIC').length
+  return <>
+    <div className="setup-actions">
+      <strong>Revision v{row.version} · {id.slice(-6)} · {row.approved ? 'Approved' : 'Draft'}</strong>
+      <Link className="text-link" to={'?revision=' + id}>Open assignment setup</Link>
+    </div>
+    <SavedDetails form={form} step={3} />
+    <Panel title={row.approved ? 'Approved test cases' : 'Draft test cases'} className="setup-summary"
+      description={value && value.state !== 'PROCESSING'
+        ? 'From server · ' + publicCount + ' public · ' + (rows.length - publicCount) + ' hidden' : undefined}
+      action={<button className="text-link" onClick={reload}>Refresh tests</button>}>
+      {error ? <p role="alert">{error}</p>
+        : !value || value.state === 'PROCESSING' ? <p role="status">{value ? 'Generating tests…' : 'Loading tests…'}</p>
+        : <>
+          {value.state === 'FAILED' && <p role="alert">Test generation failed. Showing the saved cases.</p>}
+          <DataTable rows={rows} getRowKey={t => t.id} columns={testColumns}
+            emptyTitle="No tests returned" emptyMessage="Check the test cases in assignment setup." />
+        </>}
+    </Panel>
+  </>
+}
+
+function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => void }) {
   const id = row.revision_id
   const [store] = useState(() => revisionProgress(userId, id))
   const [saved] = useState(store.read)
   const form = saved?.form?.title.trim() === row.title ? saved.form : undefined
   const [step, setStep] = useState(saved?.step ?? (row.approved ? 3 : 2))
   const [storageFailed, setStorageFailed] = useState(false)
-  const read = useCallback((signal: AbortSignal) => api.listTests(id, signal), [api, id])
-  const tests = useList(read)
+  const tests = useRevisionTests(api, id)
   const [ids, select] = useState<string[]>(row.approved ? [] : saved?.ids ?? [])
   const [count, setCount] = useState(4)
   const [generating, setGenerating] = useState<'Gemini' | 'Mock'>()
   const { busy, error, run, clear } = useAction()
   const state = tests.value?.state
   const refresh = tests.reload
-  useEffect(() => {
-    if (state !== 'PROCESSING') return
-    const timer = window.setTimeout(refresh, 2500)
-    return () => clearTimeout(timer)
-  }, [state, refresh])
   const rows = tests.value?.tests ?? []
   const remaining = Math.max(0, 10 - rows.length)
   const quantity = Math.min(count, remaining)
@@ -131,11 +184,7 @@ function Revision({ api, userId, row, reload }: Props & { userId: string; row: R
               </>)}
             <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet" emptyMessage="Generate tests to review the expected output."
               columns={[
-                { key: 'type', label: 'Visibility', render: t => t.visibility },
-                { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
-                { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
-                // Staging #105 currently returns verified Mock cases and unverified Gemini proposals only.
-                { key: 'verified', label: 'Source / verification', render: t => t.verified ? 'Mock · Verified' : 'Gemini · Unverified' },
+                ...testColumns,
                 { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : review ? 'Selected' : <div className="v2-actions">
                   <label><input type="checkbox" disabled={!t.verified || (!ids.includes(t.id) && ids.length >= 10)} checked={ids.includes(t.id)}
                     onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> Select</label>

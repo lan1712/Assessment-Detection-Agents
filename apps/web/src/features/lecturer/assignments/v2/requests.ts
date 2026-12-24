@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError } from '../../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../../shared/api/errors.ts'
 import { InputError } from './model.ts'
 
 export function useAction() {
@@ -29,7 +29,7 @@ export function useList<T>(read: (signal: AbortSignal) => Promise<T>) {
     setError('')
     void read(signal).then(next => {
       if (!signal.aborted) setValue(next)
-    }).catch(cause => { if (!signal.aborted) setError(message(cause)) })
+    }).catch(cause => { if (!signal.aborted) setError(readError(cause)) })
     return () => controller.abort()
   }, [read, version])
   return { value, error, reload: () => bump(n => n + 1) }

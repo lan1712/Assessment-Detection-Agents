@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useEffect, useState } from 'react'
-import { ApiError } from '../shared/api/errors.ts'
+import { readError } from '../shared/api/errors.ts'
 import { DataTable } from '../shared/components/DataTable.tsx'
 import { FeedbackState } from '../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../shared/components/PageHeader.tsx'
@@ -29,9 +29,7 @@ function LecturerOverview({ api }: { api: V2Client }) {
       if (!signal.aborted) setData(result)
     }).catch(cause => {
       if (signal.aborted) return
-      setError(cause instanceof ApiError && cause.status === 403
-        ? 'You do not have permission to view this list.'
-        : 'Could not load this list. Check your connection and try again.')
+      setError(readError(cause))
     })
     return () => controller.abort()
   }, [api, role, attempt])
