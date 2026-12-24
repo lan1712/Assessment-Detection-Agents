@@ -1,3 +1,4 @@
+import { judgeFixture } from './judge-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -44,6 +45,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
           compatibilityDate: '2026-01-01',
           modulesRoot: process.cwd(),
           d1Databases: ['DB'],
+          ...judgeFixture,
         },
       ],
       d1Persist: false,
@@ -346,7 +348,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
       { mode: 'RUN_TEST', language: 'cpp', source_code: src },
       i === 3 ? 422 : 202,
     )
-    if (i < 3) assert.equal((await actor(route + '/runs/' + run.run_id)).passed, 2)
+    if (i < 3) assert.equal((await actor(route + '/runs/' + run.run_id)).passed, 1)
     await actor(route + '/submissions', upload, i === 3 ? 422 : 201)
   }
   await teacher(

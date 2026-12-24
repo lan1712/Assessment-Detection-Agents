@@ -17,7 +17,7 @@ import {
 import { startRun, readRun } from './native-run.mjs'
 import { variant } from './simulation.mjs'
 import { classes, revisions, deliver, asDelivery } from './teaching.mjs'
-import { grade, board, runSample } from './grading.mjs'
+import { grade, board } from './grading.mjs'
 
 const studentRoutes = new Set([
   'POST /classes/join',
@@ -141,13 +141,7 @@ async function studentEndpoint(ctx, d) {
         user.id,
       ),
     )
-    if (run.mode === 'RUN_CODE') return readRun(ctx, run)
-    if (run.state !== 'DONE') return json({ status: run.state })
-    return json(
-      run.mode === 'RUN_TEST'
-        ? { status: 'DONE', passed: run.passed, total: run.total }
-        : { status: 'DONE', output: run.output },
-    )
+    return readRun(ctx, run)
   }
   check(d.status === 'OPEN' && now() < d.deadline_at, 'WINDOW_CLOSED', 409)
   const source = b.source_code
@@ -176,7 +170,7 @@ async function studentEndpoint(ctx, d) {
       422,
     )
   }
-  if (op.endsWith('/runs')) return b.mode === 'RUN_CODE' ? startRun(ctx, d) : runSample(ctx, d)
+  if (op.endsWith('/runs')) return startRun(ctx, d)
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id()
   const insert = q(

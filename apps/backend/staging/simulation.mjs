@@ -1,6 +1,6 @@
 // The staging simulator only compares strings. It never evaluates user code.
 import { samples, statement } from '../../../contracts/staging-samples.mjs'
-import { hash, check, id, now, fields } from './core.mjs'
+import { hash, id } from './core.mjs'
 const normalize = (source) => source.replaceAll('\r\n', '\n').trim()
 export function variant(problem, language, source) {
   if (![statement, 'Add two numbers.'].includes(problem)) return -1
@@ -12,40 +12,6 @@ function matchedCalculation(row, language) {
   const lines = row.source_code.replaceAll('\r\n', '\n').split('\n')
   const index = lines.findIndex(line => /print\(|std::cout/.test(line))
   return index < 0 ? [] : [{ from_line: index + 1, to_line: index + 1 }]
-}
-export async function runSample(ctx, d) {
-  const { q, one, save, body: b } = ctx
-  fields(b, 'language source_code mode')
-  check(b.mode === 'RUN_TEST')
-  check(variant(d.statement, b.language, b.source_code) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
-  const count = (
-    await one(
-      "SELECT count(*) n FROM tests WHERE revision_id=? AND selected=1 AND visibility='PUBLIC'",
-      d.revision_id,
-    )
-  ).n
-  const rid = id()
-  return save(
-    [
-      q(
-        `INSERT INTO runs SELECT ?,id,?,revision_id,?,?,NULL,?,?,'DONE',?,?,? FROM deliveries
- WHERE id=? AND status='OPEN' AND deadline_at>unixepoch()`,
-        rid,
-        ctx.user.id,
-        b.language,
-        b.mode,
-        null,
-        now() + 900,
-        null,
-        count,
-        count,
-        d.id,
-      ),
-    ],
-    { run_id: rid },
-    202,
-    rid,
-  )
 }
 export async function processBatch(ctx, batch) {
   const { q, all, db } = ctx

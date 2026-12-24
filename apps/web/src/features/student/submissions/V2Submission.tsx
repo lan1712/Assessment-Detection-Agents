@@ -3,7 +3,7 @@ import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link } from 'react-router'
 import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError, readbackError } from '../../../shared/api/errors.ts'
+import { ApiError, readError, readbackError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import type { Receipt } from '../../../shared/api/v2/types.ts'
 import { loadSubmission } from './loadSubmission.ts'
@@ -21,6 +21,7 @@ import { type EditsByLanguage, canSubmit, extension, percentage, readSolution, s
 const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
 const runErrors = new Map([
+  ['PUBLIC_TESTS_UNAVAILABLE', 'Public tests are unavailable. Ask your instructor to check the assignment.'],
   ['LIMIT_REACHED', 'Run limit reached. Wait a minute before running again.'],
   ['EXECUTION_DISABLED', 'Native Judge is locked. Ask your instructor to open a test session.'],
   ['JUDGE_UNAVAILABLE', 'Native Judge is unavailable. Try again later.'],
@@ -181,7 +182,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
-    setBusy(submit ? 'Submitting…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Simulating public tests…')
+    setBusy(submit ? 'Submitting…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…')
     try {
       const key = crypto.randomUUID()
       if (submit) {
@@ -193,13 +194,13 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       }
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
         ? { language, source_code, mode: action, input } : { language, source_code, mode: action }, key)
-      for (let i = 0; i < (action === 'RUN_CODE' ? 75 : 15) && !signal.aborted; i++) {
+      for (let i = 0; i < 75 && !signal.aborted; i++) {
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError(runErrors.get(result.error_code ?? '') ?? 'Run failed.')
         if (result.status === 'DONE') {
           if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output || 'No output.')
           if (action === 'RUN_TEST' && result.passed !== undefined)
-            return setTests('Public tests passed: ' + percentage(result.passed, result.total))
+            return setTests('Passed ' + result.passed + '/' + result.total + ' (' + percentage(result.passed, result.total) + ')')
           return setError('Unexpected run result.')
         }
         await new Promise(resolve => setTimeout(resolve, 800))
@@ -211,7 +212,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         setError('Only supported synthetic samples are accepted. Load a compatible sample.')
       else if (cause instanceof ApiError && cause.code === 'WINDOW_CLOSED') setOpen(false)
       else if (submit && (!(cause instanceof ApiError) || ![400, 422, 429].includes(cause.status))) setUncertain(true)
-      else if (action === 'RUN_CODE' && cause instanceof ApiError)
+      else if (!submit && cause instanceof ApiError)
         setError(runErrors.get(cause.code ?? '') ?? readError(cause))
       else setError('Request failed. Check your input and try again.')
     } finally {
@@ -248,7 +249,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
-      <span className="solution-mode">Run code uses Native Judge for the sum samples during an open test session. Public tests and grading are simulated.</span>
+      <span className="solution-mode">Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Grading is simulated.</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
@@ -290,7 +291,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
           setInput(event.target.value); setOutput(''); setError('')
         }} /></label>
         <div>Standard output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
-        <div>Simulated test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
+        <div>Public test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
       </div>
       <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>

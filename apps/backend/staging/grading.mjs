@@ -1,6 +1,5 @@
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
-import { processBatch, runSample } from './simulation.mjs'
-export { runSample }
+import { processBatch } from './simulation.mjs'
 const summary = (b) => ({
   delivery_id: b.delivery_id,
   batch_id: b.id,

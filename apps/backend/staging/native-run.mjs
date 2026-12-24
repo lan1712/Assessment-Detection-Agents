@@ -7,7 +7,34 @@ const failures = new Set(['COMPILE_ERROR', 'RUNTIME_ERROR', 'TIME_LIMIT', 'RESOU
 const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
 const unavailable = { status: 'FAILED', error_code: 'JUDGE_UNAVAILABLE' }
 
-async function requestJudge(judge, runId, body) {
+export async function publicCases(all, revisionId) {
+  const cases = await all(
+    'SELECT t.id test_case_id,t.input,t.expected_output FROM tests t JOIN revisions r ON r.id=t.revision_id ' +
+      "WHERE t.revision_id=? AND r.approved_at IS NOT NULL AND t.visibility='PUBLIC' AND t.selected=1 AND t.verified=1 ORDER BY t.ordinal LIMIT 31",
+    revisionId,
+  )
+  check(cases.length > 0 && cases.length <= 30, 'PUBLIC_TESTS_UNAVAILABLE', 409)
+  return cases
+}
+
+function testSummary(result, cases) {
+  if (
+    result.total !== cases.length ||
+    !Array.isArray(result.test_results) ||
+    result.test_results.length !== cases.length
+  )
+    return unknown
+  let passed = 0
+  for (const [index, test] of result.test_results.entries()) {
+    if (test?.test_case_id !== cases[index].test_case_id || !['AC', 'WA'].includes(test.verdict))
+      return unknown
+    if (test.verdict === 'AC') passed++
+  }
+  if (result.passed !== passed) return unknown
+  return { status: 'DONE', passed, total: cases.length }
+}
+
+async function requestJudge(judge, runId, cases, body) {
   const method = body ? 'POST' : 'GET'
   const url = 'http://judge.internal/internal/v1/runs' + (body ? '' : '/' + runId)
   const headers = { 'X-Internal-API-Key': judge.key, 'X-Request-ID': id() }
@@ -30,17 +57,18 @@ async function requestJudge(judge, runId, body) {
     result = await response.json()
   } catch {
     // The POST might have reached the sandbox. Only look up its original ID.
-    return body ? requestJudge(judge, runId) : unknown
+    return body ? requestJudge(judge, runId, cases) : unknown
   }
   if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
     return { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
   if (!response.ok) return body ? unavailable : unknown
-  if (result?.run_id !== runId || result.mode !== 'RUN_CODE') return unknown
+  if (result?.run_id !== runId || result.mode !== (cases ? 'RUN_TEST' : 'RUN_CODE')) return unknown
   if (result.status === 'PROCESSING' && [200, 202].includes(response.status))
     return { status: 'PROCESSING' }
   if (response.status !== 200) return unknown
   if (result.status === 'FAILED' && failures.has(result.error_code))
     return { status: 'FAILED', error_code: result.error_code }
+  if (cases) return result.status === 'DONE' ? testSummary(result, cases) : unknown
   if (
     result.status === 'DONE' &&
     typeof result.output === 'string' &&
@@ -52,51 +80,71 @@ async function requestJudge(judge, runId, body) {
 
 async function finish(ctx, runId, result) {
   if (result.status === 'PROCESSING') return
-  // A failed run stores only a public error code in the existing result column.
-  await ctx
-    .q(
-      "UPDATE runs SET state=?,output=? WHERE id=? AND student_id=? AND state='PROCESSING'",
-      result.status,
-      result.output ?? result.error_code,
-      runId,
-      ctx.user.id,
-    )
-    .run()
+  const update = ctx.q(
+    "UPDATE runs SET state=?,output=?,passed=?,total=? WHERE id=? AND student_id=? AND state='PROCESSING'",
+    result.status,
+    result.output ?? null,
+    result.passed ?? null,
+    result.total ?? null,
+    runId,
+    ctx.user.id,
+  )
+  if (result.status === 'FAILED') {
+    // RUN_TEST cannot store output. Record only a public error on the transition to FAILED.
+    const eventId = id()
+    await ctx.db.batch([
+      update,
+      ctx.q(
+        'INSERT INTO events SELECT ?,?,?,?,unixepoch(),? WHERE changes()=1',
+        eventId,
+        ctx.user.id,
+        runId,
+        'RUN_FAILED:' + result.error_code,
+        eventId,
+      ),
+    ])
+  } else await update.run()
 }
 
 export async function startRun(ctx, delivery) {
   const { body, judge, user, q, one } = ctx
-  fields(body, 'language source_code mode input')
+  const testing = body.mode === 'RUN_TEST'
+  check(testing || body.mode === 'RUN_CODE')
+  fields(body, testing ? 'language source_code mode' : 'language source_code mode input')
   check(
     variant(delivery.statement, body.language, body.source_code) >= 0,
     'SYNTHETIC_SAMPLE_REQUIRED',
     422,
   )
-  check(
-    typeof body.input === 'string' &&
-      body.input.length <= 64 &&
-      /^-?\d{1,4}[ \t]+-?\d{1,4}$/.test(body.input.trim()) &&
-      body.input
-        .trim()
-        .split(/\s+/)
-        .every((n) => Math.abs(Number(n)) <= 1000),
-  )
+  if (!testing)
+    check(
+      typeof body.input === 'string' &&
+        body.input.length <= 64 &&
+        /^-?\d{1,4}[ \t]+-?\d{1,4}$/.test(body.input.trim()) &&
+        body.input
+          .trim()
+          .split(/\s+/)
+          .every((n) => Math.abs(Number(n)) <= 1000),
+    )
   check(judge?.service && judge.key, 'JUDGE_UNAVAILABLE', 503)
+  const cases = testing ? await publicCases(ctx.all, delivery.revision_id) : undefined
   const runId = id()
-  const recent =
-    "SELECT count(*) AS n FROM runs WHERE student_id=? AND mode='RUN_CODE' AND expires_at>unixepoch()+?"
+  const payload = JSON.stringify({ ...body, run_id: runId, test_cases: cases })
+  check(new TextEncoder().encode(payload).length <= 4 * 1024 * 1024, 'PAYLOAD_TOO_LARGE', 413)
+  const recent = 'SELECT count(*) AS n FROM runs WHERE student_id=? AND expires_at>unixepoch()+?'
   check((await one(recent, user.id, runLifetime - 60)).n < runsPerMinute, 'LIMIT_REACHED', 429)
   // Reserve the ID and idempotency record atomically before any external work.
   const insert = q(
     'INSERT INTO runs(id,delivery_id,student_id,revision_id,language,mode,input,expires_at,state) ' +
-      "SELECT ?,id,?,revision_id,?,'RUN_CODE',?,unixepoch()+?,'PROCESSING' FROM deliveries " +
+      "SELECT ?,id,?,revision_id,?,?,?,unixepoch()+?,'PROCESSING' FROM deliveries " +
       "WHERE id=? AND status='OPEN' AND deadline_at>unixepoch() AND (" +
       recent +
       ')<?',
     runId,
     user.id,
     body.language,
-    body.input,
+    body.mode,
+    body.input ?? null,
     runLifetime,
     delivery.id,
     user.id,
@@ -105,7 +153,7 @@ export async function startRun(ctx, delivery) {
   )
   const receipt = await ctx.save([insert], { run_id: runId }, 202, runId)
   if ((await receipt.clone().json()).run_id !== runId) return receipt
-  const result = await requestJudge(judge, runId, JSON.stringify({ ...body, run_id: runId }))
+  const result = await requestJudge(judge, runId, cases, payload)
   await finish(ctx, runId, result)
   return receipt
 }
@@ -115,20 +163,29 @@ export async function readRun(ctx, run) {
     // Allow the reserving request to reach Judge before a concurrent replay polls it.
     if (run.expires_at > run.checked_at + runLifetime - 2) return json({ status: 'PROCESSING' })
     check(ctx.judge?.service && ctx.judge.key, 'JUDGE_UNAVAILABLE', 503)
-    const result = await requestJudge(ctx.judge, run.id)
+    const cases = run.mode === 'RUN_TEST' ? await publicCases(ctx.all, run.revision_id) : undefined
+    const result = await requestJudge(ctx.judge, run.id, cases)
     // An early lookup may race a POST still waiting for the sandbox.
     if (result === unknown && run.expires_at > run.checked_at + runLifetime - 20)
       return json({ status: 'PROCESSING' })
     await finish(ctx, run.id, result)
     const current = await ctx.one(
-      'SELECT state,output FROM runs WHERE id=? AND student_id=?',
+      'SELECT state,mode,output,passed,total FROM runs WHERE id=? AND student_id=?',
       run.id,
       ctx.user.id,
     )
     check(current, 'NOT_FOUND', 404)
-    run = current
+    run = { ...run, ...current }
     if (run.state === 'PROCESSING') return json({ status: 'PROCESSING' })
   }
-  if (run.state === 'FAILED') return json({ status: 'FAILED', error_code: run.output })
+  if (run.state === 'FAILED') {
+    const failure = await ctx.one(
+      "SELECT action FROM events WHERE resource_id=? AND actor_id=? AND action GLOB 'RUN_FAILED:*' LIMIT 1",
+      run.id,
+      ctx.user.id,
+    )
+    return json({ status: 'FAILED', error_code: failure?.action.slice('RUN_FAILED:'.length) })
+  }
+  if (run.mode === 'RUN_TEST') return json({ status: 'DONE', passed: run.passed, total: run.total })
   return json({ status: 'DONE', output: run.output })
 }

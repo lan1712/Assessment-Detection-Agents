@@ -4,44 +4,51 @@ import { createWorker } from './worker.mjs'
 import { setup, revisionFixture, schedule } from './v14-test-support.mjs'
 import { samples, statement } from '../../../contracts/staging-samples.mjs'
 
+async function fixture(t) {
+  const s = setup()
+  t.after(s.close)
+  const revision = revisionFixture(s, { approved: false })
+  s.db.prepare('UPDATE revisions SET statement=? WHERE id=?').run(statement, revision)
+  s.db.prepare('INSERT INTO languages VALUES (?,?,?,?,?)').run(revision, 'python', 'SYNTHETIC', '', '[]')
+  s.db.prepare("UPDATE languages SET template='' WHERE revision_id=?").run(revision)
+  const add = s.db.prepare('INSERT INTO tests VALUES (?,?,?,?,?,?,?,?,?)')
+  add.run(crypto.randomUUID(), revision, 2, 'HIDDEN', 'hidden', 'secret', 'MOCK', 1, 1)
+  add.run(crypto.randomUUID(), revision, 3, 'PUBLIC', 'unselected', 'unused', 'MOCK', 1, 0)
+  add.run(crypto.randomUUID(), revision, 4, 'PUBLIC', '2 3', '5', 'MOCK', 1, 1)
+  s.db.prepare('UPDATE revisions SET approved_at=unixepoch() WHERE id=?').run(revision)
+  const classroom = await s.call('teacher', '/classes', {
+    method: 'POST',
+    body: { name: 'Synthetic' },
+  })
+  const delivery = await s.call('teacher', '/deliveries', {
+    method: 'POST',
+    body: { ...schedule(s, revision, classroom.body.id), student_codes: ['0001', '0002'] },
+  })
+  assert.equal(delivery.status, 201)
+  const totals = () =>
+    s.db
+      .prepare(
+        'SELECT (SELECT count(*) FROM submissions) AS submissions, (SELECT count(*) FROM jobs) AS jobs',
+      )
+      .get()
+  const before = totals()
+  const calls = []
+
+  const worker = createWorker()
+  const origin = 'https://local.example'
+  const url = origin + '/api/v2/deliveries/' + delivery.body.id + '/runs'
+  const headers = {
+    Origin: origin,
+    Authorization: 'Bearer ' + s.people.alice.token,
+    'Content-Type': 'application/json',
+    'Idempotency-Key': crypto.randomUUID(),
+  }
+  return { s, worker, headers, url, calls, before, totals }
+}
+
 for (const lookup of ['python', 'cpp', 'found', 'missing', 'wrong ID', 'closed', 'failed', 'pending']) {
   test('Native RUN_CODE: ' + lookup, async (t) => {
-    const s = setup()
-    t.after(s.close)
-    const revision = revisionFixture(s, { approved: false })
-    s.db.prepare('UPDATE revisions SET statement=? WHERE id=?').run(statement, revision)
-    s.db
-      .prepare('INSERT INTO languages VALUES (?,?,?,?,?)')
-      .run(revision, 'python', 'SYNTHETIC', '', '[]')
-    s.db.prepare("UPDATE languages SET template='' WHERE revision_id=?").run(revision)
-    s.db.prepare('UPDATE revisions SET approved_at=unixepoch() WHERE id=?').run(revision)
-    const classroom = await s.call('teacher', '/classes', {
-      method: 'POST',
-      body: { name: 'Synthetic' },
-    })
-    const delivery = await s.call('teacher', '/deliveries', {
-      method: 'POST',
-      body: { ...schedule(s, revision, classroom.body.id), student_codes: ['0001', '0002'] },
-    })
-    assert.equal(delivery.status, 201)
-    const totals = () =>
-      s.db
-        .prepare(
-          'SELECT (SELECT count(*) FROM submissions) AS submissions, (SELECT count(*) FROM jobs) AS jobs',
-        )
-        .get()
-    const before = totals()
-    const calls = []
-
-    const worker = createWorker()
-    const origin = 'https://local.example'
-    const url = origin + '/api/v2/deliveries/' + delivery.body.id + '/runs'
-    const headers = {
-      Origin: origin,
-      Authorization: 'Bearer ' + s.people.alice.token,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': crypto.randomUUID(),
-    }
+    const { s, worker, headers, url, calls, before, totals } = await fixture(t)
     const language = lookup === 'cpp' ? 'cpp' : 'python'
     const body = JSON.stringify({
       mode: 'RUN_CODE',
@@ -138,6 +145,85 @@ for (const lookup of ['python', 'cpp', 'found', 'missing', 'wrong ID', 'closed',
       s.advance(61)
       assert.equal((await post()).status, 202)
     }
+    assert.deepEqual(totals(), before)
+  })
+}
+
+for (const scenario of [
+  'cpp',
+  'python',
+  'lost',
+  'wrong order',
+  'wrong total',
+  'wrong passed',
+  'wrong mode',
+  'closed',
+  'timeout',
+]) {
+  test('Native RUN_TEST: ' + scenario, async (t) => {
+    const { s, worker, headers, url, calls, before, totals } = await fixture(t)
+    let payload
+    const env = {
+      DB: s.DB,
+      JUDGE_API_KEY: 'fixture',
+      JUDGE_PRIVATE: {
+        async fetch(path, init) {
+          calls.push(init.method)
+          if (init.method === 'POST') {
+            payload = JSON.parse(init.body)
+            if (scenario === 'lost') throw new TypeError('lost')
+            if (scenario === 'closed')
+              return Response.json({ error: 'EXECUTION_DISABLED' }, { status: 503 })
+          }
+          const { run_id, mode, test_cases } = payload
+          if (scenario === 'timeout')
+            return Response.json({ run_id, mode, status: 'FAILED', error_code: 'TIME_LIMIT' })
+          const test_results = test_cases.map(({ test_case_id }, i) => ({
+            test_case_id,
+            verdict: i ? 'WA' : 'AC',
+          }))
+          if (scenario === 'wrong order') test_results.reverse()
+          return Response.json({
+            run_id,
+            mode: scenario === 'wrong mode' ? 'RUN_CODE' : mode,
+            status: 'DONE',
+            passed: scenario === 'wrong passed' ? 2 : 1,
+            total: scenario === 'wrong total' ? 3 : 2,
+            test_results,
+          })
+        },
+      },
+    }
+    const language = scenario === 'cpp' ? 'cpp' : 'python'
+    const body = { mode: 'RUN_TEST', language, source_code: samples[language][0] }
+    const post = (data) =>
+      worker.fetch(new Request(url, { method: 'POST', headers, body: JSON.stringify(data) }), env)
+    assert.equal((await post({ ...body, test_cases: [] })).status, 400)
+    assert.equal((await post({ ...body, input: '1' })).status, 400)
+    const response = await post(body)
+    assert.equal(response.status, 202)
+    const { run_id } = await response.json()
+    assert.deepEqual(
+      payload.test_cases.map((c) => [c.input, c.expected_output]),
+      [
+        ['1', '1'],
+        ['2 3', '5'],
+      ],
+    )
+    assert.equal(payload.run_id, run_id)
+    assert.equal(payload.mode, 'RUN_TEST')
+    assert.equal(payload.language, language)
+    assert.equal(payload.input, undefined)
+    assert.deepEqual(await (await post(body)).json(), { run_id })
+    const result = await worker.fetch(new Request(url + '/' + run_id, { headers }), env)
+    const error = scenario.startsWith('wrong')
+      ? 'RUN_OUTCOME_UNKNOWN'
+      : { closed: 'EXECUTION_DISABLED', timeout: 'TIME_LIMIT' }[scenario]
+    assert.deepEqual(
+      await result.json(),
+      error ? { status: 'FAILED', error_code: error } : { status: 'DONE', passed: 1, total: 2 },
+    )
+    assert.deepEqual(calls, scenario === 'lost' ? ['POST', 'GET'] : ['POST'])
     assert.deepEqual(totals(), before)
   })
 }

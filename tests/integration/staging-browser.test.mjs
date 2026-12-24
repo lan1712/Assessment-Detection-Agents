@@ -1,3 +1,4 @@
+import { judgeFixture } from './judge-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -29,6 +30,7 @@ for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'd
           compatibilityDate: '2026-01-01',
           modulesRoot: process.cwd(),
           d1Databases: ['DB'],
+          ...judgeFixture,
         },
       ],
       d1Persist: false,
@@ -119,8 +121,8 @@ for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'd
   await s.reload()
   await s.getByLabel('Bài mẫu').selectOption('1')
   assert.match(await s.getByLabel('Mã nguồn').inputValue(), /a, b =/)
-  await click(s, 'Chạy thử Mock')
-  await see(s, '2/2 test')
+  await click(s, 'Chạy test công khai')
+  await see(s, '1/2 test')
   await click(s, 'Nộp bài')
   await see(s, 'Đã nhận bài')
   await s.reload()

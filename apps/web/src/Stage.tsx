@@ -774,11 +774,12 @@ function Student({ d, version, reload }: { d: Delivery; version: number; reload:
                   source_code: source,
                   mode: 'RUN_TEST',
                 })
-                const r = await call<{ passed: number; total: number }>(path + '/runs/' + run.run_id)
-                setNote('Mock · ' + r.passed + '/' + r.total + ' test công khai')
+                const r = await call<{ status: string; passed?: number; total?: number }>(path + '/runs/' + run.run_id)
+                setNote(r.status === 'DONE' ? r.passed + '/' + r.total + ' test công khai'
+                  : r.status === 'PROCESSING' ? 'Đang chạy test.' : 'Không thể hoàn tất lượt chạy trên Judge.')
               }}
             >
-              Chạy thử Mock
+              Chạy test công khai
             </Action>
             <Action
               disabled={!samples[lang].includes(source.replaceAll('\r\n', '\n').trim())}
@@ -824,8 +825,8 @@ export function Stage() {
       <aside>
         <b>MOCK · Chỉ dùng dữ liệu synthetic</b>
         <p>
-          Lớp và bài nộp được lưu trên D1. Judge, Similarity và điểm đều mô phỏng. Sinh test có nút
-          Gemini riêng. Không chạy mã. Chỉ dùng bài mẫu, không nhập dữ liệu thật.
+          Lớp và bài nộp được lưu trên D1. Chấm điểm và Similarity được mô phỏng. Sinh test có nút
+          Gemini riêng. Chạy test công khai qua Judge khi phiên thử được mở. Chỉ dùng bài mẫu, không nhập dữ liệu thật.
         </p>
       </aside>
       <Panel title={teacher ? 'Lớp học' : 'Tham gia lớp'} error={courses.error}>
