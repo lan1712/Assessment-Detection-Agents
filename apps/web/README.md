@@ -1,5 +1,16 @@
 # Codentity web
 
+## 37.3.44 · Assignment setup (TV5 API v2)
+
+Use the API v2 workspace, not Mock or Stage. **Assignment details → Rubric → Test cases → Review**:
+
+1. Enter a title, plain statement, languages and starter permissions. For a formatted draft, convert or restore the original text before continuing.
+2. Enter up to 12 criteria totaling 10. **Save draft & continue to Test cases** creates the server revision. If the response is lost, check All assignments first. A manual retry without edits reuses the request key, including after reload when tab storage works.
+3. Generate Mock tests and select 1–10 verified cases including a public one. Visibility comes from the API. Refreshing the test set clears the selection.
+4. Review the selected tests, then approve and assign to a class. Going back after saving shows a read-only copy, not an editable revision. The API currently returns revision summaries only, so details and rubric are available only in the original tab. If unavailable, the UI says so; server tests and delivery remain accessible.
+
+The tab retains the step and selection IDs by lecturer and revision, not hidden test content. F5 reloads tests from the API, never repeats writes, and stale selections cannot be approved. Logout clears local copies. Run `node --test tests/authoring-v2.test.mjs tests/demo-polish.test.mjs tests/problem-statement.test.mjs` for focused checks.
+
 ## 37.3.41 · CKEditor preview in Create assignment (API v2, #104)
 
 Under **Problem statement**, select **Edit with CKEditor**. The original plain text stays separate. Formatted content and the live Student preview are local to the lecturer's current tab; they are not a server revision. Reload restores the draft if tab storage is available. Discard, logout and session expiry remove it.

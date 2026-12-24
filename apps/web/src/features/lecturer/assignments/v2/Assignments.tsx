@@ -8,17 +8,19 @@ import { DataTable } from '../../../../shared/components/DataTable.tsx'
 import { normalize } from '../../../../shared/normalize.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
-import { approvalIds } from './model.ts'
+import { approvalIds, canReview } from './model.ts'
+import { revisionProgress } from './tabDraft.ts'
+import { SavedDetails, SetupSteps } from './SetupSteps.tsx'
 import { useAction, useList } from './requests.ts'
 import './author.css'
 
 type Props = { api: V2Client }
 
 export default function Assignments({ api, create, userId }: Props & { create: boolean; userId: string }) {
-  return create ? <Draft api={api} userId={userId} /> : <Library api={api} />
+  return create ? <Draft api={api} userId={userId} /> : <Library api={api} userId={userId} />
 }
 
-function Library({ api }: Props) {
+function Library({ api, userId }: Props & { userId: string }) {
   const [params] = useSearchParams()
   const [search, setSearch] = useState('')
   const { value, error, reload } = useList(api.listRevisions)
@@ -32,7 +34,7 @@ function Library({ api }: Props) {
     {error || (id && value && !match) ? <p role="alert" className="field-error">{error || 'Revision not found.'}
       {' '}<button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>
       : !rows ? <p role="status">Loading assignments…</p>
-      : match ? <Revision key={match.revision_id} api={api} row={match} reload={reload} />
+      : match ? <Revision key={match.revision_id} api={api} userId={userId} row={match} reload={reload} />
       : <Panel title="Assignment library" action={<button className="text-link" onClick={reload}>Refresh assignments</button>}>
           <label className="field">Search assignments<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <DataTable rows={rows} getRowKey={r => r.revision_id}
@@ -46,13 +48,19 @@ function Library({ api }: Props) {
   </>
 }
 
-function Revision({ api, row, reload }: Props & { row: RevisionSummary; reload: () => void }) {
+function Revision({ api, userId, row, reload }: Props & { userId: string; row: RevisionSummary; reload: () => void }) {
   const id = row.revision_id
+  const [store] = useState(() => revisionProgress(userId, id))
+  const [saved] = useState(store.read)
+  const form = saved?.form?.title.trim() === row.title ? saved.form : undefined
+  const [step, setStep] = useState(saved?.step ?? (row.approved ? 3 : 2))
+  const [storageFailed, setStorageFailed] = useState(false)
   const read = useCallback((signal: AbortSignal) => api.listTests(id, signal), [api, id])
   const tests = useList(read)
-  const [ids, select] = useState<string[]>([])
+  const [ids, select] = useState<string[]>(row.approved ? [] : saved?.ids ?? [])
   const [count, setCount] = useState(4)
-  const { busy, error, run } = useAction()
+  const [generating, setGenerating] = useState<'Gemini' | 'Mock'>()
+  const { busy, error, run, clear } = useAction()
   const state = tests.value?.state
   const refresh = tests.reload
   useEffect(() => {
@@ -61,41 +69,87 @@ function Revision({ api, row, reload }: Props & { row: RevisionSummary; reload: 
     return () => clearTimeout(timer)
   }, [state, refresh])
   const rows = tests.value?.tests ?? []
-  const selected = rows.filter(t => ids.includes(t.id))
-  const ready = selected.some(t => t.visibility === 'PUBLIC') && selected.length <= 10
-  function resetTests() { select([]); refresh() }
+  const remaining = Math.max(0, 10 - rows.length)
+  const quantity = Math.min(count, remaining)
+  const statement = form?.statement.trim()
+  function generate(provider: 'Gemini' | 'Mock') {
+    if (!Number.isInteger(quantity) || quantity < 1 || busy) return
+    if (provider === 'Gemini' && (!statement || !window.confirm(
+      'Confirm this synthetic statement contains no personal data, solutions or hidden tests. ' +
+      'Send it to Gemini for unverified proposals using free quota?\n\n' + statement
+    ))) return
+    void run(async () => {
+      setGenerating(provider)
+      try {
+        await api.generateTests(id, { count: quantity }, crypto.randomUUID(), provider === 'Gemini' ? statement : undefined)
+        refresh()
+      } finally {
+        setGenerating(undefined)
+      }
+    })
+  }
+  const selected = row.approved ? rows : rows.filter(t => ids.includes(t.id))
+  const ready = row.approved || canReview(state, rows, ids)
+  const review = step === 3
+  const stale = !row.approved && state === 'DONE' && (selected.length !== ids.length || selected.some(t => !t.verified))
+  useEffect(() => {
+    setStorageFailed(!store.save({ form, step, ids }))
+  }, [store, form, step, ids])
+  function go(next: number) {
+    if (busy || (next === 3 && !ready)) return
+    clear()
+    setStep(next)
+  }
+  function resetTests() { select([]); setStep(2); refresh() }
   return <>
-    <Panel title={'Test cases · v' + row.version + (row.approved ? ' · Approved' : ' · Draft')}
-      description={row.approved ? 'Approved tests are locked.' : 'Generate simulated tests, then select up to 10 verified cases including one public case.'}
+    <SetupSteps step={step} limit={ready ? 3 : 2} busy={busy} go={go} />
+    {storageFailed && <p role="status">This tab cannot store your progress. After reloading, recheck the test selection.</p>}
+    {review && <h2 className="setup-review">Review</h2>}
+    {step !== 2 && <SavedDetails form={form} step={step} />}
+    {step >= 2 && <Panel title={(review ? 'Selected tests · v' : 'Test cases · v') + row.version + (row.approved ? ' · Approved' : ' · Draft')}
+      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Select verified Mock tests including at least one public case. Gemini proposals cannot be approved.'}
       action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>Refresh tests</button>}>
       <fieldset className="v2-author" disabled={busy}>
         {tests.error ? <p role="alert">{tests.error}</p>
           : !state || state === 'PROCESSING' ? <p role="status">{state ? 'Generating tests…' : 'Loading tests…'}</p>
           : <>
             {state === 'FAILED' && <p role="alert">Test generation failed. Check the test set before generating again.</p>}
-            {!row.approved && <form className="v2-actions" onSubmit={e => {
-              e.preventDefault()
-              void run(async () => { await api.generateTests(id, { count }, crypto.randomUUID()); resetTests() })
-            }}>
-              <label className="field">Number of tests<input type="number" min={1} max={10} required value={count || ''}
-                onChange={e => setCount(Number(e.target.value))} /></label>
-              <button className="button button-secondary">Generate Mock tests</button>
-            </form>}
-            <DataTable rows={rows} getRowKey={r => r.id} emptyTitle="No tests yet" emptyMessage="Generate tests to review the expected output."
+            {(stale || (review && !ready)) && <p role="alert">The selection is no longer valid. Refresh tests and select verified cases again.</p>}
+            {!review && !row.approved && (remaining === 0
+              ? <p role="status">Draft full. Delete a test to generate more.</p>
+              : <>
+                <div className="v2-actions">
+                  <label className="field">Number of tests<input type="number" min={1} max={remaining} required value={quantity || ''}
+                    onChange={e => setCount(Number(e.target.value))} /></label>
+                  <button type="button" className="button button-secondary" disabled={!Number.isInteger(quantity) || quantity < 1}
+                    onClick={() => generate('Mock')}>Generate Mock tests</button>
+                  <button type="button" className="button button-secondary" disabled={!statement || !Number.isInteger(quantity) || quantity < 1}
+                    onClick={() => generate('Gemini')}>Generate with Gemini</button>
+                </div>
+                {!statement && <p>Gemini requires the saved statement. Open this revision in the tab where you created it.</p>}
+                {generating && <p role="status">Generating tests with {generating}…</p>}
+              </>)}
+            <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet" emptyMessage="Generate tests to review the expected output."
               columns={[
                 { key: 'type', label: 'Visibility', render: t => t.visibility },
                 { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
                 { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
-                { key: 'verified', label: 'Verification', render: t => t.verified ? 'Verified' : 'Not verified' },
-                { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : <div className="v2-actions">
-                  <label><input type="checkbox" disabled={!t.verified} checked={ids.includes(t.id)}
+                // Staging #105 currently returns verified Mock cases and unverified Gemini proposals only.
+                { key: 'verified', label: 'Source / verification', render: t => t.verified ? 'Mock · Verified' : 'Gemini · Unverified' },
+                { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : review ? 'Selected' : <div className="v2-actions">
+                  <label><input type="checkbox" disabled={!t.verified || (!ids.includes(t.id) && ids.length >= 10)} checked={ids.includes(t.id)}
                     onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> Select</label>
                   <button type="button" className="text-link" onClick={() => {
-                    if (window.confirm('Delete this draft test?')) void run(async () => { await api.dropTest(id, t.id); resetTests() })
+                    if (window.confirm('Delete this draft test?')) void run(async () => {
+                      await api.dropTest(id, t.id)
+                      select(current => current.filter(value => value !== t.id))
+                      refresh()
+                    })
                   }}>Delete</button>
                 </div> },
               ]} />
-            {!row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => {
+            {!review && !row.approved && <p role="status">{selected.length} / 10 selected · {selected.some(t => t.visibility === 'PUBLIC') ? 'Public test included' : 'Select at least one public test'}</p>}
+            {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => {
               if (!window.confirm('Approve the selected tests and lock this revision?')) return
               void run(async () => {
                 await api.approveTests(id, { test_ids: approvalIds(rows, ids) }, crypto.randomUUID())
@@ -105,7 +159,12 @@ function Revision({ api, row, reload }: Props & { row: RevisionSummary; reload: 
           </>}
         {error && <p className="field-error" role="alert">{error} <button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>}
       </fieldset>
-    </Panel>
-    {row.approved && <DeliveryForm api={api} revision={id} />}
+    </Panel>}
+    <div className="setup-actions">
+      {step > 0 && <button type="button" disabled={busy} className="button button-secondary" onClick={() => go(step - 1)}>Back</button>}
+      {!review && <button type="button" className="button button-primary" disabled={busy || (step === 2 && !ready)}
+        onClick={() => go(step + 1)}>Next: {['Rubric', 'Test cases', 'Review'][step]}</button>}
+    </div>
+    {review && row.approved && <DeliveryForm api={api} revision={id} />}
   </>
 }

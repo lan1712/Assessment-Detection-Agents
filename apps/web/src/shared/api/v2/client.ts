@@ -72,8 +72,20 @@ export function createV2Client(token: string) {
 
     listRevisions: (signal?: AbortSignal) => get<V.RevisionSummary[]>('/revisions', signal).then(decode.revisions),
     createRevision: (body: V.CreateRevision, key: string) => post<V.RevisionIdentity>('/revisions', key, body).then(decode.revision),
-    generateTests: (id: string, body: { count: number }, key: string) =>
-      post<{ task_id: string }>(revision(id) + '/test-drafts', key, body).then(decode.task),
+    generateTests: (id: string, body: { count: number }, key: string, syntheticStatement?: string) => {
+      const path = revision(id) + '/test-drafts'
+      return exclusiveWrite(token, path, async () => {
+        if (syntheticStatement === undefined) return post(path, key, body).then(decode.task)
+        const text = syntheticStatement.trim()
+        if (!text) throw new Error('A confirmed synthetic statement is required.')
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+        const approval = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+        return apiRequest('/api/v2' + path, {
+          token, method: 'POST', body, cache: 'no-store',
+          headers: { 'Idempotency-Key': uuid(key), 'X-Gemini-Synthetic': approval },
+        }).then(decode.task)
+      })
+    },
     listTests: (id: string, signal?: AbortSignal) => get<V.TestList>(revision(id) + '/tests', signal).then(decode.tests),
     dropTest: (id: string, testId: string) =>
       request<{ removed: boolean }>(revision(id) + '/tests/' + uuid(testId), 'DELETE').then(decode.removal),

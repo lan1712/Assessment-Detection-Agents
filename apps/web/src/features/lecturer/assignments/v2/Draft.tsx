@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type SetStateAction } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { Language } from '../../../../shared/api/v2/types.ts'
@@ -7,10 +7,11 @@ import { Panel } from '../../../../shared/components/Panel.tsx'
 import { ProblemPreview } from '../../../../shared/components/problem-editor/ProblemPreview.tsx'
 import { plainStatement, statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
 import { useLeaveWarning } from '../../../../shared/hooks/useLeaveWarning.ts'
-import { blankDraft, tabDraft } from './tabDraft.ts'
+import { blankDraft, revisionProgress, tabDraft, type Form } from './tabDraft.ts'
+import { SetupSteps } from './SetupSteps.tsx'
 import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
 import { statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
-import { draftBody, type Starter } from './model.ts'
+import { draftBody, draftDetails, type Starter } from './model.ts'
 import { useAction } from './requests.ts'
 
 const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
@@ -20,13 +21,30 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const navigate = useNavigate()
   const [store] = useState(() => tabDraft(userId))
   const [restored] = useState(store.read)
-  const [form, setForm] = useState(() => restored ?? blankDraft())
+  const [form, setDraft] = useState(() => restored ?? blankDraft())
   const { title, statement, richHtml, rubric, options } = form
   const [failed, setFailed] = useState(false)
   const [savedId, setSavedId] = useState('')
   const [generation, resetEditors] = useState(0)
   const mounted = useRef(false)
   const { busy, error, run, clear } = useAction()
+  const step = form.rubricStep ? 1 : 0
+  const enabled = options.filter(o => o.enabled)
+  // Only edits start a new save intent. Moving between steps and F5 keep the key.
+  function setForm(change: SetStateAction<Form>) {
+    clear()
+    setDraft(prev => {
+      const next = typeof change === 'function' ? change(prev) : change
+      return next === prev ? prev : { ...next, saveKey: undefined }
+    })
+  }
+  function go(next: number) {
+    if (step === next || busy || richHtml !== undefined) return
+    void run(async () => {
+      if (next === 1) draftDetails(title, statement, enabled)
+      setDraft({ ...form, rubricStep: next === 1 })
+    })
+  }
   const dirty = !savedId && JSON.stringify(form) !== JSON.stringify(blankDraft())
   const warning = failed ? 'Your draft could not be stored. Leave and lose your changes?'
     : 'Leave this assignment? Your draft is saved only in this tab.'
@@ -48,16 +66,30 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   }
   return <>
     <PageHeader eyebrow="Lecturer workspace" title="Create assignment"
-      description="Save a draft, verify its tests, then assign it to a class."
+      description="Set up the assignment, review its tests, then assign it to a class."
       action={<Link className="text-link" to="/lecturer/assignments">All assignments</Link>} />
+    <SetupSteps step={step} limit={richHtml === undefined ? 1 : 0} busy={busy} go={go} />
     <form onSubmit={event => {
       event.preventDefault()
       // The staging Worker only accepts TEXT. Never submit the old text behind the editor.
       if (richHtml !== undefined) return
+      if (step === 0) return go(1)
       void run(async () => {
-        const body = draftBody(title, statement, options.filter(o => o.enabled), rubric)
-        const saved = await api.createRevision(body, crypto.randomUUID())
-        if (mounted.current) setSavedId(saved.revision_id)
+        const body = draftBody(title, statement, enabled, rubric)
+        const key = form.saveKey ?? crypto.randomUUID()
+        if (!form.saveKey) {
+          const pending = { ...form, saveKey: key }
+          store.save(pending)
+          setDraft(pending)
+        }
+        const saved = await api.createRevision(body, key)
+        if (mounted.current) {
+          revisionProgress(userId, saved.revision_id).save({
+            form: { ...form, saveKey: undefined, options: options.map(o => o.enabled ? o : { ...o, template: '', ranges: '' }) },
+            step: 2, ids: [],
+          })
+          setSavedId(saved.revision_id)
+        }
       })
     }}>
       <fieldset className="v2-author" disabled={busy || !!savedId}>
@@ -69,11 +101,11 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
             if (window.confirm('Discard this local draft and start over?')) {
               setForm(blankDraft())
               resetEditors(n => n + 1)
-              clear()
             }
           }}>Discard local draft</button>
         </div>}
-        <Panel title="Problem statement" description={richHtml === undefined
+        {step === 0 ? <>
+        <Panel title="Assignment details" description={richHtml === undefined
           ? 'The staging simulator can deliver only the sum problem.'
           : 'Formatted drafts stay in this tab. Convert to plain text before saving to the server.'}
           action={richHtml === undefined && <button type="button" className="button button-secondary" onClick={() => {
@@ -82,7 +114,7 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
           }}>Use sum sample</button>}>
           <label className="field">Title<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
           {richHtml === undefined ? <>
-            <label className="field">Statement<textarea required rows={5} maxLength={20000} value={statement}
+            <label className="field">Problem statement<textarea required rows={5} maxLength={20000} value={statement}
               onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
             <button type="button" className="text-link" onClick={() =>
               setForm({ ...form, richHtml: statementHtml(statement, 'TEXT') })}>Edit with CKEditor</button>
@@ -123,12 +155,19 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
             </div>
           })}</div>
         </Panel>
-        <Panel title="Rubric" description="Up to 12 criteria, totaling 10 points.">
+        </> : <Panel title="Rubric" description="Up to 12 criteria, totaling 10 points.">
           <RubricEditor rows={rubric} maxRows={12} onChange={rubric => setForm({ ...form, rubric })} />
-        </Panel>
+        </Panel>}
         {error && <p role="alert" className="field-error">{error}</p>}
         {richHtml !== undefined && <p>Convert the statement to plain text or restore the original text to save this draft to the server.</p>}
-        <button disabled={richHtml !== undefined} className="button button-primary">{busy ? 'Saving…' : 'Save draft'}</button>
+        {form.saveKey && !busy && !savedId && <p role="status">Save not confirmed. Check All assignments before editing. Retrying without edits uses the same request.</p>}
+        {step === 1 && <p className="setup-note">Continuing saves this revision to the server. Check the details and rubric now. They become read-only after saving.</p>}
+        <div className="setup-actions">
+          {step === 1 && <button type="button" className="button button-secondary" onClick={() => go(0)}>Back</button>}
+          <button disabled={richHtml !== undefined} className="button button-primary">
+            {step === 0 ? 'Next: Rubric' : busy ? 'Saving…' : 'Save draft & continue to Test cases'}
+          </button>
+        </div>
       </fieldset>
     </form>
   </>
