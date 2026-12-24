@@ -211,6 +211,96 @@ class TestRunner:
         finally:
             self._lock.release()
 
+    def run_code(self, request, *, readiness_check):
+        """One interactive run, using the same exclusive lifecycle as Submit."""
+        from execution.models import ExecutionStatus
+        from execution.runs import validate_run_code
+
+        request = validate_run_code(request)
+        profile = get_resource_profile(
+            request["language"], request["language"] + "-v1"
+        )
+
+        if not self._lock.acquire(blocking=False):
+            raise JudgeTechnicalError("Judge is busy", retryable=True)
+
+        try:
+            if self._blocked or readiness_check() is not True:
+                raise JudgeTechnicalError("Judge is unavailable")
+
+            deadline = monotonic() + (
+                profile.prepare.wall_seconds + profile.run.wall_seconds + 40
+            )
+
+            def check_deadline():
+                if monotonic() >= deadline:
+                    raise SubmissionDeadlineError("Run deadline exceeded")
+
+            try:
+                backend = self._backend_factory()
+            except Exception:
+                raise JudgeTechnicalError("Sandbox unavailable") from None
+
+            try:
+                check_deadline()
+                preparation = backend.prepare(
+                    language=request["language"],
+                    source_code=request["source_code"],
+                    resource_profile=profile.name,
+                )
+                check_deadline()
+                if not isinstance(preparation, PreparationResult):
+                    raise JudgeTechnicalError("Invalid preparation evidence")
+
+                if preparation.status is PreparationStatus.COMPILE_ERROR:
+                    result = {"status": "FAILED", "error_code": "COMPILE_ERROR"}
+                elif preparation.status is PreparationStatus.SUCCESS:
+                    execution = backend.run(input_data=request["input"])
+                    check_deadline()
+                    if not isinstance(execution, ExecutionResult):
+                        raise JudgeTechnicalError("Invalid execution evidence")
+                    if execution.status is ExecutionStatus.TECHNICAL_ERROR:
+                        raise JudgeTechnicalError("Execution unavailable")
+                    if execution.status is ExecutionStatus.SUCCESS:
+                        if (
+                            execution.output_truncated
+                            or len(execution.stdout.encode("utf-8")) > 65536
+                        ):
+                            result = {"status": "FAILED", "error_code": "RESOURCE_LIMIT"}
+                        else:
+                            result = {"status": "DONE", "output": execution.stdout}
+                    else:
+                        code = {
+                            ExecutionStatus.RUNTIME_ERROR: "RUNTIME_ERROR",
+                            ExecutionStatus.TIME_LIMIT: "TIME_LIMIT",
+                            ExecutionStatus.MEMORY_LIMIT: "RESOURCE_LIMIT",
+                            ExecutionStatus.OUTPUT_LIMIT: "RESOURCE_LIMIT",
+                        }.get(execution.status)
+                        if code is None:
+                            raise JudgeTechnicalError("Execution unavailable")
+                        result = {"status": "FAILED", "error_code": code}
+                else:
+                    raise JudgeTechnicalError("Preparation unavailable")
+            except JudgeTechnicalError:
+                raise
+            except Exception:
+                raise JudgeTechnicalError("Run execution failed") from None
+            finally:
+                try:
+                    backend.cleanup()
+                except BaseException:
+                    self._blocked = True
+                    raise JudgeTechnicalError("Sandbox cleanup failed") from None
+
+            check_deadline()
+            return result
+        except JudgeTechnicalError:
+            raise
+        except Exception:
+            raise JudgeTechnicalError("Judge unavailable") from None
+        finally:
+            self._lock.release()
+
     def _execute(self, backend, request, *, deadline):
         language = request["language"]
 

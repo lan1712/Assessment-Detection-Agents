@@ -49,11 +49,17 @@ def make_review_gate(app):
             ):
                 return await app(scope, receive, send)
 
-            is_judge_request = (
-                scope.get("method") == "POST"
-                and scope.get("path")
-                == "/internal/v1/judge"
-            )
+            method = scope.get("method")
+            path = scope.get("path", "")
+            route = None
+            if method == "POST" and path in (
+                "/internal/v1/judge", "/internal/v1/runs",
+            ):
+                route = path
+            elif method == "GET" and path.startswith("/internal/v1/runs/"):
+                suffix = path.removeprefix("/internal/v1/runs/")
+                if suffix and "/" not in suffix:
+                    route = "/internal/v1/runs/{run_id}"
 
             await send({
                 "type": "http.response.start",
@@ -75,7 +81,7 @@ def make_review_gate(app):
                 "body": b'{"error":"EXECUTION_DISABLED"}',
             })
 
-            if is_judge_request:
+            if route is not None:
                 LOGGER.info(
                     json.dumps(
                         {
@@ -83,8 +89,8 @@ def make_review_gate(app):
                                 _correlation_request_id(
                                     Request(scope)
                                 ),
-                            "method": "POST",
-                            "route": "/internal/v1/judge",
+                            "method": method,
+                            "route": route,
                             "status": 503,
                         },
                         separators=(",", ":"),
