@@ -29,6 +29,19 @@ export function readError(cause: unknown) {
   return 'Could not load this information. Check your connection and try again.'
 }
 
+// Older Workers can return the same 403/404 as a restricted or missing resource.
+export function readbackError(cause: unknown, resource: 'receipt' | 'revision') {
+  if (cause instanceof ApiError) {
+    if (cause.status === 409 && cause.code === 'NOT_OPEN') return 'This assignment is not open yet.'
+    if ([403, 404, 405, 409, 501].includes(cause.status)) {
+      return resource === 'receipt'
+        ? 'We could not verify access to this assignment and its submission receipt. Refresh your assignment list or contact your lecturer.'
+        : 'This revision could not be opened. Refresh the assignment list or check with the administrator if the issue persists.'
+    }
+  }
+  return readError(cause)
+}
+
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.') {
   return error instanceof Error ? error.message : fallback
 }

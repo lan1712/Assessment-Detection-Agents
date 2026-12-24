@@ -3,7 +3,7 @@ import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link } from 'react-router'
 import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError, readError } from '../../../shared/api/errors.ts'
+import { ApiError, readbackError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import type { Receipt } from '../../../shared/api/v2/types.ts'
 import { loadSubmission } from './loadSubmission.ts'
@@ -42,16 +42,18 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
       }
       setData(result)
     }).catch(cause => {
-      if (!signal.aborted) setError(cause instanceof ApiError && cause.code === 'NOT_OPEN'
-        ? 'This assignment is not open yet.' : readError(cause))
+      if (!signal.aborted) setError(readbackError(cause, 'receipt'))
     })
     return () => controller.abort()
   }, [api, id, userId, attempt])
   const refresh = () => retry(n => n + 1)
   return <>
     <Link className="text-link" to="/student/assignments">Back to my assignments</Link>
-    {error ? <FeedbackState kind="error" title="Assignment unavailable" message={error}
-        action={{ label: 'Refresh', onClick: refresh }} />
+    {error ? <>
+        <FeedbackState kind="error" title="Assignment unavailable" message={error}
+          action={{ label: 'Refresh', onClick: refresh }} />
+        <Link className="text-link" to="/student/results">My results</Link>
+      </>
       : !data ? <FeedbackState kind="loading" title="Opening assignment" message="Checking submission status…" />
       : <>
         <PageHeader title={data.problem.title} description={'Due ' + formatDateTime(data.row.deadline_at)} />

@@ -1,5 +1,5 @@
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError, readError } from '../../../shared/api/errors.ts'
+import { ApiError, readbackError } from '../../../shared/api/errors.ts'
 
 type Reads = Pick<V2Client, 'myDeliveries' | 'openAssignment' | 'mySubmission'>
 
@@ -43,7 +43,7 @@ export async function loadSubmission(api: Reads, id: string, signal: AbortSignal
       return { row, problem, submitted: false }
     // Keep a verified draft available for copying, but never offer a second submit.
     if (!(error instanceof ApiError) || error.status >= 500)
-      return { row, problem, submitted: undefined, warning: readError(error) }
+      return { row, problem, submitted: undefined, warning: readbackError(error, 'receipt') }
     throw error
   }
 }

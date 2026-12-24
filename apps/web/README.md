@@ -1,5 +1,9 @@
 # Codentity web
 
+## 37.3.58-60 - Cloudflare v2 deployment checks
+
+Use the [Cloudflare v2 checklist](./CLOUDFLARE-V2.md) for the synthetic Worker build and D1 acceptance tests. The dedicated `build:cloudflare` script validates the resolved Vite variables. The regular build keeps its existing behavior for other workspaces.
+
 ## 37.3.56-57 - API v2 revision and receipt readback
 
 Deploy both GET routes before switching staging to this build. A missing route cannot establish that a student has no submission.

@@ -34,7 +34,7 @@ test('F5 recovers the failed read only, without replaying submission or membersh
 })
 
 test('only NO_SUBMISSION unlocks a new submission', async () => {
-  for (const [status, code] of [[404, 'NOT_FOUND'], [404, undefined], [409, 'NOT_OPEN'], [401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN']]) {
+  for (const [status, code] of [[404, 'NOT_FOUND'], [404, undefined], [405, 'METHOD_NOT_ALLOWED'], [409, 'NOT_OPEN'], [401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN']]) {
     const error = new ApiError('', status, code)
     await assert.rejects(loadSubmission({ ...api, mySubmission: async () => { throw error } }, row.id, signal), e => e === error)
   }
@@ -62,6 +62,18 @@ test('F5 does not open the editor when status is uncertain or access is lost', a
   assert.equal((await loadSubmission(api, row.id, signal)).submitted, false)
 })
 
+test('unsupported and malformed receipt responses keep the draft read-only without retrying', async () => {
+  for (const error of [new ApiError('', 501), new ApiError('', 502, 'INVALID_RESPONSE')]) {
+    let calls = 0
+    const mySubmission = async () => { calls++; throw error }
+    const result = await loadSubmission({ ...api, mySubmission }, row.id, signal)
+    assert.equal(result.submitted, undefined)
+    assert.equal(result.receipt, undefined)
+    assert.ok(result.warning)
+    assert.equal(calls, 1)
+  }
+})
+
 test('leaving during backoff cancels the retry', async () => {
   const controller = new AbortController()
   let calls = 0
@@ -70,4 +82,19 @@ test('leaving during backoff cancels the retry', async () => {
   setTimeout(() => controller.abort(), 10)
   await assert.rejects(loading, { name: 'AbortError' })
   assert.equal(calls, 1)
+})
+
+test('readback failures never claim that a receipt or revision was deleted', async () => {
+  const { readbackError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
+  for (const status of [403, 404, 405, 501]) {
+    const error = new ApiError('private trace', status, 'NOT_FOUND')
+    assert.match(readbackError(error, 'receipt'), /receipt/i)
+    assert.match(readbackError(error, 'revision'), /revision/i)
+    assert.doesNotMatch(readbackError(error, 'receipt'), /private trace|not submitted/i)
+  }
+  for (const code of ['IMMUTABLE', 'STALE_PREVIEW'])
+    assert.match(readbackError(new ApiError('', 409, code), 'revision'), /revision could not be opened/i)
+  assert.match(readbackError(new ApiError('', 401), 'receipt'), /Sign in/)
+  assert.match(readbackError(new ApiError('', 409, 'NOT_OPEN'), 'receipt'), /not open/)
+  assert.match(readbackError(new TypeError(), 'receipt'), /connection/)
 })

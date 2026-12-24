@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { RevisionDetail, RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
+import { readbackError } from '../../../../shared/api/errors.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -78,11 +79,13 @@ function useRevisionTests(api: V2Client, id: string) {
 
 type RevisionProps = Props & { row: RevisionDetail }
 
+const revisionError = (cause: unknown) => readbackError(cause, 'revision')
+
 function ReadRevision({ api, summary, userId, details, reload }: Props & {
   summary: RevisionSummary; userId: string; details: boolean; reload: () => void
 }) {
   const read = useCallback((signal: AbortSignal) => api.getRevision(summary.revision_id, signal), [api, summary.revision_id])
-  const { value, error, reload: retry } = useList(read)
+  const { value, error, reload: retry } = useList(read, revisionError)
   if (error) return <FeedbackState kind="error" title="Revision unavailable" message={error}
     action={{ label: 'Retry', onClick: retry }} />
   if (!value) return <FeedbackState kind="loading" title="Loading revision" message="Reading the saved assignment." />
