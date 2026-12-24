@@ -405,6 +405,20 @@ export async function revisions(ctx) {
     return save(ops, { revision_id: r, assessment_id: a }, 201, r)
   }
   const r = found(await one('SELECT r.*' + owned + ' AND r.id=?', user.id, rid))
+  if (op === 'GET /revisions/:id') {
+    const languages = await all(
+      'SELECT language,template,editable_lines FROM languages WHERE revision_id=? ORDER BY language', rid,
+    )
+    const rubric = await all(
+      'SELECT criterion_key AS key,description,max_cents / 100.0 AS max_score FROM criteria WHERE revision_id=? ORDER BY ordinal', rid,
+    )
+    return json({
+      revision_id: r.id, assessment_id: r.assessment_id, version: r.version, approved: r.approved_at !== null,
+      title: r.title, statement: r.statement, format: r.format,
+      languages: languages.map(l => ({ ...l, editable_lines: JSON.parse(l.editable_lines) })),
+      rubric,
+    })
+  }
   if (op === 'GET /revisions/:id/tests') {
     const tests = await all(
       'SELECT id,visibility,input,expected_output,verified FROM tests WHERE revision_id=? AND (?=0 OR selected=1) ORDER BY ordinal',

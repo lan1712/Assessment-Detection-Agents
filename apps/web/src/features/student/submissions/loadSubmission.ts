@@ -1,7 +1,7 @@
 import type { V2Client } from '../../../app/workspace.ts'
-import { ApiError } from '../../../shared/api/errors.ts'
+import { ApiError, readbackError } from '../../../shared/api/errors.ts'
 
-type Reads = Pick<V2Client, 'myDeliveries' | 'openAssignment' | 'myResult'>
+type Reads = Pick<V2Client, 'myDeliveries' | 'openAssignment' | 'mySubmission'>
 
 // Retry only the failed access read. Never replay a write or infer a missing receipt.
 async function readAccess<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -33,12 +33,17 @@ export async function loadSubmission(api: Reads, id: string, signal: AbortSignal
   if (row.status === 'SCHEDULED') throw new ApiError('', 409, 'NOT_OPEN')
   const problem = await readAccess(() => api.openAssignment(id, signal), signal)
   signal.throwIfAborted()
-  const submitted = await api.myResult(id, signal).then(() => true, error => {
+  try {
+    const receipt = await api.mySubmission(id, signal)
     signal.throwIfAborted()
-    if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') return false
-    // Only show a read-only draft after membership and problem access were verified.
-    if (!(error instanceof ApiError) || error.status >= 500) return undefined
+    return { row, problem, submitted: true, receipt }
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof ApiError && error.status === 404 && error.code === 'NO_SUBMISSION')
+      return { row, problem, submitted: false }
+    // Keep a verified draft available for copying, but never offer a second submit.
+    if (!(error instanceof ApiError) || error.status >= 500)
+      return { row, problem, submitted: undefined, warning: readbackError(error, 'receipt') }
     throw error
-  })
-  return { row, problem, submitted }
+  }
 }

@@ -26,6 +26,7 @@ const studentRoutes = new Set([
   'POST /deliveries/:id/runs',
   'GET /deliveries/:id/runs/:id',
   'POST /deliveries/:id/submissions',
+  'GET /deliveries/:id/submissions/me',
   'GET /deliveries/:id/result/me',
 ])
 export async function api(req, db, user, geminiConfig, judge) {
@@ -123,6 +124,14 @@ async function studentEndpoint(ctx, d) {
       public_tests: tests,
     })
   }
+  if (op === 'GET /deliveries/:id/submissions/me') {
+    const receipt = await one(
+      'SELECT id submission_id,accepted_at,language FROM submissions WHERE delivery_id=? AND student_id=?',
+      d.id, user.id,
+    )
+    check(receipt, 'NO_SUBMISSION', 404)
+    return json({ ...receipt, accepted_at: iso(receipt.accepted_at) })
+  }
   if (op === 'GET /deliveries/:id/runs/:id') {
     const run = found(
       await one(
@@ -169,8 +178,7 @@ async function studentEndpoint(ctx, d) {
   }
   if (op.endsWith('/runs')) return b.mode === 'RUN_CODE' ? startRun(ctx, d) : runSample(ctx, d)
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
-  const sid = id(),
-    ts = now()
+  const sid = id()
   const insert = q(
     'INSERT INTO submissions VALUES(?,?,?,?,?,?,?,unixepoch())',
     sid,
@@ -181,5 +189,5 @@ async function studentEndpoint(ctx, d) {
     source,
     await hash(source),
   )
-  return save([insert], { submission_id: sid, accepted_at: iso(ts), language: b.language }, 201, sid)
+  return save([insert], { submission_id: sid, language: b.language }, 201, sid)
 }

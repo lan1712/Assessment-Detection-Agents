@@ -48,7 +48,7 @@ and BullMQ are independent. Never use personal data or human passwords.
 
 Use Node 24 and locked dependencies. The Linux production build runs:
 
-    node --test apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs && VITE_AUTH_MODE=api VITE_API_BASE_URL=/ VITE_STAGE_AUTH=1 npm run build --workspace=apps/web
+    node --test apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs && VITE_AUTH_MODE=api VITE_API_BASE_URL=/ VITE_STAGE_AUTH=0 VITE_TV5_V2=1 npm run build --workspace=apps/web
 
 Validate the bundle before deploying:
 
