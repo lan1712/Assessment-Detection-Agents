@@ -7,6 +7,32 @@ globalThis.window = dom.window
 globalThis.document = dom.window.document
 const { statementHtml, statementText, outline } = await import('../src/shared/components/problem-editor/statement.ts')
 
+test('AC03: explicit plain copy separates paragraphs, rows and code without interpreting literal markup', async () => {
+  const { plainStatement } = await import('../src/shared/components/problem-editor/statement.ts')
+  const html = '<h2>Input</h2><p>a<br>b</p><ul><li>One</li><li>Two</li></ul>' +
+    '<table><tbody><tr><th>X</th><th>Y</th></tr><tr><td>1</td><td>2</td></tr></tbody></table>' +
+    '<pre><code>if a &lt; b:\n    print(a)</code></pre><script>hidden</script>'
+  assert.equal(plainStatement(html), 'Input\na\nb\nOne\nTwo\nX\tY\n1\t2\nif a < b:\n    print(a)')
+  assert.equal(plainStatement(statementHtml('a < b\n<strong>x</strong>', 'TEXT')), 'a < b\n<strong>x</strong>')
+})
+
+test('AC03: restored rich draft is cleaned before editing, separate from the original TEXT', async t => {
+  const { tabDraft, blankDraft } = await import('../src/features/lecturer/assignments/v2/tabDraft.ts')
+  const values = new Map()
+  globalThis.sessionStorage = { setItem: (k,v) => values.set(k,v), getItem: k => values.get(k), removeItem: k => values.delete(k) }
+  t.after(() => { delete globalThis.sessionStorage })
+  const draft = tabDraft('teacher')
+  const form = { ...blankDraft(), statement: '<strong>literal</strong>', richHtml: '<p onclick="bad()">OK</p>' }
+  assert.ok(draft.save(form))
+  assert.equal(draft.read().richHtml, '<p>OK</p>')
+  assert.equal(draft.read().statement, form.statement)
+  assert.equal(tabDraft('other').read(), null)
+  assert.equal(draft.save({ ...form, richHtml: 42 }), false)
+  delete form.richHtml
+  assert.ok(draft.save(form))
+  assert.equal(draft.read().richHtml, undefined)
+})
+
 test('legacy statements are text even when they look like markup', () => {
   const result = statementHtml('a < b && c > d\n<strong>x</strong>')
   assert.match(result, /a &lt; b &amp;&amp; c &gt; d/)
