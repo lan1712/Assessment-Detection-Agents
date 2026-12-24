@@ -119,3 +119,36 @@ test('poll only unfinished rows and stop after publication, including zero score
   assert.equal(updated.some(needsPolling), false)
   assert.equal(updated[0].view.score, 0)
 })
+
+test('AC12: only pending submissions are polled after a mixed result lookup', async () => {
+  const { refreshResults, needsPolling } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  const errors = [new ApiError('', 404, 'NOT_FOUND'), new ApiError('', 403), new ApiError('', 401), new ApiError('', 501)]
+  const client = { ...api, myResult: async id => {
+    if (errors[id]) throw errors[id]
+    return { status: 'GRADING' }
+  } }
+  const { rows } = await readPage(client, undefined, 1, signal)
+  assert.deepEqual(rows.map(needsPolling), [false, false, false, false, true])
+  const calls = []
+  const retry = { myResult: async id => {
+    calls.push(id)
+    return { status: 'PUBLISHED', final_score: 8, ai_feedback: 'Public' }
+  } }
+  const updated = await refreshResults(retry, rows, signal, 'poll')
+  assert.deepEqual(calls, ['4'])
+  assert.equal(updated.some(needsPolling), false)
+  calls.length = 0
+  await refreshResults(retry, updated, signal)
+  assert.deepEqual(calls, ['0', '1', '2', '3', '4'])
+})
+
+test('AC12: a late result is discarded after the page or account changes', async () => {
+  const { refreshResults } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  const controller = new AbortController()
+  const pending = Promise.withResolvers()
+  const read = refreshResults({ myResult: () => pending.promise },
+    [{ id: 'a', view: { label: 'Submitted' } }], controller.signal, 'poll')
+  controller.abort()
+  pending.resolve({ status: 'PUBLISHED', final_score: 7, ai_feedback: 'Old user' })
+  await assert.rejects(read, { name: 'AbortError' })
+})

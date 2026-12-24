@@ -107,3 +107,32 @@ test('next change rechecks a scheduled opening once and drops expired windows', 
   assert.equal(nextChange(rows,12),16)
   assert.equal(nextChange(rows,16),undefined)
 })
+
+test('lecturer class deliveries opens a schedule workspace without a grading action', async () => {
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { MemoryRouter } = await import('react-router')
+  const { default: Workspace } = await vite.ssrLoadModule('/src/features/lecturer/gradebook/V2Gradebook.tsx')
+  const html = renderToStaticMarkup(createElement(MemoryRouter, null,
+    createElement(Workspace, { api: {}, deliveries: true })))
+  assert.match(html, /Class deliveries/)
+  assert.doesNotMatch(html, /Grade Now|Mock grading/)
+})
+
+test('v2 distinguishes simulated proposals from published decisions without inferring a reviewer', async () => {
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { V2Review } = await vite.ssrLoadModule('/src/features/lecturer/gradebook/V2Review.tsx')
+  const render = (status, publication_method) => {
+    const row = { student_code: '001', status, proposed_score: 10, final_score: 7, publication_method }
+    return renderToStaticMarkup(createElement(V2Review, { api: {}, row, rows: [row] }))
+  }
+  const adjusted = render('PUBLISHED', 'ADJUST')
+  assert.match(adjusted, /Simulated proposal.*<strong>10/)
+  assert.match(adjusted, /Published score.*<strong>7/)
+  assert.match(adjusted, /Adjusted by lecturer/)
+  assert.match(render('PUBLISHED', 'KEEP'), /Kept by lecturer/)
+  assert.match(render('PUBLISHED', 'AUTO'), /Published automatically/)
+  assert.doesNotMatch(render('PUBLISHED'), /by lecturer|Published automatically/)
+  assert.doesNotMatch(render('PENDING_REVIEW', 'ADJUST'), /Adjusted by lecturer|<strong>7/)
+})

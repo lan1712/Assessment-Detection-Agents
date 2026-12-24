@@ -34,7 +34,8 @@ async function readView(api: Pick<Reads, 'myResult'>, id: string, signal: AbortS
     return { view: resultView(result), terminal: result.status === 'PUBLISHED' || result.status === 'FAILED' }
   }
   catch (error) {
-    return { terminal: false, view: { label: error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
+    // Only a confirmed pending submission should schedule another read.
+    return { terminal: true, view: { label: error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
       ? 'Not submitted' : 'Result unavailable' } }
   }
 }

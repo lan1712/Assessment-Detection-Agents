@@ -6,6 +6,7 @@ import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
 import { DataTable } from '../../../../shared/components/DataTable.tsx'
 import { normalize } from '../../../../shared/normalize.ts'
+import { usePageActivity } from '../../../../shared/usePageActivity.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
 import { approvalIds, canReview } from './model.ts'
@@ -62,12 +63,13 @@ function Revision({ api, userId, row, reload }: Props & { userId: string; row: R
   const [generating, setGenerating] = useState<'Gemini' | 'Mock'>()
   const { busy, error, run, clear } = useAction()
   const state = tests.value?.state
+  const activity = usePageActivity()
   const refresh = tests.reload
   useEffect(() => {
-    if (state !== 'PROCESSING') return
+    if (state !== 'PROCESSING' || activity !== 'active') return
     const timer = window.setTimeout(refresh, 2500)
     return () => clearTimeout(timer)
-  }, [state, refresh])
+  }, [state, refresh, activity])
   const rows = tests.value?.tests ?? []
   const remaining = Math.max(0, 10 - rows.length)
   const quantity = Math.min(count, remaining)

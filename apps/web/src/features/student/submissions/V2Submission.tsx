@@ -175,7 +175,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError('Simulation failed.')
         if (result.status === 'DONE') {
-          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput('Output: ' + result.output)
+          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output || 'No output.')
           if (action === 'RUN_TEST' && result.passed !== undefined)
             return setTests('Public tests passed: ' + percentage(result.passed, result.total))
           return setError('Unexpected simulation result.')
@@ -227,7 +227,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
   </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
-      <span className="solution-mode">Mock simulation only. Runs match sum samples without executing code.</span>
+      <span className="solution-mode">This demo accepts only sample solutions for the sum problem. It does not execute your code.</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
@@ -268,8 +268,8 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
         <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
           setInput(event.target.value); setOutput('')
         }} /></label>
-        <div>Output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
-        <div>Test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
+        <div>Simulated output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
+        <div>Simulated test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
       </div>
       <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>

@@ -6,6 +6,15 @@ export const statusLabel: Record<GradebookRow['status'], string> = {
   PENDING_REVIEW: 'Pending review', MEET_LECTURER: 'Viva required', FAILED: 'Failed', PUBLISHED: 'Published',
 }
 
+export function publicationLabel(row: GradebookRow) {
+  if (row.status !== 'PUBLISHED') return
+  switch (row.publication_method) {
+    case 'AUTO': return 'Published automatically'
+    case 'KEEP': return 'Kept by lecturer'
+    case 'ADJUST': return 'Adjusted by lecturer'
+  }
+}
+
 export function canEdit(row: Delivery, now = Date.now()) {
   return ['SCHEDULED', 'OPEN'].includes(row.status) && now < Date.parse(row.deadline_at)
 }

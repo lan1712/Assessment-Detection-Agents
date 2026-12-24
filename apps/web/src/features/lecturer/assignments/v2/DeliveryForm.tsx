@@ -35,9 +35,6 @@ function localTime(offset: number) {
 function ScheduleForm({ api, room, revision, action }: Props & { room: Classroom; action: ReturnType<typeof useAction> }) {
   const read = useCallback((signal: AbortSignal) => api.listDeliveries(room.id, signal), [api, room.id])
   const { value, error, reload } = useList(read)
-  const [start, setStart] = useState(() => localTime(0))
-  const [end, setEnd] = useState(() => localTime(7 * 86400000))
-  const [mode, setMode] = useState<Schedule['mode']>('MANUAL')
   const [saved, setSaved] = useState(false)
   const existing = value?.filter(d => d.revision_id === revision)
   return <>
@@ -46,28 +43,37 @@ function ScheduleForm({ api, room, revision, action }: Props & { room: Classroom
           <Link className="text-link" to={'/lecturer/gradebook?class=' + room.id + '&delivery=' + d.id}>Open gradebook</Link></p>)}
     <button type="button" disabled={action.busy} className="text-link" onClick={reload}>Refresh deliveries</button>
     {saved ? <p role="status">Assigned to {room.name}.</p> :
-      <form onSubmit={e => {
-        e.preventDefault()
-        void action.run(async () => {
-          const times = schedule(start, end)
-          if (!window.confirm('Assign to ' + room.name + ' with deadline ' + formatDateTime(times.deadline_at) + '?')) return
-          await api.createDelivery({ class_id: room.id, revision_id: revision, mode, ...times }, crypto.randomUUID())
-          setSaved(true)
-          reload()
-        })
-      }}>
-        <fieldset className="v2-author" disabled={action.busy || !value}>
-          <div className="v2-options">
-            <label className="field">Opens<input required type="datetime-local" value={start} onChange={e => setStart(e.target.value)} /></label>
-            <label className="field">Deadline<input required type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label>
-          </div>
-          <label className="field">Grading mode<select aria-label="Grading mode" value={mode} onChange={e => setMode(e.target.value === 'AUTO' ? 'AUTO' : 'MANUAL')}>
-            <option value="MANUAL">Manual · lecturer starts grading</option>
-            <option value="AUTO">Automatic · start at deadline</option>
-          </select></label>
-          {action.error && <p role="alert" className="field-error">{action.error}</p>}
-          <button className="button button-primary">{existing?.length ? 'Assign again' : 'Assign to class'}</button>
-        </fieldset>
-      </form>}
+      <NewDelivery api={api} room={room} revision={revision} action={action} disabled={!value}
+        repeat={!!existing?.length} onSaved={() => { setSaved(true); reload() }} />}
   </>
+}
+
+export function NewDelivery({ api, room, revision, action, disabled, repeat, onSaved }: Props & {
+  room: Classroom; action: ReturnType<typeof useAction>; disabled?: boolean; repeat: boolean; onSaved: () => void
+}) {
+  const [start, setStart] = useState(() => localTime(0))
+  const [end, setEnd] = useState(() => localTime(7 * 86400000))
+  const [mode, setMode] = useState<Schedule['mode']>('MANUAL')
+  return <form onSubmit={e => {
+    e.preventDefault()
+    void action.run(async () => {
+      const times = schedule(start, end)
+      if (!window.confirm('Assign to ' + room.name + ' with deadline ' + formatDateTime(times.deadline_at) + '?')) return
+      await api.createDelivery({ class_id: room.id, revision_id: revision, mode, ...times }, crypto.randomUUID())
+      onSaved()
+    })
+  }}>
+    <fieldset className="v2-author" disabled={action.busy || disabled}>
+      <div className="v2-options">
+        <label className="field">Opens<input required type="datetime-local" value={start} onChange={e => setStart(e.target.value)} /></label>
+        <label className="field">Deadline<input required type="datetime-local" value={end} onChange={e => setEnd(e.target.value)} /></label>
+      </div>
+      <label className="field">Grading mode<select aria-label="Grading mode" value={mode} onChange={e => setMode(e.target.value === 'AUTO' ? 'AUTO' : 'MANUAL')}>
+        <option value="MANUAL">Manual · lecturer starts grading</option>
+        <option value="AUTO">Automatic · start at deadline</option>
+      </select></label>
+      {action.error && <p role="alert" className="field-error">{action.error}</p>}
+      <button className="button button-primary">{repeat ? 'Assign again' : 'Assign to class'}</button>
+    </fieldset>
+  </form>
 }

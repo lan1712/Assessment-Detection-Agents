@@ -8,6 +8,7 @@ import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode } from '../../../shared/delivery.ts'
+import { usePageActivity } from '../../../shared/usePageActivity.ts'
 import { needsPolling, readPage, refreshResults } from './resultsV2.ts'
 import './resultsV2.css'
 
@@ -20,16 +21,11 @@ export default function V2Results({ api, id }: Props) {
   const page = Number.isSafeInteger(number) && number > 0 ? number : 1
   const [version, setVersion] = useState(0)
   const refresh = () => setVersion(n => n + 1)
-  const [visible, setVisible] = useState(!document.hidden)
+  const activity = usePageActivity()
   useEffect(() => {
-    const visibility = () => setVisible(!document.hidden)
     const restore = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
-    document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pageshow', restore)
-    return () => {
-      document.removeEventListener('visibilitychange', visibility)
-      window.removeEventListener('pageshow', restore)
-    }
+    return () => window.removeEventListener('pageshow', restore)
   }, [])
 
   // Discard the old projection before reading again, including after switching tabs.
@@ -37,9 +33,10 @@ export default function V2Results({ api, id }: Props) {
   return <>
     <PageHeader eyebrow="Student workspace" title={id ? 'Assignment result' : 'My results'}
       description={id ? 'Pending results update every 10 seconds. Refresh to check for grade changes.' : 'Only published scores are visible. Pending results update every 30 seconds.'}
-      action={<button type="button" className="button button-secondary" onClick={refresh}>Refresh results</button>} />
+      action={<button type="button" className="button button-secondary" disabled={activity !== 'active'} onClick={refresh}>Refresh results</button>} />
     {id && <Link className="text-link" to={'/student/results' + query}>Back to my results</Link>}
-    {visible && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
+    {activity === 'offline' && <p role="status">Offline. Results will refresh when you reconnect.</p>}
+    {activity === 'active' && <Results key={page + ':' + version} api={api} id={id} page={page} retry={refresh}
       setPage={n => navigate({ page: String(n) })} />}
   </>
 }
@@ -82,7 +79,7 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
       </Panel>
       {view.score !== undefined && <>
         <Panel title="Lecturer feedback"><p>{view.teacher?.trim() || 'No comment from your lecturer.'}</p></Panel>
-        <Panel title="AI feedback"><p>{view.ai}</p></Panel>
+        <Panel title="Simulated AI feedback"><p>{view.ai}</p></Panel>
       </>}
     </div>
   }
@@ -96,7 +93,7 @@ function Results({ api, id, page, retry, setPage }: Props & { page: number; retr
             <span className="table-subtext">Delivery ID · {deliveryCode(row.id)}</span></> },
         { key: 'due', label: 'Due date', render: row => formatDateTime(row.deadline_at) },
         { key: 'status', label: 'Status', render: row => row.view.label },
-        { key: 'score', label: 'Final score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
+        { key: 'score', label: 'Published score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
       ]} />
     <Pages page={data.page} pages={pages} setPage={setPage} />
   </Panel>

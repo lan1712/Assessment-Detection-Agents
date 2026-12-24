@@ -74,9 +74,10 @@ function WorkspaceRoutes() {
           ? <Suspense fallback={<p role="status">Loading assignment…</p>}>
               <V2Submission userId={user.id} key={JSON.stringify([user.id, deliveryId])} api={v2} id={deliveryId} />
             </Suspense>
-        : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs'].includes(location.pathname)
-          ? <Suspense fallback={<p role="status">Loading gradebook…</p>}>
-              <V2Gradebook key={user.id + location.pathname} api={v2} jobs={location.pathname.endsWith('/jobs')} evidence={location.pathname.endsWith('/similarity-viva')} />
+        : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs', '/lecturer/deliveries'].includes(location.pathname)
+          ? <Suspense fallback={<p role="status">Loading workspace…</p>}>
+              <V2Gradebook key={user.id + location.pathname} api={v2} jobs={location.pathname.endsWith('/jobs')}
+                deliveries={location.pathname.endsWith('/deliveries')} evidence={location.pathname.endsWith('/similarity-viva')} />
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/assignments', '/lecturer/assignments/new'].includes(location.pathname)
           ? <Suspense fallback={<p role="status">Loading assignments…</p>}>

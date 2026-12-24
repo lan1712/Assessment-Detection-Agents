@@ -41,7 +41,7 @@ export function V2Jobs({ api, delivery, room }: Props) {
   }
   const next = page?.next_cursor
   return <Panel title="Processing jobs" className="v2-jobs"
-    description="Read-only. Automatic retries are scheduled by the server."
+    description="Read-only job records from the demo server. Grading and similarity checks are simulated."
     action={<Link className="text-link" to={'/lecturer/gradebook?class=' + room + '&delivery=' + delivery}>Open gradebook</Link>}>
     <div className="v2-options">
       {filter('stage', 'Stage', stages)}
