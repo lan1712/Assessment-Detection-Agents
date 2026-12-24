@@ -1,6 +1,8 @@
 """Local-only HTTP Mock integration for the private RC1 contract."""
 
 import json
+import logging
+import re
 
 from secrets import compare_digest
 from uuid import uuid4
@@ -18,6 +20,27 @@ from api.integration import (
     RequestValidationError,
     StaticTechnicalError,
 )
+
+
+_CORRELATION_LOGGER = logging.getLogger(
+    "judge.correlation"
+)
+
+_REQUEST_ID_PATTERN = re.compile(
+    r"[A-Za-z0-9._-]{1,64}"
+)
+
+
+def _correlation_request_id(request: Request):
+    values = request.headers.getlist("X-Request-ID")
+
+    if (
+        len(values) == 1
+        and _REQUEST_ID_PATTERN.fullmatch(values[0])
+    ):
+        return values[0]
+
+    return str(uuid4())
 
 
 MAX_BODY_BYTES = 4 * 1024 * 1024
@@ -277,7 +300,23 @@ def create_app(
 
     @app.post("/internal/v1/judge")
     async def judge(request: Request):
-        return await process(request, "judge")
+        correlation_id = _correlation_request_id(request)
+
+        response = await process(request, "judge")
+
+        _CORRELATION_LOGGER.info(
+            json.dumps(
+                {
+                    "request_id": correlation_id,
+                    "method": "POST",
+                    "route": "/internal/v1/judge",
+                    "status": response.status_code,
+                },
+                separators=(",", ":"),
+            )
+        )
+
+        return response
 
     @app.post("/internal/v1/static")
     async def static(request: Request):

@@ -566,3 +566,312 @@ def test_final_busy_retry_policy(runtime):
     assert "data" not in body
 
     factory.assert_not_called()
+
+
+# Issue #108: HTTP correlation logging
+
+def _assert_correlation_record(caplog, request_id, status):
+    import json
+
+    records = [
+        record for record in caplog.records
+        if record.name == "judge.correlation"
+    ]
+
+    assert len(records) == 1, (
+        "Expected exactly one correlation record"
+    )
+
+    payload = json.loads(records[0].getMessage())
+
+    assert payload == {
+        "request_id": request_id,
+        "method": "POST",
+        "route": "/internal/v1/judge",
+        "status": status,
+    }
+
+
+def test_correlation_fixed_request_id(runtime, caplog):
+    client, _, _, _, contract = runtime
+
+    caplog.set_level("INFO")
+
+    request_id = "be-correlation-test-001"
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=make_request(),
+        headers={
+            **HEADERS,
+            "X-Request-ID": request_id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    contract.validate(
+        "JudgeResponse", response.json()
+    )
+
+    _assert_correlation_record(
+        caplog, request_id, 200
+    )
+
+
+def test_correlation_no_sensitive_values(runtime, caplog):
+    client, backend, _, _, contract = runtime
+
+    caplog.set_level("INFO")
+
+    request_id = "be-correlation-security-001"
+
+    source = "print('synthetic-source-marker-108')"
+    input_value = "synthetic-input-marker-108"
+    expected = "synthetic-answer-marker-108"
+    fencing = "9876543210987654321"
+
+    payload = make_request()
+
+    payload["source_code"] = source
+    payload["source_sha256"] = hashlib.sha256(
+        source.encode("utf-8")
+    ).hexdigest()
+
+    payload["fencing_token"] = fencing
+
+    payload["test_cases"][0]["input"] = input_value
+    payload["test_cases"][0]["expected_output"] = expected
+
+    backend.run.return_value = ExecutionResult(
+        status=ExecutionStatus.SUCCESS,
+        stdout=expected + "\n",
+        runtime_ms=10,
+        wall_time_ms=12,
+        memory_kib=2048,
+    )
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=payload,
+        headers={
+            **HEADERS,
+            "X-Request-ID": request_id,
+            "X-Synthetic-Private": "private-header-marker-108",
+        },
+    )
+
+    assert response.status_code == 200
+
+    contract.validate(
+        "JudgeResponse", response.json()
+    )
+
+    for sensitive in (
+        KEY,
+        source,
+        "synthetic-source-marker-108",
+        input_value,
+        expected,
+        fencing,
+        "private-header-marker-108",
+    ):
+        assert sensitive not in caplog.text
+
+    _assert_correlation_record(
+        caplog, request_id, 200
+    )
+
+
+def test_correlation_unauthorized(runtime, caplog):
+    client, _, factory, _, contract = runtime
+
+    caplog.set_level("INFO")
+
+    request_id = "be-correlation-unauthorized-001"
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=make_request(),
+        headers={
+            "X-Request-ID": request_id,
+        },
+    )
+
+    assert response.status_code == 401
+
+    contract.validate("Error", response.json())
+
+    factory.assert_not_called()
+
+    _assert_correlation_record(
+        caplog, request_id, 401
+    )
+
+
+def test_correlation_not_ready(runtime, caplog):
+    client, _, factory, ready, contract = runtime
+
+    caplog.set_level("INFO")
+
+    ready.return_value = False
+
+    request_id = "be-correlation-not-ready-001"
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=make_request(),
+        headers={
+            **HEADERS,
+            "X-Request-ID": request_id,
+        },
+    )
+
+    assert response.status_code == 503
+
+    contract.validate("Error", response.json())
+
+    factory.assert_not_called()
+
+    _assert_correlation_record(
+        caplog, request_id, 503
+    )
+
+
+def test_correlation_invalid_json(runtime, caplog):
+    client, _, factory, _, contract = runtime
+
+    caplog.set_level("INFO")
+
+    request_id = "be-correlation-invalid-json-001"
+
+    response = client.post(
+        "/internal/v1/judge",
+        content=b"{invalid-json",
+        headers={
+            **HEADERS,
+            "Content-Type": "application/json",
+            "X-Request-ID": request_id,
+        },
+    )
+
+    assert response.status_code == 400
+
+    contract.validate("Error", response.json())
+
+    factory.assert_not_called()
+
+    _assert_correlation_record(
+        caplog, request_id, 400
+    )
+
+
+def test_correlation_maximum_valid_id(runtime, caplog):
+    client, _, _, _, contract = runtime
+
+    caplog.set_level("INFO")
+
+    request_id = "Aa0._-" + ("x" * 58)
+
+    assert len(request_id) == 64
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=make_request(),
+        headers={
+            **HEADERS,
+            "X-Request-ID": request_id,
+        },
+    )
+
+    assert response.status_code == 200
+
+    contract.validate(
+        "JudgeResponse", response.json()
+    )
+
+    _assert_correlation_record(
+        caplog, request_id, 200
+    )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [],
+        [""],
+        ["bad request id"],
+        ["x" * 65],
+        ["first-id", "second-id"],
+    ],
+)
+def test_correlation_invalid_id_fallback(
+    runtime, caplog, values
+):
+    import json
+    from uuid import UUID
+
+    client, _, factory, _, contract = runtime
+    caplog.set_level("INFO")
+
+    response = client.post(
+        "/internal/v1/judge",
+        json=make_request(),
+        headers=[
+            ("X-Request-ID", value)
+            for value in values
+        ],
+    )
+
+    assert response.status_code == 401
+    contract.validate("Error", response.json())
+    factory.assert_not_called()
+
+    records = [
+        record for record in caplog.records
+        if record.name == "judge.correlation"
+    ]
+
+    assert len(records) == 1
+
+    payload = json.loads(records[0].getMessage())
+    generated_id = payload["request_id"]
+
+    assert str(UUID(generated_id)) == generated_id
+    assert generated_id not in values
+
+    _assert_correlation_record(
+        caplog, generated_id, 401
+    )
+
+
+def test_correlation_does_not_log_other_routes(
+    runtime, caplog
+):
+    client, _, factory, _, _ = runtime
+    caplog.set_level("INFO")
+
+    response = client.get(
+        "/health/live",
+        headers={
+            "X-Request-ID": "health-synthetic-108",
+        },
+    )
+
+    assert response.status_code == 401
+
+    response = client.post(
+        "/internal/v1/static",
+        json={},
+        headers={
+            "X-Request-ID": "static-synthetic-108",
+        },
+    )
+
+    assert response.status_code == 401
+    factory.assert_not_called()
+
+    assert not [
+        record for record in caplog.records
+        if record.name == "judge.correlation"
+    ]
