@@ -3,6 +3,22 @@ import assert from 'node:assert/strict'
 import { draftBody, approvalIds, schedule } from '../src/features/lecturer/assignments/v2/model.ts'
 
 const rubric = [{ key: ' correctness ', description: ' Sum ', points: '10.00' }]
+test('wizard validates details independently, without requiring a finished rubric', async () => {
+  const { draftDetails } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  assert.equal(draftDetails(' Sum ', ' Add ', configs).statement, 'Add')
+  assert.throws(() => draftDetails(' ', 'Add', configs))
+  assert.throws(() => draftDetails('Sum', 'Add', []))
+  assert.throws(() => draftDetails('Sum', 'Add', [{ ...configs[1], ranges: '3' }]))
+})
+
+test('Review requires a current verified selection, including a public case, after reload', async () => {
+  const { canReview } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const rows = [{ id: 'a', visibility: 'PUBLIC', verified: true }, { id: 'b', visibility: 'HIDDEN', verified: true }]
+  assert.ok(canReview('DONE', rows, ['a','b']))
+  for (const ids of [[], ['b'], ['a','missing'], ['a','a']]) assert.equal(canReview('DONE', rows, ids), false)
+  for (const state of ['PROCESSING','FAILED',undefined]) assert.equal(canReview(state, rows, ['a']), false)
+  assert.equal(canReview('DONE', [{...rows[0],verified:false}], ['a']), false)
+})
 const configs = [{ language: 'cpp', template: '', ranges: '' }, { language: 'python', template: '# sum\npass', ranges: '2' }]
 test('TV5 draft uses plain text and maps rubric and independent editable lines', () => {
   const draft = draftBody(' Sum ', ' Add ', configs, rubric)

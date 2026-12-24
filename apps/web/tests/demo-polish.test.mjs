@@ -74,6 +74,45 @@ test('reject corrupt input, drop stale snapshots on quota failure and erase draf
   assert.deepEqual([...values.keys()], ['other'])
 })
 
+test('an unconfirmed save retains its request key on F5, never across accounts or after discard', async t => {
+  storage(t)
+  const { blankDraft, tabDraft } = await drafts()
+  const form = { ...blankDraft(), saveKey: crypto.randomUUID(), rubricStep: true }
+  const draft = tabDraft('A')
+  draft.save(form)
+  assert.equal(tabDraft('A').read().saveKey, form.saveKey)
+  assert.equal(tabDraft('B').read(), null)
+  draft.save({ ...form, saveKey: 'invalid' })
+  assert.equal(draft.read().saveKey, undefined)
+  draft.clear()
+  assert.equal(draft.read(), null)
+})
+
+test('saved wizard progress survives F5, belongs to one lecturer/revision and never restores the create form', async t => {
+  const values = storage(t)
+  const { blankDraft, tabDraft, revisionProgress } = await drafts()
+  const form = { ...blankDraft(), title: 'Sum', statement: 'Add', rubricStep: true }
+  const draft = tabDraft('A')
+  draft.save(form)
+  assert.equal(draft.read().rubricStep, true)
+  const progress = revisionProgress('A','R')
+  assert.ok(progress.save({ form, step: 3, ids: ['one'] }))
+  draft.clear()
+  assert.equal(draft.read(), null)
+  assert.deepEqual(revisionProgress('A','R').read().ids, ['one'])
+  assert.equal(progress.read().step, 3)
+  assert.equal(progress.read().form.statement, 'Add')
+  assert.equal(revisionProgress('B','R').read(), null)
+  assert.equal(revisionProgress('A','S').read(), null)
+  const key = [...values.keys()][0]
+  values.set(key, JSON.stringify({ step: 3, ids: [null], form }))
+  assert.equal(progress.read(), null)
+  progress.save({ form, step: 2, ids: [] })
+  const { clearIdeStorage } = await vite.ssrLoadModule('/src/shared/ideStorage.ts')
+  clearIdeStorage()
+  assert.equal(progress.read(), null)
+})
+
 test('delivery search respects Vietnamese titles and partial IDs without reordering or selecting', async () => {
   const { filterDeliveries, deliveryCode } = await delivery()
   const items = [{ id: '01-fa12345678', title: 'Đếm số' }, { id: '02-fe98765432', title: 'Đếm số' }]

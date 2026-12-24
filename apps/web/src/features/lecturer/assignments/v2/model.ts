@@ -5,20 +5,31 @@ import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
 export type Starter = { language: Language; template: string; ranges: string }
 export class InputError extends Error {}
 
-export function draftBody(title: string, statement: string, configs: Starter[], rows: RubricRow[]): CreateRevision {
+export function draftDetails(title: string, statement: string, configs: Starter[]) {
   if (!title.trim() || !statement.trim()) throw new InputError('Enter a title and problem statement.')
   if (!configs.length) throw new InputError('Choose at least one language.')
-  if (rows.length > 12 || rows.some(row => row.key.trim().length > 60 || row.description.trim().length > 500))
-    throw new InputError('Use up to 12 criteria, with keys up to 60 characters and descriptions up to 500.')
-  const issue = rubricError(rows)
-  if (issue) throw new InputError(issue)
   const languages = configs.map(({ language, template, ranges }) => {
     if (template.length > 20000) throw new InputError(language + ": template exceeds 20,000 characters.")
     try { return { language, template, editable_lines: parseRanges(template, ranges) } }
     catch (cause) { throw new InputError(language + ': ' + (cause as Error).message) }
   })
-  return { title: title.trim(), statement: statement.trim(), format: 'TEXT', languages,
+  return { title: title.trim(), statement: statement.trim(), format: 'TEXT' as const, languages }
+}
+
+export function draftBody(title: string, statement: string, configs: Starter[], rows: RubricRow[]): CreateRevision {
+  const details = draftDetails(title, statement, configs)
+  if (rows.length > 12 || rows.some(row => row.key.trim().length > 60 || row.description.trim().length > 500))
+    throw new InputError('Use up to 12 criteria, with keys up to 60 characters and descriptions up to 500.')
+  const issue = rubricError(rows)
+  if (issue) throw new InputError(issue)
+  return { ...details,
     rubric: rows.map(r => ({ key: r.key.trim(), description: r.description.trim(), max_score: Number(r.points) })) }
+}
+
+export function canReview(state: string | undefined, tests: TestDraft[], ids: string[]) {
+  if (state !== 'DONE') return false
+  try { approvalIds(tests, ids); return true }
+  catch { return false }
 }
 
 export function approvalIds(tests: TestDraft[], ids: string[]) {
