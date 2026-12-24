@@ -338,3 +338,34 @@ test('temporary proactive renewal failure dispatches neither write and keeps the
   assert.equal(renew.mock.callCount(), 1)
   assert.equal(send.mock.callCount(), 0)
 })
+
+test('Gemini binds the trimmed statement to this revision and never falls back to Mock', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ url, init })
+    return calls.length === 1 ? Response.json({ code: 'AI_RATE_LIMIT' }, { status: 429 })
+      : Response.json({ task_id: key })
+  })
+  await assert.rejects(api.generateTests(id, { count: 2 }, key, '  a < b  '), { code: 'AI_RATE_LIMIT' })
+  assert.equal(calls.length, 1)
+  const { url, init } = calls[0]
+  assert.equal(url, '/api/v2/revisions/' + id + '/test-drafts')
+  assert.equal(init.headers.get('Idempotency-Key'), key)
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('a < b'))
+  assert.equal(init.headers.get('X-Gemini-Synthetic'), Buffer.from(bytes).toString('hex'))
+  assert.deepEqual(JSON.parse(init.body), { count: 2 })
+  await assert.rejects(api.generateTests(id, { count: 2 }, key, '   '))
+  await api.generateTests(id, { count: 2 }, crypto.randomUUID())
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].init.headers.has('X-Gemini-Synthetic'), false)
+})
+
+test('generation locks the revision across providers until the request settles', async t => {
+  const pending = Promise.withResolvers()
+  const fetch = t.mock.method(globalThis, 'fetch', () => pending.promise)
+  const generation = api.generateTests(id, { count: 1 }, key, 'Synthetic sum')
+  await assert.rejects(api.generateTests(id, { count: 1 }, crypto.randomUUID()), { code: 'WRITE_IN_PROGRESS' })
+  pending.resolve(Response.json({ task_id: key }))
+  await generation
+  assert.equal(fetch.mock.callCount(), 1)
+})

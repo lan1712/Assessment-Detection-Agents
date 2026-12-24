@@ -40,7 +40,14 @@ function message(error: unknown) {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'SYNTHETIC_SAMPLE_REQUIRED': return 'This simulator does not support that problem. Use the sum sample.'
-      case 'LIMIT_REACHED': case 'NO_MORE_TESTS': return 'No more sample tests are available for this revision.'
+      case 'LIMIT_REACHED': return 'This draft has 10 tests. Delete a test before generating more.'
+      case 'NO_MORE_TESTS': return 'No new inputs were found. Duplicate tests were skipped.'
+      case 'GEMINI_NOT_CONFIGURED': return 'Gemini is not enabled on this Worker. No tests were generated.'
+      case 'FREE_TIER_UNVERIFIED': return 'The Worker could not verify free access to Gemini. Generation was blocked.'
+      case 'SYNTHETIC_CONFIRMATION_REQUIRED': return 'The statement does not match the saved revision. Check the original draft.'
+      case 'AI_RATE_LIMIT': return 'Gemini has reached its request limit. Try again later.'
+      case 'GENERATION_CONFLICT': return 'Another generation is in progress. Refresh tests before trying again.'
+      case 'AI_OUTCOME_UNKNOWN': return 'Gemini did not return a confirmed result. Refresh tests before trying again.'
       case 'NO_RECIPIENTS': return 'Add students to the class before delivery.'
       case 'INVALID_TEST_SET': return 'Choose verified Mock tests including at least one public test.'
       case 'STALE_PREVIEW': case 'IMMUTABLE': return 'This revision is no longer editable. Refresh assignments.'
