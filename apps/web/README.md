@@ -1,5 +1,13 @@
 # Codentity web
 
+## 37.3.33–37 · Demo readiness (API v2)
+
+- **Create assignment:** one local draft per lecturer in the current tab. Title, statement, rubric, language selection, templates and editable ranges survive F5 and navigation. This does not create a server revision. **Save draft** submits explicitly; confirmation, discard, logout or session expiry clears the local copy. When tab storage fails, copy the work before leaving. After a lost response, check the assignment library before submitting again.
+- **My results:** compare the final eight characters of the delivery ID with My assignments and the result detail, especially when titles and due dates repeat. The full ID remains in the URL. No class name is inferred.
+- **Gradebook / Similarity & Viva:** filter by title or delivery ID, then explicitly select an assignment. Typing does not switch the active review. The student-code filter is separate.
+- **Registration:** use only the preassigned synthetic student details. Registration is not open to arbitrary accounts on the staging Worker.
+- Run `node --test tests/demo-polish.test.mjs` for the focused checks. On a local synthetic backend, verify F5 with a disabled template, cancel leaving, simulate a failed save, then save successfully. Check a no-match filter without changing the active delivery, and compare two results with the same title.
+
 ## 37.3.21 - Student code drafts (API v2)
 
 Edits, samples and file imports save in sessionStorage for the current tab, student, delivery, revision and language. After access and submission checks, reopening an unsubmitted assignment restores the selected language and drafts automatically. A draft is not a submission. Test output and custom input are not stored. Reset code clears just the active language. Confirmed submission clears the delivery drafts; logout or session expiry clears all IDE drafts in the tab.
