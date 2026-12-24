@@ -59,7 +59,7 @@ export function tabDraft(userId: string) {
   }
 }
 
-type Progress = { form?: Form; step: number; ids: string[] }
+type Progress = { step: number; ids: string[] }
 
 // Separate confirmed revisions from editable drafts. Never cache test contents.
 export function revisionProgress(userId: string, revision: string) {
@@ -71,13 +71,12 @@ export function revisionProgress(userId: string, revision: string) {
         if (![0, 1, 2, 3].includes(item?.step) || !Array.isArray(item.ids) ||
           item.ids.length > 10 || !item.ids.every((id: unknown) => typeof id === 'string') ||
           new Set(item.ids).size !== item.ids.length) return null
-        if (item.form !== undefined && (!valid(item.form) || item.form.richHtml !== undefined)) return null
-        return item
+        return { step: item.step, ids: item.ids }
       } catch { return null }
     },
     save(progress: Progress) {
       try {
-        sessionStorage.setItem(key, JSON.stringify(progress))
+        sessionStorage.setItem(key, JSON.stringify({ step: progress.step, ids: progress.ids }))
         return true
       } catch {
         try { sessionStorage.removeItem(key) } catch { /* Storage disabled. */ }

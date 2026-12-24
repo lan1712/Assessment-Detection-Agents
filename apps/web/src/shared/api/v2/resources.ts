@@ -47,6 +47,32 @@ export const joinCode = record({ join_code: required })
 const identity = { assessment_id: uuid, revision_id: uuid }
 export const revision = record<V.RevisionIdentity>(identity)
 export const revisions = list(record<V.RevisionSummary>({ ...identity, title: text, version: count, approved: flag }))
+const detail = record<V.RevisionDetail>({
+  ...identity, title: required, version: count, approved: flag, statement: required, format: choice('TEXT'),
+  languages: list(record<V.LanguageConfig>({
+    language: choice(...languages), template: text, editable_lines: list(lineRange),
+  }), 1, languages.length),
+  rubric: list(record<V.Criterion>({
+    key: required, description: required,
+    max_score: v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10 ? v : invalid(),
+  }), 1),
+})
+
+export function revisionDetail(value: unknown, id: string) {
+  const data = detail(value)
+  if (data.revision_id !== id || new Set(data.languages.map(item => item.language)).size !== data.languages.length)
+    return invalid()
+  for (const item of data.languages) {
+    const lines = item.template ? item.template.split(/\r\n?|\n/).length : 0
+    let last = 0
+    for (const range of item.editable_lines) {
+      if (range.from_line <= last || range.to_line > lines) return invalid()
+      last = range.to_line
+    }
+  }
+  return data
+}
+
 export const task = record({ task_id: uuid })
 export const tests = record<V.TestList>({
   state: choice('PROCESSING', 'DONE', 'FAILED'),

@@ -71,6 +71,8 @@ export function createV2Client(token: string) {
     joinClass: (body: { join_code: string }, key: string) => post<V.Classroom>('/classes/join', key, body).then(decode.classroom),
 
     listRevisions: (signal?: AbortSignal) => get<V.RevisionSummary[]>('/revisions', signal).then(decode.revisions),
+    getRevision: (id: string, signal?: AbortSignal) =>
+      get<V.RevisionDetail>(revision(id), signal).then(data => decode.revisionDetail(data, id)),
     createRevision: (body: V.CreateRevision, key: string) => post<V.RevisionIdentity>('/revisions', key, body).then(decode.revision),
     generateTests: (id: string, body: { count: number }, key: string, syntheticStatement?: string) => {
       const path = revision(id) + '/test-drafts'
@@ -110,6 +112,8 @@ export function createV2Client(token: string) {
       const path = delivery(id) + '/submissions'
       return exclusiveWrite(token, path, () => post<V.Receipt>(path, key, form).then(decode.receipt))
     },
+    mySubmission: (id: string, signal?: AbortSignal) =>
+      get<V.Receipt>(delivery(id) + '/submissions/me', signal).then(decode.receipt),
     myResult: (id: string, signal?: AbortSignal) =>
       get<V.StudentResult>(delivery(id) + '/result/me', signal).then(studentResult),
 

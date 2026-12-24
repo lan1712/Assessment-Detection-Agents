@@ -108,7 +108,10 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
                 return <StatusBadge tone={tones[status]}>{status === 'unknown' ? 'Not verified' : filters[status]}</StatusBadge>
               } },
               { key: 'action', label: 'Action', render: row => row.submitted
-                ? <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
+                ? <div className="v2-actions">
+                    <Link className="text-link" to={'/student/assignments/' + row.id}>View receipt</Link>
+                    <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
+                  </div>
                 : state(row, now) === 'ready' ? <Link className="button button-secondary button-small" to={'/student/assignments/' + row.id}>Open editor</Link> : '—' },
             ]} />}
           <Pages page={page.page} pages={page.pages} setPage={query.setPage} />

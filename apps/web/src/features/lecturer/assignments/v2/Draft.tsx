@@ -85,7 +85,6 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
         const saved = await api.createRevision(body, key)
         if (mounted.current) {
           revisionProgress(userId, saved.revision_id).save({
-            form: { ...form, saveKey: undefined, options: options.map(o => o.enabled ? o : { ...o, template: '', ranges: '' }) },
             step: 2, ids: [],
           })
           setSavedId(saved.revision_id)

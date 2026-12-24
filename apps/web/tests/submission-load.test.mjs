@@ -10,11 +10,12 @@ const { loadSubmission } = await vite.ssrLoadModule('/src/features/student/submi
 
 const signal = new AbortController().signal
 const row = { id: 'a', status: 'OPEN' }
+const receipt = { submission_id: 's', language: 'cpp', accepted_at: '2026-12-24T09:15:00Z' }
 const problem = { title: 'Sum' }
 const api = {
   myDeliveries: async () => [row],
   openAssignment: async () => problem,
-  myResult: async () => { throw new ApiError('', 404, 'NOT_FOUND') },
+  mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
 }
 
 test('F5 recovers the failed read only, without replaying submission or membership checks', async () => {
@@ -26,10 +27,17 @@ test('F5 recovers the failed read only, without replaying submission or membersh
       if (calls.length === 2) throw new TypeError('Connection failed')
       return problem
     },
-    myResult: async () => { calls.push('result'); return { status: 'SUBMITTED' } },
+    mySubmission: async () => { calls.push('result'); return receipt },
   }
-  assert.deepEqual(await loadSubmission(client, row.id, signal), { row, problem, submitted: true })
+  assert.deepEqual(await loadSubmission(client, row.id, signal), { row, problem, submitted: true, receipt })
   assert.deepEqual(calls, ['list', 'problem', 'problem', 'result'])
+})
+
+test('only NO_SUBMISSION unlocks a new submission', async () => {
+  for (const [status, code] of [[404, 'NOT_FOUND'], [404, undefined], [409, 'NOT_OPEN'], [401, 'UNAUTHENTICATED'], [403, 'FORBIDDEN']]) {
+    const error = new ApiError('', status, code)
+    await assert.rejects(loadSubmission({ ...api, mySubmission: async () => { throw error } }, row.id, signal), e => e === error)
+  }
 })
 
 test('F5 limits transient failures to two attempts and never retries access or contract errors', async () => {
@@ -47,8 +55,8 @@ test('F5 limits transient failures to two attempts and never retries access or c
 
 test('F5 does not open the editor when status is uncertain or access is lost', async () => {
   let calls = 0
-  const myResult = async () => { calls++; throw new ApiError('', 503) }
-  assert.equal((await loadSubmission({ ...api, myResult }, row.id, signal)).submitted, undefined)
+  const mySubmission = async () => { calls++; throw new ApiError('', 503) }
+  assert.equal((await loadSubmission({ ...api, mySubmission }, row.id, signal)).submitted, undefined)
   assert.equal(calls, 1)
   await assert.rejects(loadSubmission(api, 'other', signal), { status: 403 })
   assert.equal((await loadSubmission(api, row.id, signal)).submitted, false)

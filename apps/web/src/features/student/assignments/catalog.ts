@@ -23,8 +23,8 @@ export async function catalog(api: V2Client, rows: Delivery[], signal: AbortSign
         title = api.openAssignment(row.id, signal).then(problem => problem.title.trim(), () => '')
         titles.set(row.revision_id, title)
       }
-      const submitted = upcoming ? undefined : await api.myResult(row.id, signal).then(() => true, error =>
-        error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND' ? false : undefined)
+      const submitted = upcoming ? undefined : await api.mySubmission(row.id, signal).then(() => true, error =>
+        error instanceof ApiError && error.status === 404 && error.code === 'NO_SUBMISSION' ? false : undefined)
       entries.push({ ...row, title: await title || 'Delivery ' + row.id.slice(-8), submitted })
     }
   }

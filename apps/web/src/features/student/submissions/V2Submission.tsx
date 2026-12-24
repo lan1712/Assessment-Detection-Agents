@@ -61,8 +61,7 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
             {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
           </Panel>
           <Panel title="Your solution" className="submit-panel">
-            {data.submitted ? <p role="status">Already submitted. No further submission is needed.{' '}
-              <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link></p>
+            {data.receipt ? <SubmissionReceipt receipt={data.receipt} id={id} />
               : <Editor userId={userId} api={api} data={data}
                   snapshot={snapshot?.revision === data.row.revision_id ? snapshot : undefined}
                   refresh={current => { setSnapshot(current); refresh() }} />}
@@ -72,7 +71,15 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
   </>
 }
 
-function Editor({ userId, api, data: { row, problem, submitted }, refresh, snapshot }: {
+function SubmissionReceipt({ receipt, id }: { receipt: Receipt; id: string }) {
+  return <div role="status" className="mock-example">
+    <h3>Submission received</h3><p>{receipt.submission_id}</p>
+    <p>{labels[receipt.language]} - <time dateTime={receipt.accepted_at}>{formatDateTime(receipt.accepted_at)}</time></p>
+    <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link>
+  </div>
+}
+
+function Editor({ userId, api, data: { row, problem, submitted, warning }, refresh, snapshot }: {
   userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
 }) {
   const [store] = useState(() => solutionDrafts(userId, row))
@@ -198,11 +205,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
     }
   }
 
-  if (receipt) return <div role="status" className="mock-example">
-    <h3>Submission received</h3><p>{receipt.submission_id}</p>
-    <p>{labels[receipt.language]} · {formatDateTime(receipt.accepted_at)}</p>
-    <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
-  </div>
+  if (receipt) return <SubmissionReceipt receipt={receipt} id={row.id} />
   const languageSelector = (
     <label className="field">Language <select aria-label="Language" value={index} onChange={event => {
       clear()
@@ -217,6 +220,7 @@ function Editor({ userId, api, data: { row, problem, submitted }, refresh, snaps
     return <>{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
   }
   if (uncertain || (!open && !busy)) return <div className="solution-tools">
+    {warning && <p role="alert">{warning}</p>}
     <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
     <div className="solution-actions">
       {languageSelector}

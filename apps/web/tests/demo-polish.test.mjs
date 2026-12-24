@@ -101,7 +101,8 @@ test('saved wizard progress survives F5, belongs to one lecturer/revision and ne
   assert.equal(draft.read(), null)
   assert.deepEqual(revisionProgress('A','R').read().ids, ['one'])
   assert.equal(progress.read().step, 3)
-  assert.equal(progress.read().form.statement, 'Add')
+  assert.equal(progress.read().form, undefined)
+  assert.doesNotMatch([...values.values()].join(''), /statement/)
   assert.equal(revisionProgress('B','R').read(), null)
   assert.equal(revisionProgress('A','S').read(), null)
   const key = [...values.keys()][0]
@@ -135,20 +136,17 @@ test('read-only assignment details distinguish rubric weights, total and enabled
   const { createElement } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { SavedDetails } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/SetupSteps.tsx')
-  const { blankDraft } = await drafts()
-  const form = { ...blankDraft(), title: 'Sum', statement: 'a < b',
-    rubric: [{ key: 'logic', description: 'Logic', points: '7.5' },
-      { key: 'style', description: 'Style', points: '2.5' }] }
-  form.options[0].template = 'int main() {}'
-  form.options[0].ranges = '1'
-  form.options[1].enabled = false
-  form.options[1].template = 'not submitted'
-  const render = form => renderToStaticMarkup(createElement(SavedDetails, { form, step: 3 }))
-  const html = render(form)
+  const revision = { title: 'Sum', statement: 'a < b',
+    rubric: [{ key: 'logic', description: 'Logic', max_score: 7.5 },
+      { key: 'style', description: 'Style', max_score: 2.5 }],
+    languages: [{ language: 'cpp', template: 'int main() {}', editable_lines: [{ from_line: 1, to_line: 1 }] },
+      { language: 'python', template: '', editable_lines: [] }] }
+  const html = renderToStaticMarkup(createElement(SavedDetails, { revision, step: 3 }))
   assert.match(html, /a &lt; b/)
   assert.match(html, /7.5 points/)
   assert.match(html, /Total.*10 \/ 10/)
   assert.match(html, /Editable lines: 1/)
   assert.doesNotMatch(html, /not submitted|<input|<textarea/)
-  assert.match(render(undefined), /original tab/)
+  assert.match(html, /Students can write freely/)
+  assert.ok(html.indexOf('Logic') < html.indexOf('Style'))
 })
