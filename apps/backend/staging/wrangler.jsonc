@@ -8,6 +8,7 @@
     "directory": "../../web/dist",
     "run_worker_first": ["/api/*"]
   },
+  "vpc_services": [{ "binding": "JUDGE_PRIVATE", "service_id": "01a2a8a7-6ba5-7971-b843-6963c18a70f1" }],
   "d1_databases": [
     { "binding": "DB", "database_name": "codentity-staging", "database_id": "8b66b477-2f21-48cc-b876-1fe5ea3bacbf" }
   ]
