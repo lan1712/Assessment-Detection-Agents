@@ -10,9 +10,9 @@ export const studentNavigation: NavigationGroup[] = [
   ] },
 ]
 
-studentNavigation.push({ label: 'My assignment', items: [
+studentNavigation.push({ label: 'Submissions', items: [
   { label: 'Submit solution', to: '/student/submit', icon: '↑' },
-  { label: 'My result', to: '/student/results', icon: '▥' },
+  { label: 'My results', to: '/student/results', icon: '▥' },
 ] })
 
 export const lecturerNavigation: NavigationGroup[] = [
