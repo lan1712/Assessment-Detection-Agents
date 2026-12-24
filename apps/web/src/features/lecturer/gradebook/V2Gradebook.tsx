@@ -7,21 +7,23 @@ import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
+import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
 import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
 import { canEdit, canGrade, confirmBody, localDeadline, needsPoll, statusLabel } from './grading.ts'
+import { V2Jobs } from '../jobs/V2Jobs.tsx'
 import { V2Review } from './V2Review.tsx'
 import '../assignments/v2/author.css'
 
 type Props = { api: V2Client }
 
-export default function V2Gradebook({ api, evidence }: Props & { evidence: boolean }) {
+export default function V2Gradebook({ api, evidence, jobs }: Props & { evidence: boolean; jobs: boolean }) {
   const [params, navigate] = useSearchParams()
   const { value, error, reload } = useList(api.listClasses)
   const room = params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title={evidence ? 'Similarity & Viva' : 'Gradebook'}
-      description={evidence ? 'Select a submission to compare code and review oral questions.' : 'Review submissions and start a Mock grading batch.'}
+    <PageHeader eyebrow="Lecturer workspace" title={jobs ? 'Job monitoring' : evidence ? 'Similarity & Viva' : 'Gradebook'}
+      description={jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review oral questions.' : 'Review submissions and start a Mock grading batch.'}
       action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
     <Panel title="Select class">
       {error ? <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
@@ -33,11 +35,11 @@ export default function V2Gradebook({ api, evidence }: Props & { evidence: boole
             {value.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}</option>)}
           </select></label>}
     </Panel>
-    {room && <Deliveries key={room.id} api={api} room={room.id} />}
+    {room && <Deliveries jobs={jobs} key={room.id} api={api} room={room.id} />}
   </>
 }
 
-function Deliveries({ api, room }: Props & { room: string }) {
+function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }) {
   const [params, navigate] = useSearchParams()
   const read = useCallback(async (signal: AbortSignal) => {
     const [rows, revisions] = await Promise.all([api.listDeliveries(room, signal), api.listRevisions(signal)])
@@ -45,6 +47,7 @@ function Deliveries({ api, room }: Props & { room: string }) {
     return rows.filter(d => d.class_id === room).map(d => ({ ...d, title: titles.get(d.revision_id) ?? d.revision_id }))
   }, [api, room])
   const { value, error, reload } = useList(read)
+  const [query, setQuery] = useState('')
   const row = params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
   const submission = params.get('submission')
   const [notice, setNotice] = useState<{ id: string; submission: string | null; message: string }>()
@@ -53,19 +56,40 @@ function Deliveries({ api, room }: Props & { room: string }) {
   }, [row, room, params, navigate])
   if (error) return <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
   if (!value) return <p role="status">Loading deliveries…</p>
+  const matches = filterDeliveries(value, query)
+  const selectedOutsideFilter = row && !matches.includes(row)
   return <>
     <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
-    }}>Refresh gradebook</button>}>
+    }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
       {!value.length ? <p>No assignments have been delivered to this class.</p>
-        : <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
-          onChange={e => { setNotice(undefined); navigate({ class: room, delivery: e.target.value }) }}>
-          {!row && <option disabled value="">Select an available delivery</option>}
-          {value.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {d.id.slice(-6)}</option>)}
-        </select></label>}
+        : <>
+          <div className="v2-options">
+            {!jobs && <label className="field">Search assignments
+              <input type="search" placeholder="Title or delivery ID" value={query}
+                onChange={e => setQuery(e.target.value)} />
+            </label>}
+            <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
+              onChange={e => {
+                setNotice(undefined)
+                setQuery('')
+                navigate({ class: room, delivery: e.target.value })
+              }}>
+              {!row && <option disabled value="">Select an available delivery</option>}
+              {selectedOutsideFilter && <option disabled value={row.id}>Current: {row.title} · {deliveryCode(row.id)}</option>}
+              {matches.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {deliveryCode(d.id)}</option>)}
+            </select></label>
+          </div>
+          {query && <div className="v2-actions">
+            <span role="status">{matches.length ? matches.length + ' of ' + value.length + ' assignments' : 'No matching assignments.'}
+              {selectedOutsideFilter && ' The current assignment is still displayed below.'}</span>
+            <button type="button" className="text-link" onClick={() => setQuery('')}>Clear search</button>
+          </div>}
+        </>}
       {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{notice.message}</p>}
     </Panel>
-    {row && <Board api={api} key={row.id} row={row} refresh={message => { setNotice({ id: row.id, submission, message }); reload() }} />}
+    {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
+    {row && !jobs && <Board api={api} key={row.id} row={row} refresh={message => { setNotice({ id: row.id, submission, message }); reload() }} />}
   </>
 }
 
@@ -113,7 +137,7 @@ function Board({ api, row, refresh }: BoardProps) {
   }
   const filtered = rows.filter(r => r.student_code.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
-    {progress ? <Panel title="Grading progress" description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
+    {progress ? <Panel title="Grading progress" action={<Link className="text-link" to={'/lecturer/jobs' + base}>View jobs</Link>} description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
       <p role="status"><strong>{progress.status.replaceAll('_', ' ')}</strong> · {progress.batch.accepted_count} accepted · {progress.published} published · {progress.blocked} blocked</p>
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&
         <p>Scores waiting for the deadline are not visible to students. Refresh after the deadline.</p>}

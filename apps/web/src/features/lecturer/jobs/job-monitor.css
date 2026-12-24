@@ -1,4 +1,4 @@
-﻿.job-stages, .job-filters {
+.job-stages, .job-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -26,3 +26,5 @@
   .job-stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-stages button { text-align: left; padding: 10px 6px; }
 }
+.v2-jobs .table-subtext { overflow-wrap: anywhere; }
+.v2-jobs .field, .v2-jobs select { min-width: 0; }

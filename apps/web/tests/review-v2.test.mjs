@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { comparison, publishBlock, reviewBody, canHold } from '../src/features/lecturer/gradebook/reviewModel.ts'
+import { revokeBody, comparison, publishBlock, reviewBody, canHold } from '../src/features/lecturer/gradebook/reviewModel.ts'
 
 const row = { submission_id:'a', student_id:'1', student_code:'001', language:'python', status:'MEET_LECTURER', revision:3, proposed_score:8, risk:'high', held:false }
 const peer = { ...row, submission_id:'b', student_id:'2', student_code:'002' }
@@ -39,4 +39,23 @@ test('KEEP never sends previous private input; ADJUST separates public feedback 
   assert.deepEqual(reviewBody(row,{...draft,adjust:true}),{revision:3,decision:'ADJUST',viva_confirmed:true,teacher_feedback:'good',final_score:0,private_reason:'private'})
   for(const score of ['','-1','10.01','1.234','1e0',' ']) assert.throws(()=>reviewBody(row,{...draft,adjust:true,score}))
   assert.throws(()=>reviewBody(row,{...draft,adjust:true,reason:' '}))
+})
+
+test('revoke only an active publication, with no public fields or Viva in the payload', () => {
+  const published = {...row,status:'PUBLISHED',revision:7,final_score:7.25}
+  assert.deepEqual(revokeBody(published,' correction '),{decision:'REVOKE',revision:7,private_reason:'correction'})
+  for(const reason of ['  ', 'x'.repeat(1501)]) assert.throws(()=>revokeBody(published,reason))
+  assert.throws(()=>revokeBody(row,'wrong grade'))
+  assert.equal(canHold({...row,status:'PENDING_REVIEW'},true),false)
+})
+test('published corrections require ADJUST, current revision and high-risk Viva', () => {
+  const published={...row,status:'PUBLISHED',final_score:7.25,revision:5}
+  const draft={adjust:true,score:'8.5',reason:'correction',feedback:'Updated',confirmed:true}
+  assert.ok(publishBlock(published,evidence,false,true))
+  assert.ok(publishBlock(published,{...evidence,viva:[]},true,true))
+  assert.equal(publishBlock(published,evidence,true,true),'')
+  assert.throws(()=>reviewBody(published,{...draft,adjust:false}))
+  assert.throws(()=>reviewBody(published,{...draft,confirmed:false}))
+  assert.deepEqual(reviewBody(published,draft),{decision:'ADJUST',revision:5,final_score:8.5,
+    private_reason:'correction',teacher_feedback:'Updated',viva_confirmed:true})
 })

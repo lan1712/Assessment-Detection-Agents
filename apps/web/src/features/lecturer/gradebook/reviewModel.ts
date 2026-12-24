@@ -14,16 +14,16 @@ export function comparison(row: GradebookRow, pair: Pair, rows: GradebookRow[]) 
 
 export const lineCount = (source: Source) => source.source_code.replace(/\n$/, '').split(/\r?\n/).length
 
-export function canHold(row: GradebookRow) {
-  return row.proposed_score !== undefined && !row.publication_method &&
+export function canHold(row: GradebookRow, previouslyPublished = false) {
+  return !previouslyPublished && row.proposed_score !== undefined && !row.publication_method &&
     ['PENDING_REVIEW', 'MEET_LECTURER', 'WAITING_DEADLINE', 'HELD'].includes(row.status)
 }
 
-export function publishBlock(row: GradebookRow, { source, scan, viva, rows }: Evidence, confirmed: boolean) {
-  if (row.status === 'PUBLISHED') return 'This score is already published.'
+export function publishBlock(row: GradebookRow, { source, scan, viva, rows }: Evidence, confirmed: boolean, correcting = false) {
+  if (row.status === 'PUBLISHED' && !correcting) return 'This score is already published.'
   if (row.held || row.status === 'HELD') return 'Release the hold before publishing.'
   if (row.status === 'WAITING_DEADLINE') return 'Waiting for the publication deadline.'
-  if (!['PENDING_REVIEW', 'MEET_LECTURER'].includes(row.status) || row.proposed_score === undefined || row.blocker_code)
+  if (!['PENDING_REVIEW', 'MEET_LECTURER', 'PUBLISHED'].includes(row.status) || row.proposed_score === undefined || row.blocker_code)
     return 'The assessment is not ready for review.'
   if (!source || source.language !== row.language || !scan) return 'Source or similarity evidence is missing.'
   const solo = scan.availability === 'UNAVAILABLE' && scan.reason === 'NO_PEER' &&
@@ -43,7 +43,21 @@ export function publishBlock(row: GradebookRow, { source, scan, viva, rows }: Ev
   return ''
 }
 
+function privateReason(value: string) {
+  const reason = value.trim()
+  if (!reason || reason.length > 1500) throw new Error('Enter a private reason (up to 1,500 characters).')
+  return reason
+}
+
+export function revokeBody(row: GradebookRow, reason: string): Review {
+  if (row.status !== 'PUBLISHED') throw new Error('Only published scores can be revoked.')
+  return { decision: 'REVOKE', revision: row.revision, private_reason: privateReason(reason) }
+}
+
 export function reviewBody(row: GradebookRow, draft: Draft): Review {
+  if (row.status === 'PUBLISHED' && !draft.adjust) throw new Error('Choose Adjust to change a published score.')
+  if ((row.risk === 'high' || row.status === 'MEET_LECTURER') && !draft.confirmed)
+    throw new Error('Confirm the oral review before publishing.')
   const feedback = draft.feedback.trim()
   if (feedback.length > 1500) throw new Error('Feedback exceeds 1,500 characters.')
   const common = { revision: row.revision, viva_confirmed: draft.confirmed, ...(feedback && { teacher_feedback: feedback }) }
@@ -51,7 +65,5 @@ export function reviewBody(row: GradebookRow, draft: Draft): Review {
   const score = draft.score.trim()
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(score) || Number(score) > 10)
     throw new Error('Enter a score from 0 to 10 with up to two decimal places.')
-  const reason = draft.reason.trim()
-  if (!reason || reason.length > 1500) throw new Error('Enter a private reason (up to 1,500 characters).')
-  return { ...common, decision: 'ADJUST', final_score: Number(score), private_reason: reason }
+  return { ...common, decision: 'ADJUST', final_score: Number(score), private_reason: privateReason(draft.reason) }
 }

@@ -5,7 +5,7 @@ import type { V2Client } from '../../app/workspace.ts'
 import type { Classroom, Member } from '../../shared/api/v2/types.ts'
 import { PageHeader } from '../../shared/components/PageHeader.tsx'
 import { Panel } from '../../shared/components/Panel.tsx'
-import { classroomError, studentCodes } from './classroom.ts'
+import { className, classroomError, studentCodes } from './classroom.ts'
 import '../../mocks/classes.css'
 import './classroom.css'
 
@@ -89,7 +89,7 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
             <form className="class-form" onSubmit={event => {
               event.preventDefault()
               void write.run(async () => {
-                const room = await api.createClass({ name: name.trim() }, crypto.randomUUID())
+                const room = await api.createClass({ name: className(name) }, crypto.randomUUID())
                 setRooms(list => [room, ...(list ?? [])])
                 select(room.id)
                 setName('')
@@ -97,9 +97,10 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
               })
             }}>
               <label className="field">Class name
-                <input required maxLength={200} value={name} placeholder="e.g. Algorithms 01" onChange={e => setName(e.target.value)} />
+                <input required aria-invalid={name.trim().length > 160} aria-describedby={name.trim().length > 160 ? 'create-name-error' : undefined} value={name} placeholder="e.g. Algorithms 01" onChange={e => setName(e.target.value)} />
               </label>
-              <button className="button button-primary" disabled={!rooms || !name.trim()}>Create class</button>
+              {name.trim().length > 160 && <span id="create-name-error" role="alert" className="field-error">Class name cannot exceed 160 characters.</span>}
+              <button className="button button-primary" disabled={!rooms || !name.trim() || name.trim().length > 160}>Create class</button>
             </form>
           </Panel>
           <Panel title={rooms ? 'Your classes (' + rooms.length + ')' : 'Your classes'}>
@@ -155,16 +156,17 @@ function Roster({ room, api, run, rename }: {
       <form className="class-form" onSubmit={event => {
         event.preventDefault()
         void run(async () => {
-          const updated = await api.editClass(room.id, { name: name.trim() })
+          const updated = await api.editClass(room.id, { name: className(name) })
           rename(updated)
           setName(updated.name)
           return 'Class renamed.'
         })
       }}>
         <label className="field">Edit class name
-          <input required maxLength={200} value={name} onChange={e => setName(e.target.value)} />
+          <input required aria-invalid={name.trim().length > 160} aria-describedby={name.trim().length > 160 ? 'edit-name-error' : undefined} value={name} onChange={e => setName(e.target.value)} />
         </label>
-        <button className="button button-secondary" disabled={!name.trim() || name.trim() === room.name}>Rename class</button>
+        {name.trim().length > 160 && <span id="edit-name-error" role="alert" className="field-error">Class name cannot exceed 160 characters.</span>}
+        <button className="button button-secondary" disabled={!name.trim() || name.trim().length > 160 || name.trim() === room.name}>Rename class</button>
       </form>
       <div className="class-invite">
         <div><strong>Class code</strong>
@@ -192,7 +194,7 @@ function Roster({ room, api, run, rename }: {
       action={<button className="text-link" disabled={!members && !error} onClick={() => refresh(n => n + 1)}>Refresh roster</button>}>
       <form className="class-form" onSubmit={e => { e.preventDefault(); change('ADD', codes) }}>
         <label className="field">Student codes
-          <textarea required rows={2} placeholder="Separate student codes with commas or new lines" value={codes}
+          <textarea required rows={2} placeholder="Up to 40 codes, 40 characters each. Separate with commas or new lines." value={codes}
             onChange={e => setCodes(e.target.value)} />
         </label>
         <button className="button button-primary" disabled={!members || !codes.trim()}>Add students</button>

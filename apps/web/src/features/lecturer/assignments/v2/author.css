@@ -2,10 +2,19 @@
 .v2-author > .panel { margin: 0; }
 .v2-author > .button { justify-self: start; }
 .v2-author :is(.field, .assignment-form-card) { min-width: 0; margin-block: 10px; }
-.v2-author textarea { resize: vertical; }
+.v2-author .field textarea { resize: vertical; }
 .v2-author pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 40ch; }
 .v2-author .problem-tools, .v2-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .v2-actions .field { max-width: 160px; margin: 0; }
-.v2-options { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px),1fr)); }
+.v2-options { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 375px),1fr)); }
 .v2-options > div { min-width: 0; }
-.v2-options textarea { font-family: Consolas, monospace; }
+.starter-tools { margin-top: .5rem; min-width: 0; }
+.starter-header, .starter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .65rem; }
+.starter-header { justify-content: space-between; }
+.starter-actions span { margin-right: auto; font-variant-numeric: tabular-nums; }
+.starter-tools .button { min-height: 34px; padding: .45rem .75rem; }
+.starter-tools p:not(.field-error), .starter-actions span { color: var(--text-soft); font-size: .9rem; }
+.starter-tools p { margin-top: .65rem; }
+.starter-canvas, .starter-tools .solution-canvas { height: 260px; border-radius: 8px; overflow: hidden; background: #1e1e1e; }
+.starter-open { background: #28b77925; }
+.starter-bar { border-left: 3px solid #55d8a1; }

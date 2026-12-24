@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { V2Client } from '../../../app/workspace.ts'
-import type { GradebookRow, LineRange, Source } from '../../../shared/api/v2/types.ts'
+import type { GradebookRow, LineRange, Review, Source } from '../../../shared/api/v2/types.ts'
 import { ApiError } from '../../../shared/api/errors.ts'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { MatchedCodeViewer } from '../submissions/components/MatchedCodeViewer.tsx'
@@ -9,7 +9,7 @@ import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError } from '../assignments/v2/model.ts'
 import './review.css'
 import { statusLabel } from './grading.ts'
-import { canHold, comparison, lineCount, publishBlock, reviewBody, type Draft } from './reviewModel.ts'
+import { canHold, comparison, lineCount, publishBlock, reviewBody, revokeBody, type Draft } from './reviewModel.ts'
 
 type Props = {
   api: V2Client; delivery: string; row: GradebookRow; rows: GradebookRow[]
@@ -40,13 +40,13 @@ export function V2Review({ api, delivery, row, rows, refresh }: Props) {
   const peer = useList(useCallback(async (signal: AbortSignal) =>
     peerId ? { id: peerId, source: await api.source(delivery, peerId, signal) } : undefined, [api, delivery, peerId]))
   const other = peer.value?.id === peerId ? peer.value?.source : undefined
-  const [draft, change] = useState<Draft>({ adjust: false, score: String(row.proposed_score ?? ''),
+  const [draft, change] = useState<Draft>({ adjust: row.status === 'PUBLISHED', score: String(row.final_score ?? row.proposed_score ?? ''),
     confirmed: false, feedback: '', reason: '' })
   const published = row.status === 'PUBLISHED'
   const evidence = { rows, source: source.value, scan: scan.value, viva: viva.value }
   const invalidPeer = match && (!other || other.language !== row.language ||
     !match.other.every(range => validRange(range, lineCount(other))))
-  const blocked = publishBlock(row, evidence, draft.confirmed) ||
+  const blocked = publishBlock(row, evidence, draft.confirmed, published) ||
     (invalidPeer ? 'Check the comparison source and line references.' : '')
 
   return <>
@@ -97,6 +97,10 @@ type DecisionProps = Omit<Props, 'rows'> & {
   draft: Draft; change: (next: Draft) => void; blocked: string; high: boolean
 }
 
+// Staging returns PENDING_REVIEW after a revoke without a history flag.
+// Remember only IDs for this API session; never infer prior decisions from a revision number.
+const revoked = new WeakMap<V2Client, Set<string>>()
+
 function Decision({ api, delivery, row, refresh, draft, change, blocked, high }: DecisionProps) {
   const action = useAction()
   const [locked, lock] = useState(false)
@@ -105,31 +109,54 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high }:
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  const editable = !row.held && ['PENDING_REVIEW', 'MEET_LECTURER'].includes(row.status) && row.proposed_score !== undefined
+  const published = row.status === 'PUBLISHED'
+  const [mode, setMode] = useState<'view' | 'adjust' | 'revoke'>('view')
+  const revoking = published && mode === 'revoke'
+  const holdAllowed = canHold(row, revoked.get(api)?.has(row.submission_id))
+  const editable = published ? mode === 'adjust' : !row.held && ['PENDING_REVIEW', 'MEET_LECTURER'].includes(row.status) && row.proposed_score !== undefined
   const update = (patch: Partial<Draft>) => { action.clear(); change({ ...draft, ...patch }) }
 
-  async function write(intent: 'hold' | 'publish') {
-    if (locked || (intent === 'publish' ? !!blocked || !editable : !canHold(row))) return
-    let body
-    if (intent === 'publish') {
-      try { body = reviewBody(row, draft) }
+  function choose(next: typeof mode) {
+    setMode(next)
+    update({ confirmed: false, score: String(row.final_score ?? ''), reason: '', feedback: '', adjust: true })
+  }
+
+  async function write(intent: 'hold' | 'publish' | 'revoke') {
+    if (locked || (intent === 'hold' && !holdAllowed) || (intent === 'publish' && (blocked || !editable)) ||
+        (intent === 'revoke' && !revoking)) return
+    let body: Review | undefined
+    if (intent !== 'hold') {
+      try { body = intent === 'revoke' ? revokeBody(row, draft.reason) : reviewBody(row, draft) }
       catch (error) { throw new InputError(error instanceof Error ? error.message : 'Check the score.') }
     }
-    const label = body ? 'Publish ' + (body.final_score ?? row.proposed_score) + '/10 for '
+    const label = revoking ? 'Revoke the published score for '
+      : body ? (published ? 'Change ' + (row.final_score ?? 'the published score') + ' to ' : 'Publish ') +
+        (body.final_score ?? row.proposed_score) + '/10 for '
       : row.held ? 'Release the hold for ' : 'Hold the score for '
-    const warning = row.held && row.risk === 'low' ? ' Eligible scores may publish automatically at or after the deadline.' : ''
+    const warning = revoking ? ' The student will no longer see the score or feedback.'
+      : published && !draft.feedback.trim() ? ' This will remove any previous lecturer feedback.'
+      : row.held && row.risk === 'low' ? ' Eligible scores may publish automatically at or after the deadline.' : ''
     if (!window.confirm(label + row.student_code + '?' + warning)) return
     lock(true)
     try {
       const key = crypto.randomUUID()
       if (body) {
         const result = await api.publish(delivery, row.submission_id, body, key)
-        if (result.status !== 'PUBLISHED') throw new Error()
+        if (body.decision === 'REVOKE') {
+          if (result.status !== 'REVOKED') throw new Error()
+          const ids = revoked.get(api) ?? new Set<string>()
+          ids.add(row.submission_id)
+          revoked.set(api, ids)
+        } else {
+          if (result.status !== 'PUBLISHED') throw new Error()
+          revoked.get(api)?.delete(row.submission_id)
+        }
       } else {
         const result = await api.hold(delivery, row.submission_id, { revision: row.revision, hold: !row.held }, key)
         if (result.held === row.held || result.revision <= row.revision) throw new Error()
       }
-      if (mounted.current) refresh(body ? 'Score published.' : row.held ? 'Hold released.' : 'Score held.')
+      if (mounted.current) refresh(revoking ? 'Score revoked. Returned to pending review.'
+        : published ? 'Published score updated.' : body ? 'Score published.' : row.held ? 'Hold released.' : 'Score held.')
     } catch (error) {
       throw new InputError(error instanceof ApiError && error.status === 409
         ? 'Review blocked or changed. Refresh the gradebook and check the evidence.'
@@ -137,31 +164,47 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high }:
     }
   }
 
-  return <Panel title="Confirm score" description="Only a published score and student feedback are shared with the student.">
+  return <Panel title={published ? 'Published score' : 'Confirm score'} description="Only a published score and student feedback are shared with the student.">
     <fieldset className="v2-author" disabled={action.busy || locked}>
+      {published && mode === 'view' && <>
+        <p>This score is already published.</p>
+        <div className="v2-actions">
+          <button className="button button-secondary" onClick={() => choose('adjust')}>Edit published score</button>
+          <button className="button button-secondary" onClick={() => choose('revoke')}>Revoke score</button>
+        </div>
+      </>}
+      {revoking && <>
+        <p>The student will no longer see this score or its feedback. You can review and publish again.</p>
+        <label className="field">Private reason for revocation<textarea maxLength={1500} value={draft.reason}
+          onChange={e => update({ reason: e.target.value })} /></label>
+      </>}
       {editable && <>
         {high && <label><input type="checkbox" checked={draft.confirmed}
           onChange={e => update({ confirmed: e.target.checked })} /> I completed the oral Viva with this student</label>}
-        <label className="field">Decision<select aria-label="Decision" value={draft.adjust ? 'ADJUST' : 'KEEP'}
+        {!published && <label className="field">Decision<select aria-label="Decision" value={draft.adjust ? 'ADJUST' : 'KEEP'}
           onChange={e => update({ adjust: e.target.value === 'ADJUST' })}>
           <option value="KEEP">Keep proposed score</option><option value="ADJUST">Adjust score</option>
-        </select></label>
+        </select></label>}
         {draft.adjust && <>
           <label className="field">Final score (0–10)<input inputMode="decimal" value={draft.score}
             onChange={e => update({ score: e.target.value })} /></label>
           <label className="field">Private reason (lecturer only)<textarea maxLength={1500} value={draft.reason}
             onChange={e => update({ reason: e.target.value })} /></label>
         </>}
+        {published && <p>New feedback replaces the previous comment. Leave blank to remove it.</p>}
         <label className="field">Feedback for student (optional)<textarea maxLength={1500} value={draft.feedback}
           onChange={e => update({ feedback: e.target.value })} /></label>
       </>}
-      {blocked && <p role="status">{blocked}</p>}
+      {blocked && !revoking && (!published || editable) && <p role="status">{blocked}</p>}
       <div className="v2-actions">
-        {canHold(row) && <button className="button button-secondary" onClick={() => action.run(() => write('hold'))}>
+        {holdAllowed && <button className="button button-secondary" onClick={() => action.run(() => write('hold'))}>
           {row.held ? 'Release hold' : 'Hold score'}
         </button>}
-        {row.status !== 'PUBLISHED' && <button className="button button-primary" disabled={!!blocked || !editable}
-          onClick={() => action.run(() => write('publish'))}>Publish score</button>}
+        {(!published || editable) && <button className="button button-primary" disabled={!!blocked || !editable}
+          onClick={() => action.run(() => write('publish'))}>{published ? 'Publish correction' : 'Publish score'}</button>}
+        {revoking && <button className="button button-primary" disabled={!draft.reason.trim()}
+          onClick={() => action.run(() => write('revoke'))}>Confirm revocation</button>}
+        {published && mode !== 'view' && <button className="button button-secondary" onClick={() => choose('view')}>Cancel</button>}
       </div>
     </fieldset>
     {action.error && <p role="alert" className="field-error">{action.error}</p>}

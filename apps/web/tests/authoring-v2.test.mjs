@@ -29,3 +29,21 @@ test('delivery uses UTC seconds and requires a future deadline after opening', (
   assert.throws(() => schedule(start, end, Date.parse(end)))
   assert.throws(() => schedule('', end, 0))
 })
+
+test('lecturer selection adds, merges and removes editable lines without changing other ranges', async () => {
+  const { markLines, selectedLines } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  assert.equal(typeof markLines, 'function')
+  const template = 'a\nb\nc\nd\ne'
+  assert.deepEqual(selectedLines(2, 4, 1), [2, 3])
+  assert.deepEqual(selectedLines(2, 2, 1), [2, 2])
+  assert.equal(markLines(template, '1, 4-5', [2, 4], true), '1-5')
+  assert.equal(markLines(template, '1-5', [2, 4], false), '1, 5')
+  assert.equal(markLines(template, '1-5', [1, 5], false), '')
+  assert.equal(markLines(template, '', [3, 3], true), '3')
+  assert.throws(() => markLines(template, 'bad', [1, 2], true))
+  assert.throws(() => markLines(template, '', [1, 6], true))
+})
+
+test('oversized Monaco templates cannot be saved', () => {
+  assert.throws(() => draftBody('Sum', 'Add', [{ ...configs[1], template: 'x'.repeat(20001), ranges: '1' }], rubric), /20,000/)
+})

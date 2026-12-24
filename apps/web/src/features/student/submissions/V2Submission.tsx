@@ -1,36 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link } from 'react-router'
 import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
 import { ApiError } from '../../../shared/api/errors.ts'
-import type { Delivery, Receipt, StudentAssignment } from '../../../shared/api/v2/types.ts'
+import type { Receipt } from '../../../shared/api/v2/types.ts'
+import { loadSubmission } from './loadSubmission.ts'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { Examples } from '../../../mocks/AssignmentGrading.tsx'
-import { SourceEditor } from '../../../mocks/SourceEditor.tsx'
+import './solutionWorkspace.css'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
 import { labels } from '../../../mocks/languages.ts'
 import '../../../mocks/languages.css'
-import { canSubmit, extension, percentage, readSolution, sourceEdits } from './solution.ts'
+import { type EditsByLanguage, canSubmit, extension, percentage, readSolution, solutionDrafts, sourceEdits } from './solution.ts'
+
+const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
 type Props = { api: V2Client; id: string }
-type Loaded = { row: Delivery; problem: StudentAssignment; submitted: boolean }
+type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsaved: Record<string, boolean> }
+type Loaded = Awaited<ReturnType<typeof loadSubmission>>
 
-async function load({ api, id }: Props, signal: AbortSignal): Promise<Loaded> {
-  const row = (await api.myDeliveries(signal)).find(item => item.id === id)
-  if (!row) throw new ApiError('', 403)
-  if (row.status === 'SCHEDULED') throw new ApiError('', 409, 'NOT_OPEN')
-  const problem = await api.openAssignment(id, signal)
-  const submitted = await api.myResult(id, signal).then(() => true, error => {
-    if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') return false
-    throw error
-  })
-  return { row, problem, submitted }
-}
-
-export default function V2Submission({ api, id }: Props) {
+export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
+  const [snapshot, setSnapshot] = useState<Snapshot>()
   const [attempt, retry] = useState(0)
   const [data, setData] = useState<Loaded>()
   const [error, setError] = useState('')
@@ -39,14 +33,19 @@ export default function V2Submission({ api, id }: Props) {
     const { signal } = controller
     setError('')
     setData(undefined)
-    void load({ api, id }, signal).then(result => {
-      if (!signal.aborted) setData(result)
+    void loadSubmission(api, id, signal).then(result => {
+      if (signal.aborted) return
+      if (result.submitted) {
+        solutionDrafts(userId, result.row).clear()
+        setSnapshot(undefined)
+      }
+      setData(result)
     }).catch(cause => {
       if (!signal.aborted) setError(cause instanceof ApiError && cause.code === 'NOT_OPEN'
         ? 'This assignment is not open yet.' : 'Cannot verify assignment access or submission status.')
     })
     return () => controller.abort()
-  }, [api, id, attempt])
+  }, [api, id, userId, attempt])
   const refresh = () => retry(n => n + 1)
   return <>
     <Link className="text-link" to="/student/assignments">Back to my assignments</Link>
@@ -54,46 +53,80 @@ export default function V2Submission({ api, id }: Props) {
       : !data ? <p role="status">Checking submission status…</p>
       : <>
         <PageHeader title={data.problem.title} description={'Due ' + formatDateTime(data.row.deadline_at)} />
-        <Panel title="Problem statement" className="submit-panel">
-          <ProblemViewer value={data.problem.statement} format={data.problem.format} />
-          {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
-        </Panel>
-        <Panel title="Your solution" className="submit-panel">
-          {data.submitted ? <p role="status">Already submitted. No further submission is needed.</p>
-            : <Editor api={api} data={data} refresh={refresh} />}
-        </Panel>
+        <div className="solution-workspace">
+          <Panel title="Problem statement" className="submit-panel">
+            <ProblemViewer value={data.problem.statement} format={data.problem.format} />
+            {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
+          </Panel>
+          <Panel title="Your solution" className="submit-panel">
+            {data.submitted ? <p role="status">Already submitted. No further submission is needed.{' '}
+              <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link></p>
+              : <Editor userId={userId} api={api} data={data}
+                  snapshot={snapshot?.revision === data.row.revision_id ? snapshot : undefined}
+                  refresh={current => { setSnapshot(current); refresh() }} />}
+          </Panel>
+        </div>
       </>}
   </>
 }
 
-function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data: Loaded; refresh: () => void }) {
-  const [index, select] = useState(0)
+function Editor({ userId, api, data: { row, problem, submitted }, refresh, snapshot }: {
+  userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
+}) {
+  const [store] = useState(() => solutionDrafts(userId, row))
+  const [initial] = useState(() => snapshot ?? store.restore(problem.languages))
+  const [index, select] = useState(initial.index)
+  const [restored, setRestored] = useState(() => new Set(Object.keys(initial.edits)))
+  const [unsaved, setUnsaved] = useState<Record<string, boolean>>(snapshot?.unsaved ?? {})
   const config = problem.languages[index]
   const { language } = config
-  const [drafts, setDrafts] = useState<Record<string, Record<number, string>>>({})
+  const [drafts, setDrafts] = useState(initial.edits)
   const edits = drafts[language] ?? {}
   const [input, setInput] = useState('2 3')
-  const [message, setMessage] = useState('')
+  const [output, setOutput] = useState('')
+  const [tests, setTests] = useState('')
+  const workspace = useRef<HTMLDivElement>(null)
+  const [expanded, expand] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [invalidUpload, setInvalidUpload] = useState(false)
-  const [uncertain, setUncertain] = useState(false)
+  const [uncertain, setUncertain] = useState(submitted === undefined)
   const [receipt, setReceipt] = useState<Receipt>()
   const [open, setOpen] = useState(() => canSubmit(row, Date.now()))
+  const dirty = !receipt && Object.keys(drafts).length > 0
+  const failed = Object.values(unsaved).some(Boolean)
+  useLeaveWarning(!dirty ? '' : failed
+    ? 'A draft could not be saved. Leave and lose unsaved changes?'
+    : 'Leave this assignment? Your code is saved in this tab but has not been submitted.',
+    'Log out and delete your code drafts in this tab?')
+  const mounted = useRef(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => {
+    mounted.current = true
+    const onScreen = () => expand(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onScreen)
     const timer = window.setInterval(() => setOpen(current => current && canSubmit(row, Date.now())), 1000)
-    return () => { window.clearInterval(timer); active.current?.abort() }
+    return () => { mounted.current = false; document.removeEventListener('fullscreenchange', onScreen); window.clearInterval(timer); active.current?.abort() }
   }, [row])
 
   function clear() {
     setError('')
-    setMessage('')
+    setOutput('')
+    setTests('')
     setInvalidUpload(false)
   }
   function update(next: Record<number, string>) {
     clear()
-    setDrafts({ ...drafts, [language]: next })
+    if (!mounted.current) return
+    const blocks = sections(config)
+    const changed = assemble(blocks, next) !== assemble(blocks, {})
+    const saved = store.save(config, next)
+    const updated = { ...drafts }
+    if (changed) updated[language] = next
+    else delete updated[language]
+    setDrafts(updated)
+    setRestored(previous => { const copy = new Set(previous); copy.delete(language); return copy })
+    setUnsaved(previous => ({ ...previous, [language]: !saved }))
   }
   async function upload(file: File) {
     clear()
@@ -107,7 +140,9 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
 
   async function perform(action: 'RUN_CODE' | 'RUN_TEST' | 'SUBMIT') {
     if (active.current || busy || uncertain || invalidUpload || receipt) return
-    clear()
+    setError('')
+    if (action === 'RUN_CODE') setOutput('')
+    if (action === 'RUN_TEST') setTests('')
     let source_code: string
     try {
       source_code = assemble(sections(config), edits)
@@ -129,7 +164,9 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
       const key = crypto.randomUUID()
       if (submit) {
         const file = new File([source_code], 'solution' + extension(config), { type: 'text/plain' })
-        setReceipt(await api.submit(row.id, { language, file }, key))
+        const accepted = await api.submit(row.id, { language, file }, key)
+        store.clear()
+        setReceipt(accepted)
         return
       }
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
@@ -138,9 +175,9 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError('Simulation failed.')
         if (result.status === 'DONE') {
-          if (action === 'RUN_CODE' && result.output !== undefined) return setMessage('Output: ' + result.output)
+          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput('Output: ' + result.output)
           if (action === 'RUN_TEST' && result.passed !== undefined)
-            return setMessage('Public tests passed: ' + percentage(result.passed, result.total))
+            return setTests('Public tests passed: ' + percentage(result.passed, result.total))
           return setError('Unexpected simulation result.')
         }
         await new Promise(resolve => setTimeout(resolve, 800))
@@ -162,18 +199,48 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
   if (receipt) return <div role="status" className="mock-example">
     <h3>Submission received</h3><p>{receipt.submission_id}</p>
     <p>{labels[receipt.language]} · {formatDateTime(receipt.accepted_at)}</p>
+    <Link className="text-link" to={'/student/assignments/' + row.id + '/result'}>View result</Link>
   </div>
-  if (uncertain || (!open && !busy)) return <>
+  const languageSelector = (
+    <label className="field">Language <select aria-label="Language" value={index} onChange={event => {
+      clear()
+      const next = Number(event.target.value)
+      store.select(problem.languages[next].language)
+      select(next)
+    }}>
+      {problem.languages.map((item, i) => <option key={item.language} value={i}>{labels[item.language]}</option>)}
+    </select></label>
+  )
+  try { sections(config) } catch {
+    return <>{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
+  }
+  if (uncertain || (!open && !busy)) return <div className="solution-tools">
     <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
-    <button className="button button-secondary" onClick={refresh}>Check status</button>
-  </>
-  return <>
-    <p>Mock simulation only. The server matches supported sum samples without executing your code.</p>
+    <div className="solution-actions">
+      {languageSelector}
+      <button className="button button-secondary" onClick={() => refresh({ revision: row.revision_id, index, edits: drafts, unsaved })}>Check status</button>
+    </div>
+    <label className="field">Read-only solution
+      <textarea readOnly rows={14} wrap="off" spellCheck={false} value={assemble(sections(config), edits)} />
+    </label>
+    {failed && <p role="alert">A draft could not be saved in this tab. Copy your code before leaving.</p>}
+  </div>
+  return <div className="solution-tools" ref={workspace}>
+    <div className="solution-actions">
+      <span className="solution-mode">Mock simulation only. Runs match sum samples without executing code.</span>
+      <button className="button button-secondary" onClick={async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen()
+          else await workspace.current!.requestFullscreen()
+        } catch { setError('Full screen is unavailable in this browser.') }
+      }}>{expanded ? 'Exit full screen' : 'Full screen'}</button>
+    </div>
     <fieldset className="mock-fields" disabled={!!busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      <div className="mock-choices">
-        <label className="field">Language <select aria-label="Language" value={index} onChange={event => { clear(); select(Number(event.target.value)) }}>
-          {problem.languages.map((item, i) => <option key={item.language} value={i}>{labels[item.language]}</option>)}
-        </select></label>
+      <div className="solution-actions">
+        {languageSelector}
+        <button className="button button-secondary" onClick={() => {
+          if (window.confirm('Reset this ' + labels[language] + ' draft? Your changes will be lost.')) update({})
+        }}>Reset code</button>
         {samples[language].map((text, i) => {
           let sample: Record<number, string>
           try { sample = sourceEdits(config, text) } catch { return null }
@@ -181,26 +248,36 @@ function Editor({ api, data: { row, problem }, refresh }: { api: V2Client; data:
             Load sample {String.fromCharCode(65 + i)}
           </button>
         })}
+        <label className="button button-secondary solution-import">Load file
+          <input type="file" aria-label="Load file into editor (UTF-8, up to 256 KiB)" accept={extension(config)} onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void upload(file)
+          }} />
+        </label>
       </div>
-      <label className="field">Load file into editor (UTF-8, up to 256 KiB)
-        <input type="file" accept={extension(config)} onChange={event => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          if (file) void upload(file)
-        }} />
-      </label>
       {invalidUpload && <button className="button button-secondary" onClick={clear}>Keep previous code</button>}
-      <SourceEditor key={language} config={config} edits={edits} onEdit={(i, value) => update({ ...edits, [i]: value })} />
-      <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
-        setInput(event.target.value); setMessage('')
-      }} /></label>
-      <div className="mock-choices">
+      {failed && <p role="alert" className="field-error">A draft could not be saved in this tab. Copy your code before leaving.</p>}
+      {drafts[language] && !unsaved[language] && <p role="status" className="solution-mode">
+        {restored.has(language) ? 'Draft restored from this tab.' : 'Draft saved in this tab.'} Not submitted.
+      </p>}
+      <Suspense fallback={<p role="status">Loading code editor...</p>}>
+        <SolutionEditor key={language} config={config} edits={edits} onChange={update} busy={!!busy} />
+      </Suspense>
+      <div className="solution-console">
+        <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
+          setInput(event.target.value); setOutput('')
+        }} /></label>
+        <div>Output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
+        <div>Test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
+      </div>
+      <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_TEST')}>Run public tests</button>
         <button className="button button-primary" disabled={invalidUpload} onClick={() => perform('SUBMIT')}>Submit solution</button>
       </div>
     </fieldset>
     {error && <p role="alert" className="field-error">{error}</p>}
-    <p className="page-description" role="status">{busy || message}</p>
-  </>
+    {busy && <p className="page-description" role="status">{busy}</p>}
+  </div>
 }

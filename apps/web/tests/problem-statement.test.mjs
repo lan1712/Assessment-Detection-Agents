@@ -33,6 +33,19 @@ test('only supported formatting survives untrusted HTML in tab storage', () => {
 })
 
 
+test('AC03: a saved HTML table and literal comparisons survive repeated rendering without active attributes', () => {
+  const raw = '<table><tbody><tr><td onmouseover="void 0">Input</td><td>Output</td></tr></tbody></table>' +
+    '<p><a href="javascript:void(0)">Compare</a></p><pre><code>a &lt; b &amp;&amp; b &gt; 0</code></pre>'
+  const saved = statementHtml(raw, 'HTML')
+  const restored = statementHtml(JSON.parse(JSON.stringify({ saved })).saved, 'HTML')
+  assert.equal(restored, saved)
+  const root = document.createElement('div')
+  root.innerHTML = restored
+  assert.equal(root.querySelector('code').textContent, 'a < b && b > 0')
+  assert.deepEqual([...root.querySelectorAll('td')].map(cell => cell.textContent), ['Input', 'Output'])
+  assert.equal(root.querySelector('a, [href], [onmouseover]'), null)
+})
+
 test('draft retains both templates while open assignment only has selected options', async () => {
   const { parseDemo, optionsFor } = await import('../src/mocks/languages.ts')
   const templates = { cpp: '// draft only', python: '# starter' }

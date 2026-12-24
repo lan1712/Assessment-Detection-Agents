@@ -1,3 +1,4 @@
+import { hasIdeDrafts } from '../shared/ideStorage.ts'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { homeFor, lecturerNavigation, studentNavigation, type UserRole } from '../app/navigation.ts'
@@ -46,13 +47,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         ],
   }] : role === 'student' ? studentNavigation : lecturerNavigation
   const showClasses = mode === 'mock' || workspace === 'v2'
-  const groups = !showClasses ? baseGroups : baseGroups.map((group, index) =>
+  const withClasses = !showClasses ? baseGroups : baseGroups.map((group, index) =>
     index === 0 ? { ...group, items: [...group.items, {
       label: role === 'lecturer' ? 'Classrooms' : workspace === 'v2' ? 'Join class' : 'My classes', to: '/' + role + '/classes', icon: '▥',
     }, ...(mode === 'mock' && role === 'lecturer' ? [{ label: 'Class deliveries', to: '/lecturer/deliveries', icon: '▧' }] : [])] } : group)
 
+  const groups = workspace !== 'v2' ? withClasses : withClasses.map(group => ({
+    ...group, items: group.items.filter(item => item.to !== '/student/join' && item.to !== '/lecturer/batch-upload'),
+  }))
+
   const handleLogout = async () => {
-    if (warning && !window.confirm(warning)) return
+    const message = warning || (workspace === 'v2' && hasIdeDrafts() ? 'Log out and delete your drafts in this tab?' : '')
+    if (message && !window.confirm(message)) return
     if (!await signOut()) return
     navigate('/login', { replace: true, state: { signedOut: true } })
   }

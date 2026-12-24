@@ -57,7 +57,9 @@ export function AuthPage({ mode }: AuthPageProps) {
             ? 'Staging · Use the issued demo credentials only. Never enter real names, student IDs or personal passwords.'
             : workspace === 'v2' ? 'TV5 · API v2. Use only synthetic accounts and data.'
             : isRegister ? authMode === 'api' ? 'Register a Student account with the Auth PoC.' : 'Create a synthetic demo profile to preview registration.' : 'Enter your username and password to continue.'}</p>
-          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{workspace === 'v2' ? 'Sign-in uses the configured backend. Your access token stays in memory.' : authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'Registration creates a Student account through the Auth PoC. Use synthetic information.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
+          <div className="auth-demo-notice"><span aria-hidden="true">ⓘ</span><p>{workspace === 'v2' && isRegister
+            ? 'Registration is limited to preassigned demo students. Use the exact name, username, student code and password you were given. Do not enter personal details.'
+            : workspace === 'v2' ? 'Sign-in uses the configured backend. Your access token stays in memory.' : authMode === 'api' && !isRegister ? 'Login is sent to the configured Auth PoC API. Your token stays in memory for this page session.' : isRegister && authMode === 'api' ? 'Registration creates a Student account through the Auth PoC. Use synthetic information.' : 'Explicit mock mode: no credentials are sent to a server and no account is saved.'}</p></div>
           {error && <div className="auth-error" role="alert">{error}</div>}
           {statusMessage && <div className="auth-success" role="status">{statusMessage}</div>}
           <form className="auth-form" onSubmit={handleSubmit}>

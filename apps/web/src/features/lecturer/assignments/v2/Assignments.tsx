@@ -14,8 +14,8 @@ import './author.css'
 
 type Props = { api: V2Client }
 
-export default function Assignments({ api, create }: Props & { create: boolean }) {
-  return create ? <Draft api={api} /> : <Library api={api} />
+export default function Assignments({ api, create, userId }: Props & { create: boolean; userId: string }) {
+  return create ? <Draft api={api} userId={userId} /> : <Library api={api} />
 }
 
 function Library({ api }: Props) {
