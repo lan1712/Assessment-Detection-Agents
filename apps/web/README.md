@@ -1,5 +1,13 @@
 # Codentity web
 
+## 37.3.41 · CKEditor preview in Create assignment (API v2, #104)
+
+Under **Problem statement**, select **Edit with CKEditor**. The original plain text stays separate. Formatted content and the live Student preview are local to the lecturer's current tab; they are not a server revision. Reload restores the draft if tab storage is available. Discard, logout and session expiry remove it.
+
+The staging Worker accepts TEXT only. **Save draft** is unavailable while formatting. **Restore original text** discards the formatted changes after confirmation. **Convert to plain text** replaces the original after confirmation, losing formatting; review line breaks, table columns and code before saving. Neither action sends a request. The formatted version cannot be recovered after conversion.
+
+Checks: run `node --test tests/problem-statement.test.mjs tests/demo-polish.test.mjs`. On a synthetic local Worker, enter literal comparisons, insert the problem template, refresh, and check the preview. Verify no revision POST on Enter, cancellation or conversion, and one TEXT POST after explicit save. Server-side HTML sanitization and reopening the same formatted revision as Student remain pending TV2 support.
+
 ## 37.3.33–37 · Demo readiness (API v2)
 
 - **Create assignment:** one local draft per lecturer in the current tab. Title, statement, rubric, language selection, templates and editable ranges survive F5 and navigation. This does not create a server revision. **Save draft** submits explicitly; confirmation, discard, logout or session expiry clears the local copy. When tab storage fails, copy the work before leaving. After a lost response, check the assignment library before submitting again.

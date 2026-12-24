@@ -4,6 +4,8 @@ import type { V2Client } from '../../../../app/workspace.ts'
 import type { Language } from '../../../../shared/api/v2/types.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
+import { ProblemPreview } from '../../../../shared/components/problem-editor/ProblemPreview.tsx'
+import { plainStatement, statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
 import { useLeaveWarning } from '../../../../shared/hooks/useLeaveWarning.ts'
 import { blankDraft, tabDraft } from './tabDraft.ts'
 import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
@@ -12,13 +14,14 @@ import { draftBody, type Starter } from './model.ts'
 import { useAction } from './requests.ts'
 
 const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
+const ProblemEditor = lazy(() => import('../../../../shared/components/problem-editor/ProblemEditor.tsx'))
 
 export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const navigate = useNavigate()
   const [store] = useState(() => tabDraft(userId))
   const [restored] = useState(store.read)
   const [form, setForm] = useState(() => restored ?? blankDraft())
-  const { title, statement, rubric, options } = form
+  const { title, statement, richHtml, rubric, options } = form
   const [failed, setFailed] = useState(false)
   const [savedId, setSavedId] = useState('')
   const [generation, resetEditors] = useState(0)
@@ -49,6 +52,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
       action={<Link className="text-link" to="/lecturer/assignments">All assignments</Link>} />
     <form onSubmit={event => {
       event.preventDefault()
+      // The staging Worker only accepts TEXT. Never submit the old text behind the editor.
+      if (richHtml !== undefined) return
       void run(async () => {
         const body = draftBody(title, statement, options.filter(o => o.enabled), rubric)
         const saved = await api.createRevision(body, crypto.randomUUID())
@@ -68,14 +73,43 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
             }
           }}>Discard local draft</button>
         </div>}
-        <Panel title="Problem statement" description="Plain text only. The staging simulator can deliver only the sum problem."
-          action={<button type="button" className="button button-secondary" onClick={() => {
+        <Panel title="Problem statement" description={richHtml === undefined
+          ? 'The staging simulator can deliver only the sum problem.'
+          : 'Formatted drafts stay in this tab. Convert to plain text before saving to the server.'}
+          action={richHtml === undefined && <button type="button" className="button button-secondary" onClick={() => {
             if (statement.trim() && !window.confirm('Replace the current statement with the sum sample?')) return
             setForm({ ...form, statement: sumStatement, title: title.trim() ? title : 'Sum of two integers' })
           }}>Use sum sample</button>}>
           <label className="field">Title<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
-          <label className="field">Statement<textarea required rows={5} maxLength={20000} value={statement}
-            onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
+          {richHtml === undefined ? <>
+            <label className="field">Statement<textarea required rows={5} maxLength={20000} value={statement}
+              onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
+            <button type="button" className="text-link" onClick={() =>
+              setForm({ ...form, richHtml: statementHtml(statement, 'TEXT') })}>Edit with CKEditor</button>
+            <span className="draft-format-note">Formatting is local only.</span>
+          </> : <>
+            <Suspense fallback={<p role="status">Loading CKEditor…</p>}>
+              <ProblemEditor value={richHtml} onChange={html => setForm(prev =>
+                prev.richHtml === undefined ? prev : { ...prev, richHtml: html })} />
+            </Suspense>
+            <div className="problem-tools draft-conversion">
+              <button type="button" className="button button-secondary" onClick={() => {
+                const text = plainStatement(richHtml)
+                if (text.length > 20000) {
+                  window.alert('Shorten the statement to 20,000 characters before converting.')
+                  return
+                }
+                if (window.confirm('Replace the original text with this version? Formatting will be lost. Review the text before saving.'))
+                  setForm({ ...form, statement: text, richHtml: undefined })
+              }}>Convert to plain text</button>
+              <button type="button" className="text-link" onClick={() => {
+                if (window.confirm('Discard the formatted version and restore the original text?'))
+                  setForm({ ...form, richHtml: undefined })
+              }}>Restore original text</button>
+            </div>
+            <h3>Student preview · Local only</h3>
+            <ProblemPreview title={title} html={richHtml} />
+          </>}
         </Panel>
         <Panel title="Languages and starter code" description="Select code or place the cursor on a line, then allow editing. Green lines are editable. Adding or removing lines clears permissions.">
           <div className="v2-options">{options.map(option => {
@@ -93,7 +127,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
           <RubricEditor rows={rubric} maxRows={12} onChange={rubric => setForm({ ...form, rubric })} />
         </Panel>
         {error && <p role="alert" className="field-error">{error}</p>}
-        <button className="button button-primary">{busy ? 'Saving…' : 'Save draft'}</button>
+        {richHtml !== undefined && <p>Convert the statement to plain text or restore the original text to save this draft to the server.</p>}
+        <button disabled={richHtml !== undefined} className="button button-primary">{busy ? 'Saving…' : 'Save draft'}</button>
       </fieldset>
     </form>
   </>
