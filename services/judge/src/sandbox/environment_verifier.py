@@ -115,6 +115,12 @@ def _command(*args):
 
 
 class EnvironmentVerifier:
+    _uid = 996
+    _iso_hash = ISOLATE_SHA
+    _config_hash = CONFIG_SHA
+    _uuid = QUOTA_UUID
+    _mount_flags = frozenset({"rw", "nosuid", "nodev"})
+
     def __init__(self, *, quota=None):
         self._quota = (
             QuotaVerifier(reader=read_quota_evidence)
@@ -142,10 +148,8 @@ class EnvironmentVerifier:
             mount["target"] == str(BOX_ROOT)
             and mount["source"] == "/dev/loop0"
             and mount["fstype"] == "ext4"
-            and mount["uuid"] == QUOTA_UUID
-            and {
-                "rw", "nosuid", "nodev"
-            }.issubset(options)
+            and mount["uuid"] == self._uuid
+            and self._mount_flags.issubset(options)
             and "ro" not in options
             and Path(
                 "/sys/block/loop0/loop/backing_file"
@@ -203,8 +207,8 @@ class EnvironmentVerifier:
 
     def _check_environment(self):
         if (
-            os.getuid() != 996
-            or os.geteuid() != 996
+            os.getuid() != self._uid
+            or os.geteuid() != self._uid
             or os.getgid() != 986
             or os.getegid() != 986
             or set(os.getgroups()) != {986, 987}
@@ -214,12 +218,12 @@ class EnvironmentVerifier:
         paths = (
             (BOX_ROOT, stat.S_IFDIR, 0, 0, 0o755),
             (RUNTIME, stat.S_IFDIR, 0, 986, 0o750),
-            (STATE, stat.S_IFDIR, 996, 986, 0o700),
-            (METADATA, stat.S_IFDIR, 996, 986, 0o700),
+            (STATE, stat.S_IFDIR, self._uid, 986, 0o700),
+            (METADATA, stat.S_IFDIR, self._uid, 986, 0o700),
             (CAPTURE, stat.S_IFDIR, 0, 986, 0o751),
             (
                 CAPTURE / "stderr.fifo",
-                stat.S_IFIFO, 996, 165536, 0o620,
+                stat.S_IFIFO, self._uid, 165536, 0o620,
             ),
             (
                 RUNTIME / "lifecycle.lock",
@@ -246,8 +250,8 @@ class EnvironmentVerifier:
             return False
 
         return (
-            _sha256(ISOLATE) == ISOLATE_SHA
-            and _sha256(CONFIG) == CONFIG_SHA
+            _sha256(ISOLATE) == self._iso_hash
+            and _sha256(CONFIG) == self._config_hash
             and self._check_mount()
             and self._check_service()
         )
@@ -276,7 +280,7 @@ class EnvironmentVerifier:
         return (
             _matches(
                 BOX / "box",
-                stat.S_IFDIR, 996, 986, 0o700,
+                stat.S_IFDIR, self._uid, 986, 0o700,
             )
             and stat.S_ISDIR(CG_BOX.lstat().st_mode)
             and _matches(
@@ -325,3 +329,13 @@ class EnvironmentVerifier:
 
     def verify_clean(self):
         return self.verify_idle()
+
+
+class VpsEnvironmentVerifier(EnvironmentVerifier):
+    """Explicit #108 deployment only. Never infer this profile from the host."""
+
+    _uid = 999
+    _iso_hash = "aae753cd39022fb67eaf409eaa19456a9c865e75ceb2442ffdae01d9fc42e52a"
+    _config_hash = "f48acc334499c011569bc637cb6ac30f4d692f87ec7ae6369273f1a9e6cf4ca5"
+    _uuid = "f612d724-9454-4aab-be73-c48db4f9e3d7"
+    _mount_flags = EnvironmentVerifier._mount_flags | {"usrquota"}
