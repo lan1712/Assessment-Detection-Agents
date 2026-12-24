@@ -1,0 +1,54 @@
+"""Opt-in authenticated native RUN_CODE routes."""
+import json
+from secrets import compare_digest
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from api.http_app import (
+    _CORRELATION_LOGGER, _correlation_request_id, _read_json,
+    BodyTooLargeError, InvalidJSONError, MAX_RESPONSE_BYTES,
+)
+from execution.runs import RunStore
+
+
+def install_runs(app, *, api_key, runner, readiness_check):
+    store = RunStore(runner=runner, readiness_check=readiness_check)
+    expected = api_key.encode("utf-8")
+
+    async def handle(request, method, route, run_id=None):
+        request_id = _correlation_request_id(request)
+        supplied = request.headers.getlist("X-Internal-API-Key")
+        try:
+            if len(supplied) != 1 or not compare_digest(supplied[0].encode("utf-8"), expected):
+                status, body = 401, {"error_code": "UNAUTHORIZED"}
+            elif method == "POST":
+                payload = await _read_json(request)
+                status, body = await run_in_threadpool(store.submit, payload)
+            else:
+                status, body = await run_in_threadpool(store.get, run_id)
+        except BodyTooLargeError:
+            status, body = 413, {"error_code": "PAYLOAD_TOO_LARGE"}
+        except InvalidJSONError:
+            status, body = 400, {"error_code": "INVALID_JSON"}
+        except (ValueError, TypeError, UnicodeError):
+            status, body = 422, {"error_code": "INVALID_REQUEST"}
+        except Exception:
+            status, body = 503, {"error_code": "JUDGE_UNAVAILABLE"}
+        response = JSONResponse(status_code=status, content=body)
+        if len(response.body) > MAX_RESPONSE_BYTES:
+            status = 503
+            response = JSONResponse(status_code=status, content={"error_code": "JUDGE_UNAVAILABLE"})
+        _CORRELATION_LOGGER.info(json.dumps({
+            "request_id": request_id, "method": method, "route": route, "status": status
+        }, separators=(",", ":")))
+        return response
+
+    @app.post("/internal/v1/runs")
+    async def post_run(request: Request):
+        return await handle(request, "POST", "/internal/v1/runs")
+
+    @app.get("/internal/v1/runs/{run_id}")
+    async def get_run(run_id: str, request: Request):
+        return await handle(request, "GET", "/internal/v1/runs/{run_id}", run_id)
