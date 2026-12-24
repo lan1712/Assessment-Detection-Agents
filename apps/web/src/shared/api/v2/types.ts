@@ -9,6 +9,7 @@ export type Criterion = { key: string; description: string; max_score: number }
 export type CreateRevision = Problem & { assessment_id?: string; rubric: Criterion[] }
 export type RevisionIdentity = { assessment_id: string; revision_id: string }
 export type RevisionSummary = RevisionIdentity & { title: string; version: number; approved: boolean }
+export type RevisionDetail = RevisionSummary & Problem & { rubric: Criterion[] }
 export type PublicTest = { input: string; expected_output: string }
 export type StudentAssignment = Problem & { public_tests: PublicTest[] }
 export type TestDraft = PublicTest & { id: string; visibility: 'PUBLIC' | 'HIDDEN'; verified: boolean }

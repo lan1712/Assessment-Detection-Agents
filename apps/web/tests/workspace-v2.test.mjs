@@ -83,8 +83,8 @@ test('v2 assignment catalog scopes titles, protects scheduled work and filters s
   const calls=[]
   const api={
     openAssignment:async id=>{calls.push(id);if(id==='4')throw Error();return {title:'Đếm số',statement:'secret'}},
-    myResult:async id=>{
-      if(id==='0')throw new ApiError('',404,'NOT_FOUND')
+    mySubmission:async id=>{
+      if(id==='0')throw new ApiError('',404,'NO_SUBMISSION')
       if(id==='4')throw new ApiError('',403,'FORBIDDEN')
       return {status:'PUBLISHED',final_score:7,teacher_feedback:'secret'}
     }

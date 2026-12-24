@@ -1,5 +1,18 @@
 # Codentity web
 
+## 37.3.58-60 - Cloudflare v2 deployment checks
+
+Use the [Cloudflare v2 checklist](./CLOUDFLARE-V2.md) for the synthetic Worker build and D1 acceptance tests. The dedicated `build:cloudflare` script validates the resolved Vite variables. The regular build keeps its existing behavior for other workspaces.
+
+## 37.3.56-57 - API v2 revision and receipt readback
+
+Deploy both GET routes before switching staging to this build. A missing route cannot establish that a student has no submission.
+
+1. In a new browser session, sign in as the same lecturer and open **Assignments > View details**. Compare the saved TEXT statement, ordered rubric, both templates and inclusive editable lines with the original. The setup wizard also reads the saved revision from GET /api/v2/revisions/{revision_id}.
+2. Submit a synthetic sample once. Reload or open **My assignments > View receipt** and compare the ID, accepted time and language. Verify GET /api/v2/deliveries/{delivery_id}/submissions/me and exactly one submission POST across the flow.
+3. In another session, a second student assigned the same task should receive NO_SUBMISSION before submitting. NOT_FOUND, NOT_OPEN and connection failures must keep submission disabled.
+
+
 ## 37.3.44 · Assignment setup (TV5 API v2)
 
 Use the API v2 workspace, not Mock or Stage. **Assignment details → Rubric → Test cases → Review**:
@@ -7,7 +20,7 @@ Use the API v2 workspace, not Mock or Stage. **Assignment details → Rubric →
 1. Enter a title, plain statement, languages and starter permissions. For a formatted draft, convert or restore the original text before continuing.
 2. Enter up to 12 criteria totaling 10. **Save draft & continue to Test cases** creates the server revision. If the response is lost, check All assignments first. A manual retry without edits reuses the request key, including after reload when tab storage works.
 3. Generate Mock tests and select 1–10 verified cases including a public one. Visibility comes from the API. Refreshing the test set clears the selection.
-4. Review the selected tests, then approve and assign to a class. Going back after saving shows a read-only copy, not an editable revision. The API currently returns revision summaries only, so details and rubric are available only in the original tab. If unavailable, the UI says so; server tests and delivery remain accessible.
+4. Review the selected tests, then approve and assign to a class. Going back after saving shows a read-only copy, not an editable revision. Saved details and rubric are read from the server.
 
 The tab retains the step and selection IDs by lecturer and revision, not hidden test content. F5 reloads tests from the API, never repeats writes, and stale selections cannot be approved. Logout clears local copies. Run `node --test tests/authoring-v2.test.mjs tests/demo-polish.test.mjs tests/problem-statement.test.mjs` for focused checks.
 
@@ -35,7 +48,7 @@ If storage is blocked or full, or code exceeds 256 KiB, copy the code before nav
 
 When submissions close or a submission cannot be confirmed, the selected draft stays available for copying after access checks. Switch languages to copy another draft. **Check status** reads the server state without resubmitting.
 
-Opening an assignment (including F5) retries a failed delivery-list or problem read once after 350 ms for connection errors and transient gateway/service failures (502/503/504). It respects Retry-After by leaving the next attempt to the user. Access denials, invalid responses, client timeouts and submission status reads do not use this retry. A missing receipt permits editing only for an explicit 404 NOT_FOUND within an open submission window. Leaving cancels a pending retry. No submission is replayed.
+Opening an assignment (including F5) retries a failed delivery-list or problem read once after 350 ms for connection errors and transient gateway/service failures (502/503/504). It respects Retry-After by leaving the next attempt to the user. Access denials, invalid responses, client timeouts and submission status reads do not use this retry. A missing receipt permits editing only for an explicit 404 NO_SUBMISSION within an open submission window. Leaving cancels a pending retry. No submission is replayed.
 
 Regression checks with synthetic data:
 
@@ -113,7 +126,7 @@ Use the synthetic staging Worker from 37.3.10. Go to Lecturer → Gradebook and 
 
 Use the local staging Worker and delivery from 37.3.10. Student → My assignments or Submit solution → open the assignment title. Choose C++ or Python, load a compatible sum sample or import a UTF-8 .cpp/.py file (up to 256 KiB). The editor maintains separate tab drafts. A template requires the original line count and unchanged locked lines.
 
-Run code accepts two integers from −1000 to 1000. Run public tests reports a percentage, not a grade. Both use the staging simulator, which matches known samples and never executes uploaded code. Submit solution sends the current editor contents once after confirmation. Save the returned receipt ID before leaving: on reload the result endpoint confirms prior submission but does not return the receipt ID. If submission is uncertain, check status rather than resending it.
+Run code accepts two integers from −1000 to 1000. Run public tests reports a percentage, not a grade. Both use the staging simulator, which matches known samples and never executes uploaded code. Submit solution sends the current editor contents once after confirmation. Reloading reads the receipt from the server. Use Check status if the response was lost.
 
 ## 37.3.10 · Assignments, verified tests and class delivery
 

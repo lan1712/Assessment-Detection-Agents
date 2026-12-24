@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
-import type { RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
+import type { RevisionDetail, RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
+import { readbackError } from '../../../../shared/api/errors.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -37,9 +38,8 @@ function Library({ api, userId }: Props & { userId: string }) {
         message={error || 'Revision not found. Choose another revision from All assignments.'}
         action={{ label: 'Refresh assignments', onClick: reload }} />
       : !rows ? <FeedbackState kind="loading" title="Loading assignments" message="Checking revisions and approval status…" />
-      : match && params.get('view') === 'details'
-        ? <RevisionDetails key={match.revision_id} api={api} userId={userId} row={match} />
-      : match ? <Revision key={match.revision_id} api={api} userId={userId} row={match} reload={reload} />
+      : match ? <ReadRevision key={match.revision_id} api={api} userId={userId} summary={match}
+          details={params.get('view') === 'details'} reload={reload} />
       : <Panel title="Assignment library" action={<button className="text-link" onClick={reload}>Refresh assignments</button>}>
           <label className="field">Search assignments<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
           {search && <button className="text-link" onClick={() => setSearch('')}>Clear search</button>}
@@ -77,12 +77,24 @@ function useRevisionTests(api: V2Client, id: string) {
   return tests
 }
 
-type RevisionProps = Props & { userId: string; row: RevisionSummary }
+type RevisionProps = Props & { row: RevisionDetail }
 
-function RevisionDetails({ api, userId, row }: RevisionProps) {
+const revisionError = (cause: unknown) => readbackError(cause, 'revision')
+
+function ReadRevision({ api, summary, userId, details, reload }: Props & {
+  summary: RevisionSummary; userId: string; details: boolean; reload: () => void
+}) {
+  const read = useCallback((signal: AbortSignal) => api.getRevision(summary.revision_id, signal), [api, summary.revision_id])
+  const { value, error, reload: retry } = useList(read, revisionError)
+  if (error) return <FeedbackState kind="error" title="Revision unavailable" message={error}
+    action={{ label: 'Retry', onClick: retry }} />
+  if (!value) return <FeedbackState kind="loading" title="Loading revision" message="Reading the saved assignment." />
+  return details ? <RevisionDetails api={api} row={value} />
+    : <Revision api={api} userId={userId} row={value} reload={reload} />
+}
+
+function RevisionDetails({ api, row }: RevisionProps) {
   const id = row.revision_id
-  const [saved] = useState(() => revisionProgress(userId, id).read())
-  const form = saved?.form?.title.trim() === row.title ? saved.form : undefined
   const { value, error, reload } = useRevisionTests(api, id)
   const rows = value?.tests ?? []
   const publicCount = rows.filter(t => t.visibility === 'PUBLIC').length
@@ -91,7 +103,7 @@ function RevisionDetails({ api, userId, row }: RevisionProps) {
       <strong>Revision v{row.version} · {id.slice(-6)} · {row.approved ? 'Approved' : 'Draft'}</strong>
       <Link className="text-link" to={'?revision=' + id}>Open assignment setup</Link>
     </div>
-    <SavedDetails form={form} step={3} />
+    <SavedDetails revision={row} step={3} />
     <Panel title={row.approved ? 'Approved test cases' : 'Draft test cases'} className="setup-summary"
       description={value && value.state !== 'PROCESSING'
         ? 'From server · ' + publicCount + ' public · ' + (rows.length - publicCount) + ' hidden' : undefined}
@@ -107,11 +119,10 @@ function RevisionDetails({ api, userId, row }: RevisionProps) {
   </>
 }
 
-function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => void }) {
+function Revision({ api, userId, row, reload }: RevisionProps & { userId: string; reload: () => void }) {
   const id = row.revision_id
   const [store] = useState(() => revisionProgress(userId, id))
   const [saved] = useState(store.read)
-  const form = saved?.form?.title.trim() === row.title ? saved.form : undefined
   const [step, setStep] = useState(saved?.step ?? (row.approved ? 3 : 2))
   const [storageFailed, setStorageFailed] = useState(false)
   const tests = useRevisionTests(api, id)
@@ -124,7 +135,7 @@ function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => 
   const rows = tests.value?.tests ?? []
   const remaining = Math.max(0, 10 - rows.length)
   const quantity = Math.min(count, remaining)
-  const statement = form?.statement.trim()
+  const statement = row.statement.trim()
   function generate(provider: 'Gemini' | 'Mock') {
     if (!Number.isInteger(quantity) || quantity < 1 || busy) return
     if (provider === 'Gemini' && (!statement || !window.confirm(
@@ -146,8 +157,8 @@ function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => 
   const review = step === 3
   const stale = !row.approved && state === 'DONE' && (selected.length !== ids.length || selected.some(t => !t.verified))
   useEffect(() => {
-    setStorageFailed(!store.save({ form, step, ids }))
-  }, [store, form, step, ids])
+    setStorageFailed(!store.save({ step, ids }))
+  }, [store, step, ids])
   function go(next: number) {
     if (busy || (next === 3 && !ready)) return
     clear()
@@ -158,7 +169,7 @@ function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => 
     <SetupSteps step={step} limit={ready ? 3 : 2} busy={busy} go={go} />
     {storageFailed && <p role="status">This tab cannot store your progress. After reloading, recheck the test selection.</p>}
     {review && <h2 className="setup-review">Review</h2>}
-    {step !== 2 && <SavedDetails form={form} step={step} />}
+    {step !== 2 && <SavedDetails revision={row} step={step} />}
     {step >= 2 && <Panel title={(review ? 'Selected tests · v' : 'Test cases · v') + row.version + (row.approved ? ' · Approved' : ' · Draft')}
       description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Select verified Mock tests including at least one public case. Gemini proposals cannot be approved.'}
       action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>Refresh tests</button>}>
@@ -179,7 +190,7 @@ function Revision({ api, userId, row, reload }: RevisionProps & { reload: () => 
                   <button type="button" className="button button-secondary" disabled={!statement || !Number.isInteger(quantity) || quantity < 1}
                     onClick={() => generate('Gemini')}>Generate with Gemini</button>
                 </div>
-                {!statement && <p>Gemini requires the saved statement. Open this revision in the tab where you created it.</p>}
+                {!statement && <p>Gemini requires the saved statement. Refresh the revision.</p>}
                 {generating && <p role="status">Generating tests with {generating}…</p>}
               </>)}
             <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet" emptyMessage="Generate tests to review the expected output."

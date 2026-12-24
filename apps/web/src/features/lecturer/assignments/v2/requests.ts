@@ -18,7 +18,7 @@ export function useAction() {
   return { busy, error, run, clear: () => setError('') }
 }
 
-export function useList<T>(read: (signal: AbortSignal) => Promise<T>) {
+export function useList<T>(read: (signal: AbortSignal) => Promise<T>, describeError = readError) {
   const [value, setValue] = useState<T>()
   const [error, setError] = useState('')
   const [version, bump] = useState(0)
@@ -29,9 +29,9 @@ export function useList<T>(read: (signal: AbortSignal) => Promise<T>) {
     setError('')
     void read(signal).then(next => {
       if (!signal.aborted) setValue(next)
-    }).catch(cause => { if (!signal.aborted) setError(readError(cause)) })
+    }).catch(cause => { if (!signal.aborted) setError(describeError(cause)) })
     return () => controller.abort()
-  }, [read, version])
+  }, [read, version, describeError])
   return { value, error, reload: () => bump(n => n + 1) }
 }
 

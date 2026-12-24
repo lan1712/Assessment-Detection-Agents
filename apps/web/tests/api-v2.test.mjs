@@ -203,6 +203,28 @@ const question = { question: 'Why?', expected_answer: 'A', evidence_lines: [{ fr
 const pair = { left_id: id, right_id: key, percent: 0, left_lines: [], right_lines: [] }
 const member = { student_id: id, student_code: '01', display_name: 'A' }
 const summary = { ...identity, version: 0, title: 'A', approved: false }
+const detail = { ...summary, version: 1, statement: 'Sum', format: 'TEXT',
+  languages: [{ language: 'cpp', template: '// header\n// code', editable_lines: [{ from_line: 2, to_line: 2 }] },
+    { language: 'python', template: '', editable_lines: [] }],
+  rubric: [{ key: 'logic', description: 'Correct', max_score: 7.25 }, { key: 'style', description: 'Clear', max_score: 2.75 }] }
+const receipt = { submission_id: key, accepted_at: delivery.opens_at, language: 'cpp' }
+
+test('readback uses uncached GETs and removes fields outside the DTO', async t => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push([url, init.method, init.cache])
+    return Response.json(requests.length === 1
+      ? { ...detail, tests: ['private'], rubric: detail.rubric.map(r => ({ ...r, internal: true })) }
+      : { ...receipt, final_score: 7, internal: true })
+  })
+  assert.deepEqual(await api.getRevision(key), detail)
+  assert.deepEqual(await api.mySubmission(id), receipt)
+  assert.deepEqual(requests, [
+    ['/api/v2/revisions/' + key, 'GET', 'no-store'],
+    [base + '/submissions/me', 'GET', 'no-store'],
+  ])
+})
+
 
 for (const [method, args, valid, ...malformed] of [
   ['listClasses', [], [classroom], [classroom, null]],
@@ -211,6 +233,9 @@ for (const [method, args, valid, ...malformed] of [
   ['listMembers', [id], [member], [{ ...member, student_id: 'bad' }]],
   ['editMembers', [id, { action: 'ADD', student_codes: ['01'] }, key], { affected: 0 }, { affected: -1 }],
   ['issueJoinCode', [id, key], { join_code: 'Demo' }, { join_code: '' }],
+  ['getRevision', [key], detail, { ...detail, revision_id: id }, { ...detail, rubric: [] },
+    { ...detail, languages: [{ ...detail.languages[0], template: 'one' }] }],
+  ['mySubmission', [id], receipt, { ...receipt, language: 'java' }, { ...receipt, accepted_at: 'bad' }],
   ['listRevisions', [], [summary], [{ ...summary, version: 1.5 }]],
   ['createRevision', [{}, key], identity, { ...identity, assessment_id: 'bad' }],
   ['generateTests', [id, { count: 2 }, key], { task_id: key }, { task_id: 1 }],
