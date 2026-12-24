@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
 import type { BatchProgress, Classroom, Delivery, GradebookRow, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
 import { NewDelivery } from '../assignments/v2/DeliveryForm.tsx'
-import { ApiError } from '../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../shared/api/errors.ts'
+import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
@@ -29,8 +30,8 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
         : jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review sample questions.' : 'Grading is simulated. Published scores are visible to students.'}
       action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
     <Panel title="Select class">
-      {error ? <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
-        : !value ? <p role="status">Loading classes…</p>
+      {error ? <FeedbackState kind="error" title="Classes unavailable" message={error} action={{ label: 'Retry', onClick: reload }} />
+        : !value ? <FeedbackState kind="loading" title="Loading classes" message="Checking your class list…" />
         : !value.length ? <Link className="text-link" to="/lecturer/classes">Create a class first</Link>
         : <label className="field"><select aria-label="Class" value={room ? room.id : ''}
             onChange={e => navigate({ class: e.target.value })}>
@@ -139,7 +140,8 @@ function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }
     <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
     }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
-      {!value.length ? <p>No assignments have been delivered to this class.</p>
+      {!value.length ? <p>No assignments have been delivered to this class.{' '}
+        <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>Assign to this class</Link></p>
         : <>
           <div className="v2-options">
             {!jobs && <label className="field">Search assignments
@@ -195,16 +197,17 @@ function Board({ api, row, refresh }: BoardProps) {
         setData({ rows, progress })
         if (progress && remaining && needsPoll(progress.status, rows))
           timer = window.setTimeout(() => void read(remaining - 1), 3000)
-      } catch {
-        if (!signal.aborted) setError('Could not update the gradebook. Refresh to check the latest status.')
+      } catch (cause) {
+        if (!signal.aborted) setError(readError(cause))
       }
     }
     void read(20)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [api, row, activity])
   if (!data && activity === 'offline') return <p role="status">Offline. The gradebook will refresh when you reconnect.</p>
-  if (error) return <p role="alert">{error}</p>
-  if (!data) return <p role="status">Loading submissions…</p>
+  if (error) return <FeedbackState kind="error" title="Gradebook unavailable" message={error}
+    action={{ label: 'Try again', onClick: () => refresh('') }} />
+  if (!data) return <FeedbackState kind="loading" title="Loading submissions" message="Checking the latest grading status…" />
   const { rows, progress } = data
   const base = '?class=' + row.class_id + '&delivery=' + row.id
   if (params.has('submission')) {

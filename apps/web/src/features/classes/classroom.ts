@@ -1,4 +1,4 @@
-import { ApiError } from '../../shared/api/errors.ts'
+import { ApiError, readError } from '../../shared/api/errors.ts'
 
 class InvalidClassInput extends Error {}
 
@@ -16,6 +16,7 @@ export function studentCodes(value: string) {
 }
 
 export function classroomError(cause: unknown, kind: 'join' | 'read' | 'write') {
+  if (kind === 'read') return readError(cause)
   if (cause instanceof InvalidClassInput) return cause.message
   if (cause instanceof ApiError) {
     if (cause.status === 403) return 'You do not have permission to perform this action.'
@@ -27,6 +28,5 @@ export function classroomError(cause: unknown, kind: 'join' | 'read' | 'write') 
     if (cause.status === 422 || cause.status === 400)
       return 'Check the class name or registered student codes. For large lists, try smaller batches.'
   }
-  return kind === 'read' ? 'Could not load the list. Please refresh.'
-    : 'Could not confirm the change. Check the class before trying again.'
+  return 'Could not confirm the change. Check the class before trying again.'
 }

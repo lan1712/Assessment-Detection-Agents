@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Panel } from '../../../../shared/components/Panel.tsx'
+import { totalPoints } from '../../../../mocks/authoring.ts'
 import type { Form } from './tabDraft.ts'
 
 const labels = ['Assignment details', 'Rubric', 'Test cases', 'Review']
@@ -22,7 +23,7 @@ export function SetupSteps({ step, limit, busy, go }: {
 
 export function SavedDetails({ form, step }: { form?: Form; step: number }) {
   if (!form) return <Panel title="Saved revision">
-    <p>The statement, templates and rubric are not available in this tab. You can still manage the tests for this revision.</p>
+    <p>The server does not return the statement, starter code or rubric yet. Open the original tab if it still has a copy.</p>
   </Panel>
   return <>
     <p className="setup-note">Read-only copy from this tab. The saved statement and rubric cannot be edited here.</p>
@@ -33,16 +34,17 @@ export function SavedDetails({ form, step }: { form?: Form; step: number }) {
         <div key={option.language}>
           <h3>{option.language === 'cpp' ? 'C++' : 'Python'}</h3>
           {option.template ? <>
-            <p>Editable lines: {option.ranges}</p>
+            <p>Editable lines: {option.ranges.trim() || 'None specified'}</p>
             <pre>{option.template}</pre>
-          </> : <p>No starter code</p>}
+          </> : <p>No starter code. Students can write freely.</p>}
         </div>)}</div>
     </Panel>}
     {step !== 0 && <Panel title="Rubric" className="setup-summary">
       {form.rubric.map((r, i) => <div className="setup-criterion" key={i}>
         <div><strong>{r.key}</strong><p>{r.description}</p></div>
-        <strong>{r.points} / 10</strong>
+        <strong>{r.points} {Number(r.points) === 1 ? 'point' : 'points'}</strong>
       </div>)}
+      <div className="setup-criterion"><strong>Total</strong><strong>{totalPoints(form.rubric) / 100} / 10</strong></div>
     </Panel>}
   </>
 }

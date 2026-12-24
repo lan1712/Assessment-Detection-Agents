@@ -46,3 +46,17 @@ test('TV5 v2 uses staging limits on both class forms and the roster', async () =
   assert.equal(className(' '+'a'.repeat(160)), 'a'.repeat(160))
   for (const name of ['  ','a'.repeat(161)]) assert.throws(()=>className(name))
 })
+
+test('class read errors give safe recovery instructions for unavailable API responses', async () => {
+  const { classroomError } = await vite.ssrLoadModule('/src/features/classes/classroom.ts')
+  const { ApiError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
+  for (const [status, code, pattern] of [
+    [401, 'UNAUTHORIZED', /sign in/i], [403, 'FORBIDDEN', /permission/i],
+    [429, 'RATE_LIMIT', /30 seconds/], [501, 'UNAVAILABLE', /not available/i],
+    [504, 'REQUEST_TIMEOUT', /timed out/i], [502, 'INVALID_RESPONSE', /unexpected/i],
+  ]) {
+    const message = classroomError(new ApiError('private trace', status, code, 30000), 'read')
+    assert.match(message, pattern)
+    assert.doesNotMatch(message, /private trace/)
+  }
+})

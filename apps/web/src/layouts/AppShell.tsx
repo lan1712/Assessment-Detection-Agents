@@ -73,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     </section>)}
   </nav>
   return (
-    <div className="app-root" data-theme={isDark ? 'dark' : 'light'}>
+    <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
       <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
       <header className="topbar">
         <button className="menu-trigger button button-secondary" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"

@@ -130,3 +130,25 @@ test('Student navigation separates submissions and uses the results page title',
   assert.equal(group.label, 'Submissions')
   assert.equal(group.items.find(i => i.to === '/student/results').label, 'My results')
 })
+
+test('read-only assignment details distinguish rubric weights, total and enabled starter code', async () => {
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { SavedDetails } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/SetupSteps.tsx')
+  const { blankDraft } = await drafts()
+  const form = { ...blankDraft(), title: 'Sum', statement: 'a < b',
+    rubric: [{ key: 'logic', description: 'Logic', points: '7.5' },
+      { key: 'style', description: 'Style', points: '2.5' }] }
+  form.options[0].template = 'int main() {}'
+  form.options[0].ranges = '1'
+  form.options[1].enabled = false
+  form.options[1].template = 'not submitted'
+  const render = form => renderToStaticMarkup(createElement(SavedDetails, { form, step: 3 }))
+  const html = render(form)
+  assert.match(html, /a &lt; b/)
+  assert.match(html, /7.5 points/)
+  assert.match(html, /Total.*10 \/ 10/)
+  assert.match(html, /Editable lines: 1/)
+  assert.doesNotMatch(html, /not submitted|<input|<textarea/)
+  assert.match(render(undefined), /original tab/)
+})

@@ -4,6 +4,7 @@ import type { V2Client } from '../../../app/workspace.ts'
 import type { JobPage } from '../../../shared/api/v2/types.ts'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
+import { readError } from '../../../shared/api/errors.ts'
 import { JobStatusTable } from './JobStatusTable.tsx'
 import { jobFilters, languages, nextJobQuery, stages, states, type ServerFilters } from './jobPresentation.ts'
 import './job-monitor.css'
@@ -14,19 +15,19 @@ export function V2Jobs({ api, delivery, room }: Props) {
   const [query, dispatch] = useReducer(nextJobQuery, { filters: {}, cursors: [] })
   const { filters, cursors } = query
   const [page, setPage] = useState<JobPage>()
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     void api.listJobs(delivery, { ...filters, limit: 8, cursor: cursors.at(-1) }, signal).then(result => {
       if (!signal.aborted) setPage(result)
-    }).catch(() => { if (!signal.aborted) setFailed(true) })
+    }).catch(cause => { if (!signal.aborted) setError(readError(cause)) })
     return () => controller.abort()
   }, [api, delivery, query])
 
   function move(action: Parameters<typeof nextJobQuery>[1]) {
     setPage(undefined)
-    setFailed(false)
+    setError('')
     dispatch(action)
   }
   function filter(key: keyof ServerFilters, label: string, options: Record<string, string>) {
@@ -49,11 +50,11 @@ export function V2Jobs({ api, delivery, room }: Props) {
       {filter('language', 'Language', languages)}
     </div>
     <div className="job-filters">
-      <button className="button button-secondary" disabled={!page && !failed} onClick={() => move({ filters })}>Refresh jobs</button>
+      <button className="button button-secondary" disabled={!page && !error} onClick={() => move({ filters })}>Refresh jobs</button>
       <button className="text-link" onClick={() => move({ filters: {} })}>Clear filters</button>
       {page && <span role="status">Page {cursors.length + 1} · {page.items.length} jobs on this page</span>}
     </div>
-    {failed ? <FeedbackState kind="error" title="Jobs unavailable" message="Refresh jobs to start from the first page." />
+    {error ? <FeedbackState kind="error" title="Jobs unavailable" message={error} />
       : !page ? <FeedbackState kind="loading" title="Loading jobs" message="Checking processing status." />
       : !page.items.length && !Object.keys(filters).length && !cursors.length
         ? <FeedbackState kind="empty" title="No jobs yet" message="Refresh after the worker starts grading." />

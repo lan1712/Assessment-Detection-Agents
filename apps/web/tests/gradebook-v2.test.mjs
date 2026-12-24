@@ -24,7 +24,12 @@ test('Grade Now binds explicit closure to current delivery, count and revision',
 })
 test('pending, Viva, deadline and published are distinct; do not poll stable states', () => {
   assert.equal(new Set(['WAITING_DEADLINE','PENDING_REVIEW','MEET_LECTURER','PUBLISHED'].map(s=>statusLabel[s])).size,4)
-  assert.ok(needsPoll('GRADING',[{status:'GRADING'}]))
-  for (const status of ['BLOCKED','AWAITING_REVIEW','COMPLETED']) assert.ok(!needsPoll(status,[]))
-  assert.ok(!needsPoll('GRADING',[{status:'WAITING_DEADLINE'}]))
+  const stable = ['PUBLISHED','FAILED','HELD','WAITING_DEADLINE','PENDING_REVIEW','MEET_LECTURER'].map(status => ({status}))
+  assert.ok(!needsPoll('GRADING', stable))
+  assert.ok(!needsPoll('GRADING', []))
+  for (const status of ['SUBMITTED','PROCESSING','WAITING_SIMILARITY','GRADING']) {
+    const mixed = [...stable, {status}]
+    assert.ok(needsPoll('GRADING', mixed))
+    for (const batch of ['BLOCKED','AWAITING_REVIEW','COMPLETED']) assert.ok(!needsPoll(batch, mixed))
+  }
 })
