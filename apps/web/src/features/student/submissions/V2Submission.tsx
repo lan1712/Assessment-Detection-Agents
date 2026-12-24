@@ -4,7 +4,8 @@ import { Link } from 'react-router'
 import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
 import { ApiError } from '../../../shared/api/errors.ts'
-import type { Delivery, Receipt, StudentAssignment } from '../../../shared/api/v2/types.ts'
+import type { Receipt } from '../../../shared/api/v2/types.ts'
+import { loadSubmission } from './loadSubmission.ts'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
@@ -20,21 +21,7 @@ const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
 type Props = { api: V2Client; id: string }
 type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsaved: Record<string, boolean> }
-type Loaded = { row: Delivery; problem: StudentAssignment; submitted: boolean | undefined }
-
-async function load({ api, id }: Props, signal: AbortSignal): Promise<Loaded> {
-  const row = (await api.myDeliveries(signal)).find(item => item.id === id)
-  if (!row) throw new ApiError('', 403)
-  if (row.status === 'SCHEDULED') throw new ApiError('', 409, 'NOT_OPEN')
-  const problem = await api.openAssignment(id, signal)
-  const submitted = await api.myResult(id, signal).then(() => true, error => {
-    if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') return false
-    // Only show a read-only draft after membership and problem access were verified.
-    if (!signal.aborted && (!(error instanceof ApiError) || error.status >= 500)) return undefined
-    throw error
-  })
-  return { row, problem, submitted }
-}
+type Loaded = Awaited<ReturnType<typeof loadSubmission>>
 
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
@@ -46,7 +33,7 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
     const { signal } = controller
     setError('')
     setData(undefined)
-    void load({ api, id }, signal).then(result => {
+    void loadSubmission(api, id, signal).then(result => {
       if (signal.aborted) return
       if (result.submitted) {
         solutionDrafts(userId, result.row).clear()

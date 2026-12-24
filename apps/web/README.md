@@ -8,6 +8,8 @@ If storage is blocked or full, or code exceeds 256 KiB, copy the code before nav
 
 When submissions close or a submission cannot be confirmed, the selected draft stays available for copying after access checks. Switch languages to copy another draft. **Check status** reads the server state without resubmitting.
 
+Opening an assignment (including F5) retries a failed delivery-list or problem read once after 350 ms for connection errors and transient gateway/service failures (502/503/504). It respects Retry-After by leaving the next attempt to the user. Access denials, invalid responses, client timeouts and submission status reads do not use this retry. A missing receipt permits editing only for an explicit 404 NOT_FOUND within an open submission window. Leaving cancels a pending retry. No submission is replayed.
+
 Regression checks with synthetic data:
 
 1. Edit an allowed template line, then type on a locked line. Ctrl+Y must not restore the blocked edit. Ctrl+Z must still undo the valid edit.
