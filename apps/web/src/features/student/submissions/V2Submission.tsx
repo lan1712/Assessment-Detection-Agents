@@ -249,7 +249,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   </div>
   return <div className="solution-tools" ref={workspace}>
     <div className="solution-actions">
-      <span className="solution-mode">Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Grading is simulated.</span>
+      <span className="solution-mode">Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()

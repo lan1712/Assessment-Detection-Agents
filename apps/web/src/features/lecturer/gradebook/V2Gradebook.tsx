@@ -27,7 +27,7 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
   return <>
     <PageHeader eyebrow="Lecturer workspace" title={deliveries ? 'Class deliveries' : jobs ? 'Job monitoring' : evidence ? 'Similarity & Viva' : 'Gradebook'}
       description={deliveries ? 'Schedule approved assignments and manage deadlines in your local time.'
-        : jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review sample questions.' : 'Grading is simulated. Published scores are visible to students.'}
+        : jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review sample questions.' : 'Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.'}
       action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
     <Panel title="Select class">
       {error ? <FeedbackState kind="error" title="Classes unavailable" message={error} action={{ label: 'Retry', onClick: reload }} />

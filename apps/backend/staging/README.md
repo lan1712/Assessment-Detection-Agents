@@ -3,7 +3,7 @@
 Scope confirmed on 22 December 2026 by the team lead for synthetic staging.
 Review 05 schema and DTO approval was reported outside GitHub. Request an
 independent implementation review before merging. This exercise does not
-accept G0/G1 or enable a real Judge, AI provider or Similarity service.
+accept G0/G1. Native Judge runs only through the private staging binding and the approved VPS gate.
 
 ## Rehearsal
 
@@ -17,9 +17,9 @@ accept G0/G1 or enable a real Judge, AI provider or Similarity service.
 3. Set a future deadline. Choose AUTO or MANUAL and deliver to the class.
    A separate delivery can reuse the revision for a different class.
 4. In private browser contexts use different Students. Select one language,
-   choose a sample, run the public test simulation and submit once. The API
+   choose a sample, run public tests during an approved session and submit once. The API
    refuses unknown sources with 422 before storing a submission. It compares
-   sample text after trimming and normalizing CRLF. It never executes it.
+   sample text after trimming and normalizing CRLF. Only the VPS executes code.
 5. Confirm Grade Now on the correct class and delivery to freeze early.
    AUTO can also freeze when due. MANUAL still needs Grade Now after closure.
    Refresh the gradebook after a scheduled pass. Expand Job Monitoring and
@@ -33,6 +33,15 @@ accept G0/G1 or enable a real Judge, AI provider or Similarity service.
    medium risk manually. High requires teacher confirmation after a live Viva.
    Verify the student's result after F5 and after revocation. Internal notes,
    Viva questions and other submissions must stay private.
+
+For a single approved delivery, set JUDGE_GRADE_DELIVERY to its UUID and
+JUDGE_DEPLOYMENT_EPOCH to a deployment UUID before freezing. Verify JUDGE_PRIVATE
+and JUDGE_API_KEY first. Grade Now reserves one NATIVE job per submission in
+the freeze transaction. The scheduled handler claims at most one per minute
+while that delivery is configured. Coordinate the gate before enabling this
+handler. A failed or ambiguous request blocks the job for review without a
+retry. Only a verified summary is stored. Native judging does not generate
+an evaluation or publish a score. Other deliveries use the staging simulator.
 
 The minute trigger closes due deliveries, picks up to three due automatic
 batches, processes one pending snapshot atomically and publishes up to 50
