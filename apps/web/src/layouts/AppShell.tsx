@@ -57,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }))
 
   const handleLogout = async () => {
-    const message = warning || (workspace === 'v2' && hasIdeDrafts() ? 'Log out and delete your code drafts in this tab?' : '')
+    const message = warning || (workspace === 'v2' && hasIdeDrafts() ? 'Log out and delete your drafts in this tab?' : '')
     if (message && !window.confirm(message)) return
     if (!await signOut()) return
     navigate('/login', { replace: true, state: { signedOut: true } })
