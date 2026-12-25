@@ -1,4 +1,4 @@
-import type { CreateRevision, Language, TestDraft } from '../../../../shared/api/v2/types.ts'
+import type { CreateRevision, Language, ManualCase, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
 import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
 import { maximumStatement, statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
@@ -13,11 +13,31 @@ export function problemSupport(statement: string) {
   return text === maximumStatement ? 'tests' : 'draft'
 }
 
-export function reviewHint(tests: TestDraft[], ids: string[]) {
+export function sourceLabel(test: TestDraft) {
+  const sources = { GEMINI: 'Gemini', MOCK: 'Mock', MANUAL: 'Manual' }
+  const status = test.verified ? 'Verified' : 'Unverified'
+  return test.origin ? sources[test.origin] + ' \u00b7 ' + status : status
+}
+
+export function canEditTest(test: TestDraft, approved: boolean) {
+  return !approved && test.origin === 'GEMINI' && test.version !== undefined && test.version > 0
+}
+
+export function testActions(saved: TestDraft, draft: ManualCase) {
+  const changed = saved.input !== draft.input || saved.expected_output !== draft.expected_output ||
+    saved.visibility !== draft.visibility
+  const valid = [draft.input, draft.expected_output].every(text => text.trim() && text.length <= 4096)
+  return { save: valid && changed, verify: valid && !changed && !saved.verified }
+}
+
+export function reviewHint(tests: TestDraft[], ids: string[], verificationAvailable = false) {
   if (canReview('DONE', tests, ids)) return 'Ready for review.'
   if (ids.some(id => !tests.some(test => test.id === id && test.verified)))
     return 'Refresh tests and select the current cases.'
   if (!tests.length) return 'Enter a public test or choose Generate Mock tests.'
+  if (verificationAvailable && !tests.some(t => t.verified && t.visibility === 'PUBLIC') &&
+      tests.some(t => canEditTest(t, false)))
+    return 'Check the answer and verify at least one test marked Visible.'
   if (tests.length >= 10 && !tests.some(test => test.verified && test.visibility === 'PUBLIC'))
     return 'Delete a draft test to make room for a verified public test.'
   if (!tests.some(test => test.verified && test.visibility === 'PUBLIC'))

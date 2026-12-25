@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { RevisionDetail, RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
-import { readbackError } from '../../../../shared/api/errors.ts'
+import { ApiError, readbackError } from '../../../../shared/api/errors.ts'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -11,9 +11,10 @@ import { normalize } from '../../../../shared/normalize.ts'
 import { usePageActivity } from '../../../../shared/usePageActivity.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
-import { approvalIds, canReview, problemSupport, reviewHint } from './model.ts'
+import { approvalIds, canEditTest, canReview, problemSupport, reviewHint, sourceLabel } from './model.ts'
 import { revisionProgress } from './tabDraft.ts'
 import { SavedDetails, SetupSteps } from './SetupSteps.tsx'
+import { TestEditor } from './TestEditor.tsx'
 import { ManualTests } from './ManualTests.tsx'
 import { useAction, useList } from './requests.ts'
 import './author.css'
@@ -39,7 +40,8 @@ function Library({ api, userId }: Props & { userId: string }) {
         message={error || 'Revision not found. Choose another revision from All assignments.'}
         action={{ label: 'Refresh assignments', onClick: reload }} />
       : !rows ? <FeedbackState kind="loading" title="Loading assignments" message="Checking revisions and approval status…" />
-      : match ? <ReadRevision key={match.revision_id} api={api} userId={userId} summary={match}
+      : match ? <ReadRevision key={match.revision_id + ':' + match.approved} api={api} userId={userId} summary={match}
+          latest={!value?.some(item => item.assessment_id === match.assessment_id && item.version > match.version)}
           details={params.get('view') === 'details'} reload={reload} />
       : <Panel title="Assignment library" action={<button className="text-link" onClick={reload}>Refresh assignments</button>}>
           <label className="field">Search assignments<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
@@ -58,13 +60,16 @@ function Library({ api, userId }: Props & { userId: string }) {
 }
 
 const testColumns: DataColumn<TestDraft>[] = [
-  { key: 'type', label: 'Visibility', render: t => t.visibility },
+  { key: 'type', label: 'Visibility', render: t => t.visibility === 'PUBLIC' ? 'Visible' : 'Hidden' },
   { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
   { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
-  { key: 'verified', label: 'Source / verification', render: t => {
-    const source = t.origin === 'MANUAL' ? 'Manual' : t.origin === 'GEMINI' ? 'Gemini' : t.origin === 'MOCK' ? 'Mock' : ''
-    return (source && source + ' · ') + (t.verified ? 'Verified' : 'Unverified')
-  } },
+  { key: 'verified', label: 'Source / verification', render: test => <div className="verification-info">
+    <span>{sourceLabel(test)}</span>
+    {test.verified && test.verified_by && <small>Verified by {test.verified_by}</small>}
+    {test.verified && test.verified_at && <time dateTime={test.verified_at} title={test.verified_at}>
+      {new Date(test.verified_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}
+    </time>}
+  </div> },
 ]
 
 function useRevisionTests(api: V2Client, id: string) {
@@ -84,8 +89,8 @@ type RevisionProps = Props & { row: RevisionDetail }
 
 const revisionError = (cause: unknown) => readbackError(cause, 'revision')
 
-function ReadRevision({ api, summary, userId, details, reload }: Props & {
-  summary: RevisionSummary; userId: string; details: boolean; reload: () => void
+function ReadRevision({ api, summary, userId, details, latest, reload }: Props & {
+  latest: boolean; summary: RevisionSummary; userId: string; details: boolean; reload: () => void
 }) {
   const read = useCallback((signal: AbortSignal) => api.getRevision(summary.revision_id, signal), [api, summary.revision_id])
   const { value, error, reload: retry } = useList(read, revisionError)
@@ -93,7 +98,7 @@ function ReadRevision({ api, summary, userId, details, reload }: Props & {
     action={{ label: 'Retry', onClick: retry }} />
   if (!value) return <FeedbackState kind="loading" title="Loading revision" message="Reading the saved assignment." />
   return details ? <RevisionDetails api={api} row={value} />
-    : <Revision api={api} userId={userId} row={value} reload={reload} />
+    : <Revision latest={latest} api={api} userId={userId} row={value} reload={reload} />
 }
 
 function RevisionDetails({ api, row }: RevisionProps) {
@@ -122,7 +127,7 @@ function RevisionDetails({ api, row }: RevisionProps) {
   </>
 }
 
-function Revision({ api, userId, row, reload }: RevisionProps & { userId: string; reload: () => void }) {
+function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest: boolean; userId: string; reload: () => void }) {
   const id = row.revision_id
   const [store] = useState(() => revisionProgress(userId, id))
   const [saved] = useState(store.read)
@@ -130,6 +135,9 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
   const [storageFailed, setStorageFailed] = useState(false)
   const tests = useRevisionTests(api, id)
   const [ids, select] = useState<string[]>(row.approved ? [] : saved?.ids ?? [])
+  const [editing, edit] = useState<TestDraft>()
+  const [locked, lock] = useState(!latest)
+  const [notice, notify] = useState('')
   const [count, setCount] = useState(4)
   const [generating, setGenerating] = useState<'Gemini' | 'Mock'>()
   const { busy, error, run, clear } = useAction()
@@ -158,7 +166,15 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
     })
   }
   const selected = row.approved ? rows : rows.filter(t => ids.includes(t.id))
-  const ready = row.approved || canReview(state, rows, ids)
+  const ready = row.approved || (!locked && canReview(state, rows, ids))
+  const editable = !locked && !row.approved && state === 'DONE'
+  const verificationAvailable = editable && rows.some(t => canEditTest(t, false))
+  function conflict(immutable: boolean) {
+    edit(undefined)
+    lock(immutable)
+    notify(immutable ? '' : 'A test changed in another session. Review the refreshed answers before verifying.')
+    resetTests()
+  }
   const review = step === 3
   const stale = !row.approved && state === 'DONE' && (selected.length !== ids.length || selected.some(t => !t.verified))
   useEffect(() => {
@@ -167,6 +183,7 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
   function go(next: number) {
     if (busy || (next === 3 && !ready)) return
     clear()
+    notify('')
     setStep(next)
   }
   function resetTests() { select([]); setStep(2); refresh() }
@@ -176,9 +193,14 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
     {review && <h2 className="setup-review">Review</h2>}
     {step !== 2 && <SavedDetails revision={row} step={step} />}
     {step >= 2 && <Panel title={(review ? 'Selected tests · v' : 'Test cases · v') + row.version + (row.approved ? ' · Approved' : ' · Draft')}
-      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Gemini proposals are unverified and cannot be approved.'}
+      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Select up to 10 verified tests, including at least one visible to students.'}
       action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>Refresh tests</button>}>
-      <fieldset className="v2-author" disabled={busy}>
+      {locked && !row.approved && <p role="alert">This revision is read-only. <button type="button"
+        className="text-link" onClick={reload}>Reload assignments</button></p>}
+      {notice && <p role="status">{notice}</p>}
+      {editable && !review && rows.some(t => t.origin === 'GEMINI' && !t.version) &&
+        <p className="setup-note">Gemini tests without a version are read-only until the server supports verification.</p>}
+      <fieldset className="v2-author" disabled={busy || locked}>
         {support !== 'delivery' && <p className="setup-note">
           {support === 'draft' ? 'This draft does not support Mock tests or class delivery.' : 'This sample supports Mock tests, but cannot be assigned to a class.'}
           {' '}<Link className="text-link" to="/lecturer/assignments/new">Create a new assignment</Link> and choose Use sum sample.
@@ -219,6 +241,10 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
                 { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : review ? 'Selected' : <div className="v2-actions">
                   <label><input type="checkbox" disabled={!t.verified || (!ids.includes(t.id) && ids.length >= 10)} checked={ids.includes(t.id)}
                     onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> Select</label>
+                  {editable && canEditTest(t, row.approved) &&
+                    <button type="button" className="text-link" onClick={() => { clear(); notify(''); edit(t) }}>
+                      {t.verified ? 'Edit' : 'Edit / Verify'}
+                    </button>}
                   <button type="button" className="text-link" onClick={() => {
                     if (window.confirm('Delete this draft test?')) void run(async () => {
                       await api.dropTest(id, t.id)
@@ -228,16 +254,23 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
                   }}>Delete</button>
                 </div> },
               ]} />
-            {!review && !row.approved && state === 'DONE' && support !== 'draft' && !stale && <div className="v2-actions">
+            {!review && !row.approved && state === 'DONE' && (support !== 'draft' || verificationAvailable || verified.length > 0) && !stale && <div className="v2-actions">
               {verified.length > 0 && <button type="button" className="button button-secondary"
                 disabled={verified.length > 10 || verified.every(t => ids.includes(t.id))}
                 onClick={() => select(verified.map(t => t.id))}>Select all verified tests</button>}
-              <p role="status">{selected.length} / 10 selected · {reviewHint(rows, ids)}</p>
+              <p role="status">{selected.length} / 10 selected · {reviewHint(rows, ids, verificationAvailable)}</p>
             </div>}
             {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => {
               if (!window.confirm('Approve the selected tests and lock this revision?')) return
               void run(async () => {
-                await api.approveTests(id, { test_ids: approvalIds(rows, ids) }, crypto.randomUUID())
+                try {
+                  await api.approveTests(id, { test_ids: approvalIds(rows, ids) }, crypto.randomUUID())
+                } catch (cause) {
+                  if (cause instanceof ApiError && cause.code === 'IMMUTABLE') return conflict(true)
+                  if (cause instanceof ApiError && cause.code === 'STALE_TEST') return conflict(false)
+                  throw cause
+                }
+                lock(true)
                 reload()
               })
             }}>Approve selected ({selected.length})</button>}
@@ -249,6 +282,16 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
       {!review && <button type="button" className="button button-primary" disabled={busy || (step === 2 && !ready)}
         onClick={() => go(step + 1)}>Next: {['Rubric', 'Test cases', 'Review'][step]}</button>}
     </div>
+    {editing && editable && !review && <TestEditor key={editing.id + '-' + editing.version}
+      revision={id} test={editing} api={api} conflict={conflict}
+      close={() => edit(undefined)} changed={next => {
+        tests.setValue(current => current && ({
+          ...current, tests: current.tests.map(t => t.id === next.id ? next : t),
+        }))
+        select(current => current.filter(value => value !== next.id))
+        edit(next.verified ? undefined : next)
+        notify(next.verified ? 'Answer verified. Select the test to include it in Review.' : 'Changes saved. Review the answer before verifying.')
+      }} />}
     {review && row.approved && support === 'delivery' && <DeliveryForm api={api} revision={id} />}
   </>
 }

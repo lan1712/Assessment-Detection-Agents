@@ -13,7 +13,14 @@ export type RevisionDetail = RevisionSummary & Problem & { rubric: Criterion[] }
 export type PublicTest = { input: string; expected_output: string }
 export type StudentAssignment = Problem & { public_tests: PublicTest[] }
 export type ManualCase = PublicTest & { visibility: 'PUBLIC' | 'HIDDEN' }
-export type TestDraft = PublicTest & { origin?: 'MANUAL' | 'MOCK' | 'GEMINI'; id: string; visibility: 'PUBLIC' | 'HIDDEN'; verified: boolean }
+export type TestDraft = ManualCase & {
+  id: string; verified: boolean; origin?: 'MANUAL' | 'MOCK' | 'GEMINI'
+  version?: number; verified_by?: string | null; verified_at?: string | null
+  verification_method?: 'MANUAL' | 'MOCK' | null
+}
+export type EditTestRequest = ManualCase & { version: number }
+export type VerifyTestRequest = { version: number }
+export type TestWriteResponse = { test: TestDraft }
 export type TestList = { state: 'PROCESSING' | 'DONE' | 'FAILED'; tests: TestDraft[] }
 
 export type Classroom = { id: string; name: string }

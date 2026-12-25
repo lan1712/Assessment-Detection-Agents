@@ -398,3 +398,41 @@ test('generation locks the revision across providers until the request settles',
   await generation
   assert.equal(fetch.mock.callCount(), 1)
 })
+
+test('Gemini edit and verification preserve whitespace and use the server audit fields', async t => {
+  const path = '/api/v2/revisions/' + id + '/tests/' + key
+  const content = { input: ' 4\n 5 \n', expected_output: '9\n', visibility: 'PUBLIC' }
+  const saved = { ...content, id: key, origin: 'GEMINI', version: 2, verified: false,
+    verified_by: null, verified_at: null, verification_method: null }
+  const verified = { ...saved, version: 3, verified: true, verified_by: id,
+    verified_at: '2026-12-25T04:30:00Z', verification_method: 'MANUAL' }
+  const intent = crypto.randomUUID()
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.method === 'PATCH') {
+      assert.equal(url, path)
+      assert.deepEqual(JSON.parse(init.body), { ...content, version: 1 })
+      return Response.json({ test: saved })
+    }
+    if (init.method === 'POST') {
+      assert.equal(url, path + '/verify')
+      assert.deepEqual(JSON.parse(init.body), { version: 2 })
+      assert.equal(init.headers.get('Idempotency-Key'), intent)
+      return Response.json({ test: verified })
+    }
+    return Response.json({ state: 'DONE', tests: [verified] })
+  })
+  assert.deepEqual(await api.editTest(id, key, { ...content, version: 1 }), { test: saved })
+  assert.deepEqual(await api.verifyTest(id, key, { ...saved, version: 2 }, intent), { test: verified })
+  assert.deepEqual((await api.listTests(id)).tests, [verified])
+})
+
+test('verification rejects unrelated, stale or incomplete success responses', async t => {
+  const row = { id: key, input: '1', expected_output: '1', visibility: 'PUBLIC', origin: 'GEMINI',
+    verified: true, version: 2, verified_by: id, verified_at: '2026-12-25T04:30:00Z', verification_method: 'MANUAL' }
+  let response
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ test: response }))
+  for (const change of [{ id }, { version: 1 }, { verified: false }, { verified_by: null }, { verified_at: 'bad' }]) {
+    response = { ...row, ...change }
+    await assert.rejects(api.verifyTest(id, key, { version: 1 }, crypto.randomUUID()), { code: 'INVALID_RESPONSE' })
+  }
+})

@@ -94,6 +94,16 @@ export function createV2Client(token: string) {
       })
     },
     listTests: (id: string, signal?: AbortSignal) => get<V.TestList>(revision(id) + '/tests', signal).then(decode.tests),
+    editTest: (id: string, testId: string, { version, input, expected_output, visibility }: V.EditTestRequest) => {
+      const path = revision(id) + '/tests/' + uuid(testId)
+      return exclusiveWrite(token, path, () => request(path, 'PATCH', { version, input, expected_output, visibility })
+        .then(data => decode.testWrite(data, testId, version, false)))
+    },
+    verifyTest: (id: string, testId: string, { version }: V.VerifyTestRequest, key: string) => {
+      const path = revision(id) + '/tests/' + uuid(testId)
+      return exclusiveWrite(token, path, () => post(path + '/verify', key, { version })
+        .then(data => decode.testWrite(data, testId, version, true)))
+    },
     dropTest: (id: string, testId: string) =>
       request<{ removed: boolean }>(revision(id) + '/tests/' + uuid(testId), 'DELETE', {}).then(decode.removal),
     approveTests: (id: string, body: { test_ids: string[] }, key: string) =>
