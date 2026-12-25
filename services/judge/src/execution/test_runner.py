@@ -301,6 +301,117 @@ class TestRunner:
         finally:
             self._lock.release()
 
+    def run_test(self, request, *, readiness_check):
+        """Run only the Worker-provided public case set with shared lifecycle."""
+        from execution.models import ExecutionStatus
+        from execution.runs import validate_run_test
+
+        request = validate_run_test(request)
+        profile = get_resource_profile(
+            request["language"], request["language"] + "-v1"
+        )
+        cases = request["test_cases"]
+
+        if not self._lock.acquire(blocking=False):
+            raise JudgeTechnicalError("Judge is busy", retryable=True)
+
+        try:
+            if self._blocked or readiness_check() is not True:
+                raise JudgeTechnicalError("Judge is unavailable")
+
+            deadline = monotonic() + (
+                profile.prepare.wall_seconds
+                + len(cases) * profile.run.wall_seconds
+                + (len(cases) + 1) * 15
+                + 10
+            )
+
+            def check_deadline():
+                if monotonic() >= deadline:
+                    raise SubmissionDeadlineError("Run deadline exceeded")
+
+            try:
+                backend = self._backend_factory()
+            except Exception:
+                raise JudgeTechnicalError("Sandbox unavailable") from None
+
+            try:
+                check_deadline()
+                preparation = backend.prepare(
+                    language=request["language"],
+                    source_code=request["source_code"],
+                    resource_profile=profile.name,
+                )
+                check_deadline()
+                if not isinstance(preparation, PreparationResult):
+                    raise JudgeTechnicalError("Invalid preparation evidence")
+
+                if preparation.status is PreparationStatus.COMPILE_ERROR:
+                    result = {"status": "FAILED", "error_code": "COMPILE_ERROR"}
+                elif preparation.status is PreparationStatus.SUCCESS:
+                    results = []
+                    result = None
+                    for case in cases:
+                        check_deadline()
+                        execution = backend.run(input_data=case["input"])
+                        check_deadline()
+                        if not isinstance(execution, ExecutionResult):
+                            raise JudgeTechnicalError("Invalid execution evidence")
+
+                        verdict = classify_execution(
+                            execution, expected_output=case["expected_output"]
+                        ).value
+                        if (
+                            execution.status is ExecutionStatus.SUCCESS
+                            and len(execution.stdout.encode("utf-8")) > 65536
+                        ):
+                            result = {"status": "FAILED", "error_code": "RESOURCE_LIMIT"}
+                            break
+                        if verdict not in ("AC", "WA"):
+                            code = {
+                                "TLE": "TIME_LIMIT",
+                                "RE": "RUNTIME_ERROR",
+                                "MLE": "RESOURCE_LIMIT",
+                                "OLE": "RESOURCE_LIMIT",
+                            }.get(verdict)
+                            if code is None:
+                                raise JudgeTechnicalError("Execution unavailable")
+                            result = {"status": "FAILED", "error_code": code}
+                            break
+                        results.append({
+                            "test_case_id": case["test_case_id"],
+                            "verdict": verdict,
+                        })
+
+                    if result is None:
+                        result = {
+                            "status": "DONE",
+                            "passed": sum(item["verdict"] == "AC" for item in results),
+                            "total": len(cases),
+                            "test_results": results,
+                        }
+                else:
+                    raise JudgeTechnicalError("Preparation unavailable")
+            except JudgeTechnicalError:
+                raise
+            except Exception:
+                raise JudgeTechnicalError("Run execution failed") from None
+            finally:
+                try:
+                    backend.cleanup()
+                except BaseException:
+                    self._blocked = True
+                    raise JudgeTechnicalError("Sandbox cleanup failed") from None
+
+            check_deadline()
+            return result
+        except JudgeTechnicalError:
+            raise
+        except Exception:
+            raise JudgeTechnicalError("Judge unavailable") from None
+        finally:
+            self._lock.release()
+
     def _execute(self, backend, request, *, deadline):
         language = request["language"]
 
