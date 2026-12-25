@@ -11,7 +11,7 @@ import { blankDraft, draftStatement, revisionProgress, tabDraft, type Form } fro
 import { SetupSteps } from './SetupSteps.tsx'
 import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
 import { statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
-import { draftBody, draftDetails, problemSupport, type Starter } from './model.ts'
+import { draftBody, draftDetails, type Starter } from './model.ts'
 import { useAction } from './requests.ts'
 
 const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
@@ -31,7 +31,7 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const step = form.rubricStep ? 1 : 0
   const preview = useMemo(() => step === 1 && richHtml !== undefined
     ? plainStatement(richHtml).trim() : undefined, [step, richHtml])
-  const support = problemSupport(preview ?? statement)
+
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ block: 'center' })
@@ -165,14 +165,12 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
           <p className="setup-statement">{preview}</p>
         </details>}
         {step === 1 && <p className="setup-note" role="status">
-          {support === 'delivery' ? 'Saving locks the assignment details and rubric.'
-            : support === 'tests' ? 'You can generate Mock tests for this problem, but only the sum sample can be assigned to a class.'
-            : 'This statement can be saved as a draft only. For Mock tests and class delivery, go back and use the original sum sample.'}
+          Saving locks the assignment details and rubric. Review and verify the tests before assigning to a class.
         </p>}
         <div className="setup-actions">
           {step === 1 && <button type="button" className="button button-secondary" onClick={() => go(0)}>Back</button>}
           <button type="submit" className="button button-primary">
-            {step === 0 ? 'Next: Rubric' : busy ? 'Saving…' : support === 'draft' ? 'Save draft only' : 'Save draft & continue to Test cases'}
+            {step === 0 ? 'Next: Rubric' : busy ? 'Saving…' : 'Save draft & continue to Test cases'}
           </button>
         </div>
       </fieldset>

@@ -201,10 +201,6 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
       {editable && !review && rows.some(t => t.origin === 'GEMINI' && !t.version) &&
         <p className="setup-note">Gemini tests without a version are read-only until the server supports verification.</p>}
       <fieldset className="v2-author" disabled={busy || locked}>
-        {support !== 'delivery' && <p className="setup-note">
-          {support === 'draft' ? 'This draft does not support Mock tests or class delivery.' : 'This sample supports Mock tests, but cannot be assigned to a class.'}
-          {' '}<Link className="text-link" to="/lecturer/assignments/new">Create a new assignment</Link> and choose Use sum sample.
-        </p>}
         {!review && !row.approved && remaining > 0 && <ManualTests sample={support !== 'draft'}
           disabled={busy || state !== 'DONE'} save={(data, key, reset) => {
             void run(async () => {
@@ -292,6 +288,6 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
         edit(next.verified ? undefined : next)
         notify(next.verified ? 'Answer verified. Select the test to include it in Review.' : 'Changes saved. Review the answer before verifying.')
       }} />}
-    {review && row.approved && support === 'delivery' && <DeliveryForm api={api} revision={id} />}
+    {review && row.approved && <DeliveryForm api={api} revision={id} />}
   </>
 }
