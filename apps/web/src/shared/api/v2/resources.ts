@@ -78,14 +78,31 @@ export const manualTest = record({ id: uuid, verified: flag })
 const testFields = record<V.TestDraft>({
   id: uuid, visibility: choice('PUBLIC', 'HIDDEN'), input: text, expected_output: text, verified: flag,
 })
+function testDraft(value: unknown): V.TestDraft {
+  const test = testFields(value)
+  const raw = value as Record<string, unknown>
+  if (raw.origin !== undefined) test.origin = choice('MANUAL', 'MOCK', 'GEMINI')(raw.origin)
+  if (raw.version !== undefined) test.version = count(raw.version) || invalid()
+  if (raw.verified_by !== undefined) test.verified_by = raw.verified_by === null ? null : uuid(raw.verified_by)
+  if (raw.verified_at !== undefined) test.verified_at = raw.verified_at === null ? null : timestamp(raw.verified_at)
+  if (raw.verification_method !== undefined)
+    test.verification_method = raw.verification_method === null ? null : choice('MANUAL', 'MOCK')(raw.verification_method)
+  return test
+}
+
 export const tests = record<V.TestList>({
   state: choice('PROCESSING', 'DONE', 'FAILED'),
-  tests: list(value => {
-    const test = testFields(value)
-    const { origin } = value as Record<string, unknown>
-    return origin === undefined ? test : { ...test, origin: choice('MANUAL', 'MOCK', 'GEMINI')(origin) }
-  }),
+  tests: list(testDraft),
 })
+
+export function testWrite(value: unknown, id: string, version: number, verify: boolean): V.TestWriteResponse {
+  const { test } = record({ test: testDraft })(value)
+  if (test.id !== id || test.origin !== 'GEMINI' || !test.version || test.version <= version ||
+      test.verified !== verify) return invalid()
+  if (verify ? !test.verified_by || !test.verified_at || test.verification_method !== 'MANUAL'
+    : test.verified_by || test.verified_at || test.verification_method) return invalid()
+  return { test }
+}
 export const removal = record({ removed: flag })
 export const approval = record({ revision_id: uuid })
 

@@ -85,3 +85,33 @@ test('lecturer selection adds, merges and removes editable lines without changin
 test('oversized Monaco templates cannot be saved', () => {
   assert.throws(() => draftBody('Sum', 'Add', [{ ...configs[1], template: 'x'.repeat(20001), ranges: '1' }], rubric), /20,000/)
 })
+
+test('lecturer verification uses the server flag independently of the source', async () => {
+  const { sourceLabel, canEditTest, reviewHint } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const pub = { id: '1', version: 1, origin: 'GEMINI', input: '1', expected_output: '2', visibility: 'PUBLIC', verified: false }
+  const verified = { ...pub, verified: true }
+  assert.equal(sourceLabel(pub), 'Gemini \u00b7 Unverified')
+  assert.equal(sourceLabel(verified), 'Gemini \u00b7 Verified')
+  assert.equal(sourceLabel({ ...verified, origin: 'MOCK' }), 'Mock \u00b7 Verified')
+  assert.equal(canEditTest(pub, false), true)
+  assert.equal(canEditTest(verified, true), false)
+  assert.equal(canEditTest({ ...pub, origin: 'MOCK' }, false), false)
+  assert.equal(canEditTest({ ...pub, origin: 'MANUAL' }, false), false)
+  assert.equal(canEditTest({ ...pub, version: undefined }, false), false)
+  assert.equal(canEditTest({ ...pub, origin: undefined }, false), false)
+  assert.match(reviewHint([pub], [], true), /verify/i)
+  assert.throws(() => approvalIds([pub], ['1']))
+  assert.deepEqual(approvalIds([verified], ['1']), ['1'])
+  assert.throws(() => approvalIds([{ ...verified, visibility: 'HIDDEN' }], ['1']))
+})
+
+test('editing any test field blocks Verify until the exact saved test is reloaded', async () => {
+  const { testActions } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const row = { origin: 'GEMINI', input: '1', expected_output: '2', visibility: 'HIDDEN', verified: false }
+  assert.deepEqual(testActions(row, row), { save: false, verify: true })
+  for (const change of [{ input: '1 ' }, { expected_output: '3' }, { visibility: 'PUBLIC' }])
+    assert.deepEqual(testActions(row, { ...row, ...change }), { save: true, verify: false })
+  assert.equal(testActions(row, { ...row, input: ' ' }).save, false)
+  assert.equal(testActions(row, { ...row, expected_output: ' ' }).save, false)
+  assert.equal(testActions({ ...row, verified: true }, row).verify, false)
+})

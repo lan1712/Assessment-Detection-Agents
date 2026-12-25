@@ -23,7 +23,17 @@ export function ManualTests({ sample, disabled, save }: Props) {
   }}>
     <strong>Enter a test case manually</strong>
     <p>{sample ? 'Enter two integers from -1000 to 1000. Verified tests are selected automatically.'
-      : 'Custom tests are saved as unverified drafts. They cannot be approved yet.'}</p>
+      : 'Custom tests start unverified. Only verified tests can be selected.'}</p>
+    <TestFields draft={draft} update={update} />
+    <div className="v2-actions">
+      <button type="submit" className="button button-primary" disabled={!valid || disabled}>Add test case</button>
+      <button type="button" className="text-link" onClick={() => update(empty)}>Clear</button>
+    </div>
+  </form>
+}
+
+export function TestFields({ draft, update }: { draft: ManualCase; update: (value: ManualCase) => void }) {
+  return <>
     <div className="v2-options">
       <label className="field">Input
         <textarea required rows={3} maxLength={4096} spellCheck={false} value={draft.input}
@@ -34,14 +44,17 @@ export function ManualTests({ sample, disabled, save }: Props) {
           onChange={e => update({ ...draft, expected_output: e.target.value })} />
       </label>
     </div>
-    <div className="v2-actions">
-      <label>Visibility <select value={draft.visibility}
-        onChange={e => update({ ...draft, visibility: e.target.value === 'PUBLIC' ? 'PUBLIC' : 'HIDDEN' })}>
-        <option value="HIDDEN">Hidden</option>
-        <option value="PUBLIC">Public · visible to students</option>
-      </select></label>
-      <button type="submit" className="button button-primary" disabled={!valid || disabled}>Add test case</button>
-      <button type="button" className="text-link" onClick={() => update(empty)}>Clear</button>
+    <div className="test-visibility" role="group" aria-label="Student visibility">
+      <span>Student visibility</span>
+      {(['HIDDEN', 'PUBLIC'] as const).map(value => {
+        const active = draft.visibility === value
+        return <button key={value} type="button" aria-pressed={active}
+          className={'button ' + (active ? 'button-primary' : 'button-secondary')}
+          onClick={() => { if (!active) update({ ...draft, visibility: value }) }}>
+          {active && <span aria-hidden="true">{'\u2713'}</span>}
+          {value === 'PUBLIC' ? 'Visible' : 'Hidden'}
+        </button>
+      })}
     </div>
-  </form>
+  </>
 }

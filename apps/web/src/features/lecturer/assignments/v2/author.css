@@ -37,3 +37,25 @@
 .manual-tests { padding: 16px; border: 1px solid var(--border, #a1a1aa); border-radius: 10px; gap: 10px; }
 .manual-tests textarea { font-family: monospace; resize: vertical; min-height: 5rem; }
 .manual-tests .field { min-width: 0; }
+
+.test-editor {
+  width: min(680px, 94vw);
+  max-height: 90dvh;
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: clamp(16px, 4vw, 28px);
+  background: var(--surface);
+  color: var(--text);
+}
+.test-editor::backdrop { background: rgb(9 18 36 / 56%); }
+.test-editor .v2-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.test-editor textarea { font-family: monospace; min-height: 8rem; }
+.test-visibility { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.test-visibility .button { min-width: 7rem; min-height: 44px; }
+@media (max-width: 520px) {
+  .test-visibility > span { width: 100%; }
+  .test-visibility .button { flex: 1; min-width: 0; }
+}
+.verification-info { display: grid; gap: .3rem; overflow-wrap: anywhere; white-space: normal; }
+.verification-info small { color: var(--text-soft); }
