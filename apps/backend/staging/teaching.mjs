@@ -1,5 +1,5 @@
 import { generate } from './gemini105.mjs'
-import { check, fields, found, hash, id, iso, json, now, text, date } from './core.mjs'
+import { check, error, fields, found, hash, id, iso, json, now, text, date } from './core.mjs'
 export const asDelivery = (d) => ({
   id: d.id,
   class_id: d.class_id,
@@ -142,7 +142,7 @@ export async function deliver(ctx) {
       text(b.revision_id),
     ),
   )
-  check(isSum(rev.statement), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
+
   const opens = date(b.opens_at),
     deadline = date(b.deadline_at)
   check(opens < deadline && deadline > now() && ['AUTO', 'MANUAL'].includes(b.mode))
@@ -230,6 +230,7 @@ function manualCase(statement, data) {
 
 function verifiedTest(statement, row) {
   if (row.verified !== 1) return false
+  if (row.origin === 'GEMINI') return Boolean(row.verified_by && row.verified_at)
   if (row.origin === 'MOCK') return verifyCase(statement, row)
   if (row.origin !== 'MANUAL') return false
   const { input, expected_output, visibility } = row
@@ -323,6 +324,42 @@ async function geminiDrafts(ctx, r) {
     throw e
   }
 }
+const testRows = `SELECT t.*, coalesce(v.version,1) version, v.verified_by, v.verified_at,
+ CASE WHEN v.verified_by IS NOT NULL THEN 'MANUAL' WHEN t.origin='MOCK' AND t.verified=1 THEN 'MOCK' END verification_method
+ FROM tests t LEFT JOIN test_verifications v ON v.test_id=t.id`
+
+async function writeGeminiTest(ctx, revision, testId, verify) {
+  const {body, one, q, save, user} = ctx
+  fields(body, verify ? 'version' : 'version input expected_output visibility')
+  const current = found(await one(testRows + ' WHERE t.id=? AND t.revision_id=?', testId, revision.id))
+  check(current.origin === 'GEMINI', 'INVALID_TEST_SET', 422)
+  check(Number.isSafeInteger(body.version) && body.version === current.version, 'STALE_TEST', 409)
+  const {input, expected_output, visibility} = verify ? current : body
+  for (const value of [input, expected_output])
+    check(typeof value === 'string' && value.length <= 2048 && !value.includes('\0'))
+  check(['PUBLIC','HIDDEN'].includes(visibility))
+  const verified_by = verify ? user.id : null
+  const verified_at = verify ? new Date().toISOString() : null
+  const version = current.version + 1
+  const result = {id:testId, origin:'GEMINI', input, expected_output, visibility, version,
+    verified:verify, verified_by, verified_at, verification_method:verify ? 'MANUAL' : null}
+  const guard = q(`INSERT INTO test_verifications(test_id,version,verified_by,verified_at)
+    SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM revisions WHERE id=? AND approved_at IS NULL) AND ` + latest +
+    ` ON CONFLICT(test_id) DO UPDATE SET version=excluded.version, verified_by=excluded.verified_by,
+      verified_at=excluded.verified_at WHERE test_verifications.version=?`,
+    testId, version, verified_by, verified_at, revision.id, revision.assessment_id, revision.version, body.version)
+  try {
+    return await save([guard,q('UPDATE tests SET input=?,expected_output=?,visibility=?,verified=?,selected=0 WHERE id=? AND changes()=1',
+      input,expected_output,visibility,Number(verify),testId)], {test:result}, 200, testId)
+  } catch (err) {
+    if (err instanceof Response && (await err.clone().json()).code === 'STALE_PREVIEW') {
+      check(!await one('SELECT id FROM tests WHERE revision_id=? AND input=? AND id<>?',revision.id,input,testId),'DUPLICATE_INPUT',409)
+      throw error('STALE_TEST',409)
+    }
+    throw err
+  }
+}
+
 export async function revisions(ctx) {
   const {
     one,
@@ -453,7 +490,7 @@ export async function revisions(ctx) {
   }
   if (op === 'GET /revisions/:id/tests') {
     const tests = await all(
-      'SELECT id,visibility,input,expected_output,verified,origin FROM tests WHERE revision_id=? AND (?=0 OR selected=1) ORDER BY ordinal',
+      testRows + ' WHERE t.revision_id=? AND (?=0 OR t.selected=1) ORDER BY t.ordinal',
       rid,
       Number(!!r.approved_at),
     )
@@ -461,6 +498,8 @@ export async function revisions(ctx) {
   }
   check(!r.approved_at, 'IMMUTABLE', 409)
   check(await one('SELECT 1 WHERE ' + latest, r.assessment_id, r.version), 'STALE_PREVIEW', 409)
+  if (op === 'PATCH /revisions/:id/tests/:id' || op === 'POST /revisions/:id/tests/:id/verify')
+    return writeGeminiTest(ctx, r, tid, op.endsWith('/verify'))
   if (op === 'POST /revisions/:id/test-drafts') {
     if (Object.hasOwn(b, 'manual')) {
       fields(b, 'manual')
@@ -544,7 +583,7 @@ export async function revisions(ctx) {
     check(Array.isArray(b.test_ids) && b.test_ids.length > 0 && b.test_ids.length <= 10)
     const ids = JSON.stringify(b.test_ids)
     const chosen = await all(
-      'SELECT * FROM tests WHERE revision_id=? AND id IN(SELECT value FROM json_each(?))',
+      testRows + ' WHERE t.revision_id=? AND t.id IN(SELECT value FROM json_each(?))',
       rid,
       ids,
     )

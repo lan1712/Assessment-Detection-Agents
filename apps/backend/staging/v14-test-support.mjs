@@ -10,12 +10,13 @@ const reviewDir = process.env.REVIEW05_DIR
 if (!reviewDir) throw new Error('Set REVIEW05_DIR to the authorized local Review05 directory.')
 const schema = readFileSync(resolve(reviewDir, 'schema.sql'), 'utf8')
 
-function setup({realClock=false}={}) {
+function setup({realClock=false, entrypoint=worker}={}) {
   const db = new DatabaseSync(':memory:')
   let clock=Math.floor(Date.now()/1000)
   if (!realClock) db.function('unixepoch',()=>clock)
   db.exec('PRAGMA foreign_keys=ON')
   db.exec(schema)
+  db.exec(readFileSync(new URL('./migrations/0002-test-verifications.sql', import.meta.url),'utf8'))
   const DB = {
     prepare(sql) {
       const statement = args => ({
@@ -61,7 +62,7 @@ function setup({realClock=false}={}) {
         ...(method==='POST' ? { 'Idempotency-Key': key ?? randomUUID() } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-    const response = await worker.fetch(request, { DB })
+    const response = await entrypoint.fetch(request, { DB })
     return { status: response.status, body: await response.json(), headers: response.headers }
   }
   return { db, DB, people, call, advance: seconds=>{clock+=seconds}, close: () => db.close() }
