@@ -25,7 +25,7 @@ export function SetupSteps({ step, limit, busy, go }: {
 export function SavedDetails({ revision, step }: { revision: RevisionDetail; step: number }) {
   const rubric = revision.rubric.map(r => ({ key: r.key, description: r.description, points: String(r.max_score) }))
   return <>
-    <p className="setup-note">Read-only revision from the server.</p>
+    <p className="setup-note">Read-only revision</p>
     {step !== 1 && <Panel title="Assignment details" className="setup-summary">
       <h3>{revision.title}</h3>
       <p className="setup-statement">{revision.statement}</p>

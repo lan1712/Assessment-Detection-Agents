@@ -17,7 +17,7 @@ Deploy both GET routes before switching staging to this build. A missing route c
 
 Use the API v2 workspace, not Mock or Stage. **Assignment details → Rubric → Test cases → Review**:
 
-1. Enter a title, plain statement, languages and starter permissions. For a formatted draft, convert or restore the original text before continuing.
+1. Enter the title, statement, languages and starter permissions. Choose **Next: Rubric** or the Rubric step directly, including when using CKEditor.
 2. Enter up to 12 criteria totaling 10. **Save draft & continue to Test cases** creates the server revision. If the response is lost, check All assignments first. A manual retry without edits reuses the request key, including after reload when tab storage works.
 3. Generate Mock tests and select 1–10 verified cases including a public one. Visibility comes from the API. Refreshing the test set clears the selection.
 4. Review the selected tests, then approve and assign to a class. Going back after saving shows a read-only copy, not an editable revision. Saved details and rubric are read from the server.
@@ -26,9 +26,9 @@ The tab retains the step and selection IDs by lecturer and revision, not hidden 
 
 ## 37.3.41 · CKEditor preview in Create assignment (API v2, #104)
 
-Under **Problem statement**, select **Edit with CKEditor**. The original plain text stays separate. Formatted content and the live Student preview are local to the lecturer's current tab; they are not a server revision. Reload restores the draft if tab storage is available. Discard, logout and session expiry remove it.
+Under **Problem statement**, select **Edit with CKEditor**. Back and reload preserve the formatted draft and the current step when tab storage is available. The original plain text stays separate until you explicitly convert or restore it.
 
-The staging Worker accepts TEXT only. **Save draft** is unavailable while formatting. **Restore original text** discards the formatted changes after confirmation. **Convert to plain text** replaces the original after confirmation, losing formatting; review line breaks, table columns and code before saving. Neither action sends a request. The formatted version cannot be recovered after conversion.
+The Worker accepts TEXT only. On Rubric, expand **Student preview (plain text)** to check the text that will be saved. Saving sends the latest editor content as TEXT and clears the formatted draft after success. **Restore original text** and **Convert to plain text** remain optional and require confirmation.
 
 Checks: run `node --test tests/problem-statement.test.mjs tests/demo-polish.test.mjs`. On a synthetic local Worker, enter literal comparisons, insert the problem template, refresh, and check the preview. Verify no revision POST on Enter, cancellation or conversion, and one TEXT POST after explicit save. Server-side HTML sanitization and reopening the same formatted revision as Student remain pending TV2 support.
 

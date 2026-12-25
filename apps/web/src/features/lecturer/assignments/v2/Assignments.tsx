@@ -106,7 +106,7 @@ function RevisionDetails({ api, row }: RevisionProps) {
     <SavedDetails revision={row} step={3} />
     <Panel title={row.approved ? 'Approved test cases' : 'Draft test cases'} className="setup-summary"
       description={value && value.state !== 'PROCESSING'
-        ? 'From server · ' + publicCount + ' public · ' + (rows.length - publicCount) + ' hidden' : undefined}
+        ? publicCount + ' public · ' + (rows.length - publicCount) + ' hidden' : undefined}
       action={<button className="text-link" onClick={reload}>Refresh tests</button>}>
       {error ? <p role="alert">{error}</p>
         : !value || value.state === 'PROCESSING' ? <p role="status">{value ? 'Generating tests…' : 'Loading tests…'}</p>

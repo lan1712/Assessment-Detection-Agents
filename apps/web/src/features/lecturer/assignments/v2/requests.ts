@@ -39,11 +39,11 @@ function message(error: unknown) {
   if (error instanceof InputError) return error.message
   if (error instanceof ApiError) {
     switch (error.code) {
-      case 'SYNTHETIC_SAMPLE_REQUIRED': return 'This simulator does not support that problem. Use the sum sample.'
+      case 'SYNTHETIC_SAMPLE_REQUIRED': return 'Only the sum sample is supported for this action.'
       case 'LIMIT_REACHED': return 'This draft has 10 tests. Delete a test before generating more.'
       case 'NO_MORE_TESTS': return 'No new inputs were found. Duplicate tests were skipped.'
-      case 'GEMINI_NOT_CONFIGURED': return 'Gemini is not enabled on this Worker. No tests were generated.'
-      case 'FREE_TIER_UNVERIFIED': return 'The Worker could not verify free access to Gemini. Generation was blocked.'
+      case 'GEMINI_NOT_CONFIGURED': return 'Gemini is unavailable. No tests were generated.'
+      case 'FREE_TIER_UNVERIFIED': return 'Free access to Gemini could not be verified. No tests were generated.'
       case 'SYNTHETIC_CONFIRMATION_REQUIRED': return 'The statement does not match the saved revision. Check the original draft.'
       case 'AI_RATE_LIMIT': return 'Gemini has reached its request limit. Try again later.'
       case 'GENERATION_CONFLICT': return 'Another generation is in progress. Refresh tests before trying again.'
@@ -54,7 +54,7 @@ function message(error: unknown) {
       case 'SESSION_RENEWED': return 'Session renewed. Please submit again.'
     }
     if (error.status === 403) return 'You do not have access to this resource.'
-    if (error.status === 404) return 'Resource unavailable. Check the selected revision and v2 Worker.'
+    if (error.status === 404) return 'Resource unavailable. Check the selected revision.'
     if (error.status === 422 || error.status === 400) return 'Check the submitted values and test limits.'
   }
   return 'Could not confirm the result. Refresh the list before trying again.'

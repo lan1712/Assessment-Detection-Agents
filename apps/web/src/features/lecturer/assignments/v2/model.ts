@@ -6,7 +6,8 @@ export type Starter = { language: Language; template: string; ranges: string }
 export class InputError extends Error {}
 
 export function draftDetails(title: string, statement: string, configs: Starter[]) {
-  if (!title.trim() || !statement.trim()) throw new InputError('Enter a title and problem statement.')
+  if (!title.trim() || !statement.replace(/[\u200B-\u200D\uFEFF]/g, '').trim()) throw new InputError('Enter a title and problem statement.')
+  if (statement.length > 20000) throw new InputError('Shorten the problem statement to 20,000 characters or fewer.')
   if (!configs.length) throw new InputError('Choose at least one language.')
   const languages = configs.map(({ language, template, ranges }) => {
     if (template.length > 20000) throw new InputError(language + ": template exceeds 20,000 characters.")

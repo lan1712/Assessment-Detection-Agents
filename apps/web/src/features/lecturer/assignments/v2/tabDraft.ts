@@ -1,7 +1,7 @@
 import { initialAuthoring } from '../../../../mocks/authoring.ts'
 import { languages } from '../../../../shared/api/v2/types.ts'
 import { idePrefix } from '../../../../shared/ideStorage.ts'
-import { statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
+import { plainStatement, statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
 
 // Only restore keys issued by crypto.randomUUID() for a pending save.
 const saveKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -15,6 +15,11 @@ export function blankDraft() {
 }
 
 export type Form = ReturnType<typeof blankDraft>
+
+// The editor owns the current content, even when the lecturer clears it.
+export function draftStatement({ statement, richHtml }: Form) {
+  return richHtml === undefined ? statement : plainStatement(richHtml)
+}
 
 // A work in progress may not yet pass the stricter server submission rules.
 function valid(form: Form) {
@@ -42,7 +47,7 @@ export function tabDraft(userId: string) {
         const form = JSON.parse(sessionStorage.getItem(key) ?? 'null')
         if (!valid(form)) return null
         if (form.richHtml !== undefined) form.richHtml = statementHtml(form.richHtml, 'HTML')
-        return { ...form, richHtml: form.richHtml, rubricStep: form.rubricStep === true && form.richHtml === undefined,
+        return { ...form, richHtml: form.richHtml, rubricStep: form.rubricStep === true,
           saveKey: typeof form.saveKey === 'string' && saveKeyPattern.test(form.saveKey) ? form.saveKey : undefined }
       } catch { return null }
     },
