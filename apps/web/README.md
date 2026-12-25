@@ -1,5 +1,16 @@
 # Codentity web
 
+## 37.3.61-65 - API v2 local integration
+
+From apps/web on Node 24 with the approved Review 05 schema available, run in PowerShell:
+
+```powershell
+$env:REVIEW05_DIR = (Resolve-Path ../../docs/v1.4/review05).Path
+node --test tests/integration/readback.test.mjs ../backend/staging/readback.test.mjs
+```
+
+The integration test routes the frontend client's requests to the staging Worker in process. It uses temporary in-memory SQLite through the local D1 adapter, synthetic users and the sum sample. It checks the saved revision before and after approval, one submission, receipt recovery and role isolation. No responses are supplied by the test. Run the browser checks in [CLOUDFLARE-V2.md](./CLOUDFLARE-V2.md) separately for deployed D1.
+
 ## 37.3.58-60 - Cloudflare v2 deployment checks
 
 Use the [Cloudflare v2 checklist](./CLOUDFLARE-V2.md) for the synthetic Worker build and D1 acceptance tests. The dedicated `build:cloudflare` script validates the resolved Vite variables. The regular build keeps its existing behavior for other workspaces.
