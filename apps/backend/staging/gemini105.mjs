@@ -50,7 +50,50 @@ async function freeKey(config, send) {
     throw error('FREE_TIER_UNVERIFIED', 503)
   }
 }
+function validateDrafts(rows, count) {
+  check(Array.isArray(rows) && rows.length > 0 && rows.length <= count, 'INVALID_EVIDENCE', 502)
+  for (const row of rows) {
+    check(
+      row && Object.keys(row).length === 3 && ['PUBLIC', 'HIDDEN'].includes(row.visibility),
+      'INVALID_EVIDENCE',
+      502,
+    )
+    for (const field of ['input', 'expected_output']) {
+      check(
+        typeof row[field] === 'string' && row[field].length <= 2048 && !row[field].includes('\0'),
+        'INVALID_EVIDENCE',
+        502,
+      )
+      row[field] = row[field].replaceAll('\r\n', '\n')
+    }
+  }
+  return rows
+}
+
+async function regionalDrafts(service, statement, count) {
+  try {
+    const response = await service.fetch('https://gemini.internal/internal/test-drafts', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(45000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statement, count }),
+    })
+    if (!response.ok) {
+      const code = (await response.json().catch(() => ({}))).code
+      if (['FREE_TIER_UNVERIFIED', 'AI_RATE_LIMIT', 'INVALID_EVIDENCE'].includes(code))
+        throw error(code, response.status)
+      throw error('AI_OUTCOME_UNKNOWN', 502)
+    }
+    return validateDrafts(await response.json(), count)
+  } catch (e) {
+    if (e instanceof Response) throw e
+    throw error('AI_OUTCOME_UNKNOWN', 502)
+  }
+}
+
 export async function generate(config, statement, count, send = fetch) {
+  if (typeof config?.fetch === 'function') return regionalDrafts(config, statement, count)
   const key = await freeKey(config, send)
   const body = {
     systemInstruction: {
@@ -91,23 +134,7 @@ export async function generate(config, statement, count, send = fetch) {
         .map((p) => p.text)
         .join(''),
     )
-    check(Array.isArray(rows) && rows.length > 0 && rows.length <= count, 'INVALID_EVIDENCE', 502)
-    for (const row of rows) {
-      check(
-        row && Object.keys(row).length === 3 && ['PUBLIC', 'HIDDEN'].includes(row.visibility),
-        'INVALID_EVIDENCE',
-        502,
-      )
-      for (const field of ['input', 'expected_output']) {
-        check(
-          typeof row[field] === 'string' && row[field].length <= 2048 && !row[field].includes('\0'),
-          'INVALID_EVIDENCE',
-          502,
-        )
-        row[field] = row[field].replaceAll('\r\n', '\n')
-      }
-    }
-    return rows
+    return validateDrafts(rows, count)
   } catch (e) {
     if (e instanceof Response) throw e
     throw error('AI_OUTCOME_UNKNOWN', 502)

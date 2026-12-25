@@ -109,7 +109,7 @@ export function createWorker(handleV2 = api) { return {
   async scheduled(controller,env){await tick(env.DB,nativeJudge(env))},
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB,env.GEMINI_TEST_GEN,handleV2,nativeJudge(env)) }
+    try { return await handle(request,env.DB,env.GEMINI_REGIONAL ?? env.GEMINI_TEST_GEN,handleV2,nativeJudge(env)) }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
 } }
