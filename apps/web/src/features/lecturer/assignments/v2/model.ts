@@ -1,9 +1,29 @@
 import type { CreateRevision, Language, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
 import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
+import { maximumStatement, statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
 
 export type Starter = { language: Language; template: string; ranges: string }
 export class InputError extends Error {}
+
+// Mirrors the staging Worker's separate test-drafts and delivery checks.
+export function problemSupport(statement: string) {
+  const text = statement.trim()
+  if (text === sumStatement || text === 'Add two numbers.') return 'delivery'
+  return text === maximumStatement ? 'tests' : 'draft'
+}
+
+export function reviewHint(tests: TestDraft[], ids: string[]) {
+  if (canReview('DONE', tests, ids)) return 'Ready for review.'
+  if (ids.some(id => !tests.some(test => test.id === id && test.verified)))
+    return 'Refresh tests and select the current cases.'
+  if (!tests.length) return 'Enter a public test or choose Generate Mock tests.'
+  if (tests.length >= 10 && !tests.some(test => test.verified && test.visibility === 'PUBLIC'))
+    return 'Delete a draft test to make room for a verified public test.'
+  if (!tests.some(test => test.verified && test.visibility === 'PUBLIC'))
+    return 'A verified public test is missing. Add a public test manually or generate Mock tests.'
+  return 'Select at least one verified public test to continue.'
+}
 
 export function draftDetails(title: string, statement: string, configs: Starter[]) {
   if (!title.trim() || !statement.replace(/[\u200B-\u200D\uFEFF]/g, '').trim()) throw new InputError('Enter a title and problem statement.')

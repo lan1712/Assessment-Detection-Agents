@@ -54,13 +54,49 @@ test('API v2 client and local Worker preserve saved revisions and individual rec
   const { tests } = await teacher.listTests(revision)
   const selected = tests.find(row => row.verified && row.visibility === 'PUBLIC')
   assert.ok(selected)
-  await teacher.approveTests(revision, { test_ids: [selected.id] }, crypto.randomUUID())
+  const manual = { input: '19 23', expected_output: '42', visibility: 'PUBLIC' }
+  const add = (data, key = crypto.randomUUID()) => teacher.createManualTest(revision, data, key)
+  await assert.rejects(alice.createManualTest(revision, manual, crypto.randomUUID()), { status: 403 })
+  await assert.rejects(client('otherTeacher').createManualTest(revision, manual, crypto.randomUUID()), { status: 404 })
+  await assert.rejects(add({ ...manual, expected_output: '41' }), { code: 'INCORRECT_OUTPUT' })
+  await assert.rejects(add({ ...manual, verified: true }))
+  await assert.rejects(add({ ...manual, input: '1 2 3' }), { code: 'INVALID_SAMPLE_INPUT' })
+  const key = crypto.randomUUID()
+  const pub = await add(manual, key)
+  assert.equal(pub.verified, true)
+  assert.deepEqual(await add(manual, key), pub)
+  await assert.rejects(add({ ...manual, input: '19\n23' }), { code: 'DUPLICATE_TEST' })
+  const hidden = await add({ input: '17 24', expected_output: '41', visibility: 'HIDDEN' })
+  await teacher.generateTests(revision, { count: 4 }, crypto.randomUUID())
+  await assert.rejects(add({ ...manual, input: '20 22' }), { code: 'LIMIT_REACHED' })
+  const reread = await client('teacher').listTests(revision)
+  assert.equal(reread.tests.length, 10)
+  assert.deepEqual(reread.tests.find(row => row.id === pub.id), { ...manual, ...pub, origin: 'MANUAL' })
+  await teacher.approveTests(revision, { test_ids: [pub.id, hidden.id] }, crypto.randomUUID())
+  await assert.rejects(add(manual), { code: 'IMMUTABLE' })
   assert.equal((await teacher.getRevision(revision)).approved, true)
+
+  const custom = await teacher.createRevision({ ...draft, statement: 'Multiply two numbers.' }, crypto.randomUUID())
+  const multi = { input: '2\n 3\n', expected_output: '6\n', visibility: 'PUBLIC' }
+  const proposal = await teacher.createManualTest(custom.revision_id, multi, crypto.randomUUID())
+  assert.equal(proposal.verified, false)
+  assert.deepEqual((await teacher.listTests(custom.revision_id)).tests, [{ ...multi, ...proposal, origin: 'MANUAL' }])
+  await assert.rejects(teacher.approveTests(custom.revision_id, { test_ids: [proposal.id] }, crypto.randomUUID()),
+    { code: 'INVALID_TEST_SET' })
+  await teacher.dropTest(custom.revision_id, proposal.id)
+  assert.deepEqual((await teacher.listTests(custom.revision_id)).tests, [])
 
   const room = await teacher.createClass({ name: 'Local integration' }, crypto.randomUUID())
   const { id } = await teacher.createDelivery(schedule(local, revision, room.id, {
     student_codes: [local.people.alice.code, local.people.bob.code],
   }), crypto.randomUUID())
+  const raw = await worker.fetch(new Request(origin + '/api/v2/deliveries/' + id, {
+    headers: { Authorization: 'Bearer ' + local.people.alice.token, Origin: origin },
+  }), { DB: local.DB })
+  assert.equal(raw.status, 200)
+  assert.doesNotMatch(await raw.text(), /17 24|HIDDEN|MANUAL/)
+  const assignment = await alice.openAssignment(id)
+  assert.deepEqual(assignment.public_tests, [{ input: '19 23', expected_output: '42' }])
   const open = actor => loadSubmission(client(actor), id, new AbortController().signal)
   assert.equal((await open('alice')).submitted, false)
   const file = new File([samples.cpp[0]], 'sum.cpp')

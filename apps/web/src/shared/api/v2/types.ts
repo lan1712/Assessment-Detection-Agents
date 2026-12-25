@@ -12,7 +12,8 @@ export type RevisionSummary = RevisionIdentity & { title: string; version: numbe
 export type RevisionDetail = RevisionSummary & Problem & { rubric: Criterion[] }
 export type PublicTest = { input: string; expected_output: string }
 export type StudentAssignment = Problem & { public_tests: PublicTest[] }
-export type TestDraft = PublicTest & { id: string; visibility: 'PUBLIC' | 'HIDDEN'; verified: boolean }
+export type ManualCase = PublicTest & { visibility: 'PUBLIC' | 'HIDDEN' }
+export type TestDraft = PublicTest & { origin?: 'MANUAL' | 'MOCK' | 'GEMINI'; id: string; visibility: 'PUBLIC' | 'HIDDEN'; verified: boolean }
 export type TestList = { state: 'PROCESSING' | 'DONE' | 'FAILED'; tests: TestDraft[] }
 
 export type Classroom = { id: string; name: string }

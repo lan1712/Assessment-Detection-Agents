@@ -128,7 +128,18 @@ as failed and inspect the draft before requesting another generation.
 Proposals from Gemini are unverified. No assistant or lecturer click
 can promote these to official tests through this path. This needs a
 separate approved answer verification flow for arbitrary exercises.
-Remove unverified proposals before approving a verified Mock set.
+Only select verified cases for approval, including at least one public case.
+
+### Lecturer-entered tests on staging
+
+The test draft handler also accepts one manual case per request. It stores
+the case in the existing tests table with MANUAL origin and uses the same
+revision ownership, locking and idempotency checks. Manual entry never calls
+Gemini. Sum and maximum cases require two integers between -1000 and 1000
+and an independently checked answer. Custom cases remain unverified.
+Use synthetic content only. Only selected public cases appear in the
+student assignment. The sum-only delivery restriction still applies.
+Deploy the Worker before enabling manual entry in the SPA. No migration is needed.
 Independent review is needed for the staging exception, provider boundary,
 visibility filtering and token lifecycle.
 

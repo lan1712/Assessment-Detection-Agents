@@ -74,11 +74,17 @@ export function revisionDetail(value: unknown, id: string) {
 }
 
 export const task = record({ task_id: uuid })
+export const manualTest = record({ id: uuid, verified: flag })
+const testFields = record<V.TestDraft>({
+  id: uuid, visibility: choice('PUBLIC', 'HIDDEN'), input: text, expected_output: text, verified: flag,
+})
 export const tests = record<V.TestList>({
   state: choice('PROCESSING', 'DONE', 'FAILED'),
-  tests: list(record<V.TestDraft>({
-    id: uuid, visibility: choice('PUBLIC', 'HIDDEN'), input: text, expected_output: text, verified: flag,
-  })),
+  tests: list(value => {
+    const test = testFields(value)
+    const { origin } = value as Record<string, unknown>
+    return origin === undefined ? test : { ...test, origin: choice('MANUAL', 'MOCK', 'GEMINI')(origin) }
+  }),
 })
 export const removal = record({ removed: flag })
 export const approval = record({ revision_id: uuid })

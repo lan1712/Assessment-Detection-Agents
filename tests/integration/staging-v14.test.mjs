@@ -219,8 +219,13 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   const maxDraft = await teacher('/revisions', { ...draft, statement: maximumStatement }, 201)
   const maxPath = '/revisions/' + maxDraft.revision_id
   await teacher(maxPath + '/test-drafts', { count: 4 }, 202)
+  const manual = { input: '-23 18', expected_output: '18', visibility: 'PUBLIC' }
+  await teacher(maxPath + '/test-drafts', { manual: { ...manual, expected_output: '-5' } }, 422)
+  const added = await teacher(maxPath + '/test-drafts', { manual }, 201)
+  assert.equal(added.verified, true)
   const maxTests = (await teacher(maxPath + '/tests')).tests
-  assert.equal(maxTests.length, 4)
+  assert.equal(maxTests.length, 5)
+  assert.deepEqual(maxTests.find(t => t.id === added.id), { ...manual, ...added, origin: 'MANUAL' })
   for (const item of maxTests)
     assert.equal(item.expected_output, String(Math.max(...item.input.split(' ').map(Number))))
   await teacher(maxPath + '/approve', { test_ids: maxTests.map((t) => t.id) })

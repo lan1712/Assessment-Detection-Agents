@@ -11,9 +11,10 @@ import { normalize } from '../../../../shared/normalize.ts'
 import { usePageActivity } from '../../../../shared/usePageActivity.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
-import { approvalIds, canReview } from './model.ts'
+import { approvalIds, canReview, problemSupport, reviewHint } from './model.ts'
 import { revisionProgress } from './tabDraft.ts'
 import { SavedDetails, SetupSteps } from './SetupSteps.tsx'
+import { ManualTests } from './ManualTests.tsx'
 import { useAction, useList } from './requests.ts'
 import './author.css'
 
@@ -60,8 +61,10 @@ const testColumns: DataColumn<TestDraft>[] = [
   { key: 'type', label: 'Visibility', render: t => t.visibility },
   { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
   { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
-  // Staging #105 currently returns verified Mock cases and unverified Gemini proposals only.
-  { key: 'verified', label: 'Source / verification', render: t => t.verified ? 'Mock · Verified' : 'Gemini · Unverified' },
+  { key: 'verified', label: 'Source / verification', render: t => {
+    const source = t.origin === 'MANUAL' ? 'Manual' : t.origin === 'GEMINI' ? 'Gemini' : t.origin === 'MOCK' ? 'Mock' : ''
+    return (source && source + ' · ') + (t.verified ? 'Verified' : 'Unverified')
+  } },
 ]
 
 function useRevisionTests(api: V2Client, id: string) {
@@ -136,6 +139,8 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
   const remaining = Math.max(0, 10 - rows.length)
   const quantity = Math.min(count, remaining)
   const statement = row.statement.trim()
+  const support = problemSupport(statement)
+  const verified = rows.filter(test => test.verified)
   function generate(provider: 'Gemini' | 'Mock') {
     if (!Number.isInteger(quantity) || quantity < 1 || busy) return
     if (provider === 'Gemini' && (!statement || !window.confirm(
@@ -171,21 +176,35 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
     {review && <h2 className="setup-review">Review</h2>}
     {step !== 2 && <SavedDetails revision={row} step={step} />}
     {step >= 2 && <Panel title={(review ? 'Selected tests · v' : 'Test cases · v') + row.version + (row.approved ? ' · Approved' : ' · Draft')}
-      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Select verified Mock tests including at least one public case. Gemini proposals cannot be approved.'}
+      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Gemini proposals are unverified and cannot be approved.'}
       action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>Refresh tests</button>}>
       <fieldset className="v2-author" disabled={busy}>
+        {support !== 'delivery' && <p className="setup-note">
+          {support === 'draft' ? 'This draft does not support Mock tests or class delivery.' : 'This sample supports Mock tests, but cannot be assigned to a class.'}
+          {' '}<Link className="text-link" to="/lecturer/assignments/new">Create a new assignment</Link> and choose Use sum sample.
+        </p>}
+        {!review && !row.approved && remaining > 0 && <ManualTests sample={support !== 'draft'}
+          disabled={busy || state !== 'DONE'} save={(data, key, reset) => {
+            void run(async () => {
+              const result = await api.createManualTest(id, data, key)
+              if (result.verified) select(current => [...new Set([...current, result.id])])
+              reset()
+              refresh()
+            })
+          }} />}
+        {error && <p className="field-error" role="alert">{error} <button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>}
         {tests.error ? <p role="alert">{tests.error}</p>
           : !state || state === 'PROCESSING' ? <p role="status">{state ? 'Generating tests…' : 'Loading tests…'}</p>
           : <>
             {state === 'FAILED' && <p role="alert">Test generation failed. Check the test set before generating again.</p>}
             {(stale || (review && !ready)) && <p role="alert">The selection is no longer valid. Refresh tests and select verified cases again.</p>}
             {!review && !row.approved && (remaining === 0
-              ? <p role="status">Draft full. Delete a test to generate more.</p>
+              ? <p role="status">Draft full. Delete a test to add more.</p>
               : <>
                 <div className="v2-actions">
                   <label className="field">Number of tests<input type="number" min={1} max={remaining} required value={quantity || ''}
                     onChange={e => setCount(Number(e.target.value))} /></label>
-                  <button type="button" className="button button-secondary" disabled={!Number.isInteger(quantity) || quantity < 1}
+                  <button type="button" className="button button-secondary" disabled={support === 'draft' || !Number.isInteger(quantity) || quantity < 1}
                     onClick={() => generate('Mock')}>Generate Mock tests</button>
                   <button type="button" className="button button-secondary" disabled={!statement || !Number.isInteger(quantity) || quantity < 1}
                     onClick={() => generate('Gemini')}>Generate with Gemini</button>
@@ -193,7 +212,8 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
                 {!statement && <p>Gemini requires the saved statement. Refresh the revision.</p>}
                 {generating && <p role="status">Generating tests with {generating}…</p>}
               </>)}
-            <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet" emptyMessage="Generate tests to review the expected output."
+            <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet"
+              emptyMessage={support === 'draft' ? 'Only draft proposals are available for this statement.' : 'Enter a test manually or generate tests.'}
               columns={[
                 ...testColumns,
                 { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : review ? 'Selected' : <div className="v2-actions">
@@ -208,7 +228,12 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
                   }}>Delete</button>
                 </div> },
               ]} />
-            {!review && !row.approved && <p role="status">{selected.length} / 10 selected · {selected.some(t => t.visibility === 'PUBLIC') ? 'Public test included' : 'Select at least one public test'}</p>}
+            {!review && !row.approved && state === 'DONE' && support !== 'draft' && !stale && <div className="v2-actions">
+              {verified.length > 0 && <button type="button" className="button button-secondary"
+                disabled={verified.length > 10 || verified.every(t => ids.includes(t.id))}
+                onClick={() => select(verified.map(t => t.id))}>Select all verified tests</button>}
+              <p role="status">{selected.length} / 10 selected · {reviewHint(rows, ids)}</p>
+            </div>}
             {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => {
               if (!window.confirm('Approve the selected tests and lock this revision?')) return
               void run(async () => {
@@ -217,7 +242,6 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
               })
             }}>Approve selected ({selected.length})</button>}
           </>}
-        {error && <p className="field-error" role="alert">{error} <button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>}
       </fieldset>
     </Panel>}
     <div className="setup-actions">
@@ -225,6 +249,6 @@ function Revision({ api, userId, row, reload }: RevisionProps & { userId: string
       {!review && <button type="button" className="button button-primary" disabled={busy || (step === 2 && !ready)}
         onClick={() => go(step + 1)}>Next: {['Rubric', 'Test cases', 'Review'][step]}</button>}
     </div>
-    {review && row.approved && <DeliveryForm api={api} revision={id} />}
+    {review && row.approved && support === 'delivery' && <DeliveryForm api={api} revision={id} />}
   </>
 }

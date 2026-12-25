@@ -205,6 +205,38 @@ function verifyCase(statement, t) {
     t.expected_output === String(isSum(statement) ? x + y : Math.max(x, y))
   )
 }
+function manualCase(statement, data) {
+  check(data && typeof data === 'object' && !Array.isArray(data))
+  fields(data, 'input expected_output visibility')
+  const { input, expected_output, visibility } = data
+  check(['PUBLIC', 'HIDDEN'].includes(visibility))
+  for (const value of [input, expected_output])
+    check(typeof value === 'string' && value.trim() && value.length <= 4096 && !value.includes('\0'))
+
+  // Only these staging statements have an independent answer check.
+  if (!isSum(statement) && statement !== maximumStatement)
+    return { input, expected_output, visibility, verified: false }
+
+  const parts = input.trim().split(/\s+/)
+  check(parts.length === 2 && parts.every(p => /^[+-]?\d+$/.test(p) && Math.abs(Number(p)) <= 1000),
+    'INVALID_SAMPLE_INPUT', 422)
+  const [x, y] = parts.map(Number)
+  const answer = String(isSum(statement) ? x + y : Math.max(x, y))
+  check(expected_output.trim() === answer, 'INCORRECT_OUTPUT', 422)
+  const index = examples.findIndex(([a, b]) => a === x && b === y)
+  check(visibility === 'HIDDEN' || index < 2 || index >= 10, 'RESERVED_INPUT', 422)
+  return { input: x + ' ' + y, expected_output: answer, visibility, verified: true }
+}
+
+function verifiedTest(statement, row) {
+  if (row.verified !== 1) return false
+  if (row.origin === 'MOCK') return verifyCase(statement, row)
+  if (row.origin !== 'MANUAL') return false
+  const { input, expected_output, visibility } = row
+  const result = manualCase(statement, { input, expected_output, visibility })
+  return result.verified && input === result.input && expected_output === result.expected_output
+}
+
 export function validatedDrafts(statement, rows, seen, count) {
   const result = []
   for (const row of rows) {
@@ -421,7 +453,7 @@ export async function revisions(ctx) {
   }
   if (op === 'GET /revisions/:id/tests') {
     const tests = await all(
-      'SELECT id,visibility,input,expected_output,verified FROM tests WHERE revision_id=? AND (?=0 OR selected=1) ORDER BY ordinal',
+      'SELECT id,visibility,input,expected_output,verified,origin FROM tests WHERE revision_id=? AND (?=0 OR selected=1) ORDER BY ordinal',
       rid,
       Number(!!r.approved_at),
     )
@@ -430,11 +462,26 @@ export async function revisions(ctx) {
   check(!r.approved_at, 'IMMUTABLE', 409)
   check(await one('SELECT 1 WHERE ' + latest, r.assessment_id, r.version), 'STALE_PREVIEW', 409)
   if (op === 'POST /revisions/:id/test-drafts') {
+    if (Object.hasOwn(b, 'manual')) {
+      fields(b, 'manual')
+      check(!ctx.gemini)
+      const t = manualCase(r.statement, b.manual)
+      const existing = await all('SELECT input FROM tests WHERE revision_id=?', rid)
+      check(existing.length < 10, 'LIMIT_REACHED', 409)
+      check(!existing.some(row => row.input === t.input), 'DUPLICATE_TEST', 409)
+      const testId = id()
+      const insert = q(
+        "INSERT INTO tests SELECT ?,?,COALESCE(MAX(ordinal),0)+1,?,?,?,'MANUAL',?,0 " +
+        'FROM tests WHERE revision_id=? HAVING COUNT(*)<10 AND ' + latest,
+        testId, rid, t.visibility, t.input, t.expected_output, Number(t.verified), rid, r.assessment_id, r.version,
+      )
+      return save([insert], { id: testId, verified: t.verified }, 201, rid)
+    }
     fields(b, 'count')
     if (ctx.gemini) return geminiDrafts(ctx, r)
     check(isSum(r.statement) || r.statement === maximumStatement, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
     check(Number.isInteger(b.count) && b.count >= 1 && b.count <= 10)
-    const items = await all('SELECT ordinal,input FROM tests WHERE revision_id=? ORDER BY ordinal', rid)
+    const items = await all('SELECT ordinal,input,visibility FROM tests WHERE revision_id=? ORDER BY ordinal', rid)
     const start = items.at(-1)?.ordinal ?? 0
     // Remember generated inputs across deletions, scoped to this revision only.
     const history = await all(
@@ -504,7 +551,7 @@ export async function revisions(ctx) {
     check(
       chosen.length === b.test_ids.length &&
         chosen.some((t) => t.visibility === 'PUBLIC') &&
-        chosen.every((t) => t.verified === 1 && t.origin === 'MOCK' && verifyCase(r.statement, t)),
+        chosen.every((t) => verifiedTest(r.statement, t)),
       'INVALID_TEST_SET',
       422,
     )

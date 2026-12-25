@@ -40,6 +40,10 @@ function message(error: unknown) {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'SYNTHETIC_SAMPLE_REQUIRED': return 'Only the sum sample is supported for this action.'
+      case 'INCORRECT_OUTPUT': return 'The expected output does not match the sample problem. Check your answer.'
+      case 'INVALID_SAMPLE_INPUT': return 'Enter exactly two integers from -1000 to 1000.'
+      case 'DUPLICATE_TEST': return 'This input already exists. Choose another input or delete the existing test.'
+      case 'RESERVED_INPUT': return 'This input is reserved. Choose another input for a public test.'
       case 'LIMIT_REACHED': return 'This draft has 10 tests. Delete a test before generating more.'
       case 'NO_MORE_TESTS': return 'No new inputs were found. Duplicate tests were skipped.'
       case 'GEMINI_NOT_CONFIGURED': return 'Gemini is unavailable. No tests were generated.'
@@ -49,7 +53,7 @@ function message(error: unknown) {
       case 'GENERATION_CONFLICT': return 'Another generation is in progress. Refresh tests before trying again.'
       case 'AI_OUTCOME_UNKNOWN': return 'Gemini did not return a confirmed result. Refresh tests before trying again.'
       case 'NO_RECIPIENTS': return 'Add students to the class before delivery.'
-      case 'INVALID_TEST_SET': return 'Choose verified Mock tests including at least one public test.'
+      case 'INVALID_TEST_SET': return 'Choose verified tests including at least one public test.'
       case 'STALE_PREVIEW': case 'IMMUTABLE': return 'This revision is no longer editable. Refresh assignments.'
       case 'SESSION_RENEWED': return 'Session renewed. Please submit again.'
     }
