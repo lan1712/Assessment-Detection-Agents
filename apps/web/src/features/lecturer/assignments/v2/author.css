@@ -33,3 +33,7 @@
 .starter-canvas, .starter-tools .solution-canvas { height: 260px; border-radius: 8px; overflow: hidden; background: #1e1e1e; }
 .starter-open { background: #28b77925; }
 .starter-bar { border-left: 3px solid #55d8a1; }
+
+.manual-tests { padding: 16px; border: 1px solid var(--border, #a1a1aa); border-radius: 10px; gap: 10px; }
+.manual-tests textarea { font-family: monospace; resize: vertical; min-height: 5rem; }
+.manual-tests .field { min-width: 0; }

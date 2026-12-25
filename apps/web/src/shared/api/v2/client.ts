@@ -75,6 +75,10 @@ export function createV2Client(token: string) {
     getRevision: (id: string, signal?: AbortSignal) =>
       get<V.RevisionDetail>(revision(id), signal).then(data => decode.revisionDetail(data, id)),
     createRevision: (body: V.CreateRevision, key: string) => post<V.RevisionIdentity>('/revisions', key, body).then(decode.revision),
+    createManualTest: (id: string, manual: V.ManualCase, key: string) => {
+      const path = revision(id) + '/test-drafts'
+      return exclusiveWrite(token, path, () => post(path, key, { manual }).then(decode.manualTest))
+    },
     generateTests: (id: string, body: { count: number }, key: string, syntheticStatement?: string) => {
       const path = revision(id) + '/test-drafts'
       return exclusiveWrite(token, path, async () => {

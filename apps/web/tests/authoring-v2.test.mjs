@@ -3,6 +3,28 @@ import assert from 'node:assert/strict'
 import { draftBody, approvalIds, schedule } from '../src/features/lecturer/assignments/v2/model.ts'
 
 const rubric = [{ key: ' correctness ', description: ' Sum ', points: '10.00' }]
+test('staging separates mock generation from delivery and never substitutes a custom problem', async () => {
+  const { statement, maximumStatement } = await import('../../../contracts/staging-samples.mjs')
+  const { problemSupport } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  for (const text of [statement, 'Add two numbers.', ' ' + statement + '\n'])
+    assert.equal(problemSupport(text), 'delivery')
+  assert.equal(problemSupport(maximumStatement), 'tests')
+  for (const text of ['', 'Multiply two numbers.', statement + ' Extra'])
+    assert.equal(problemSupport(text), 'draft')
+})
+
+test('review guidance distinguishes missing, unverified and hidden tests', async () => {
+  const { reviewHint } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const pub = { id: 'a', visibility: 'PUBLIC', verified: true }
+  const hidden = { ...pub, id: 'b', visibility: 'HIDDEN' }
+  assert.match(reviewHint([], []), /Generate Mock tests/)
+  assert.match(reviewHint([{ ...pub, verified: false }], []), /verified public/i)
+  assert.match(reviewHint(Array.from({ length: 10 }, (_, i) => ({ ...hidden, id: String(i) })), []), /delete/i)
+  assert.match(reviewHint([pub, hidden], ['b']), /Select.*public/i)
+  assert.match(reviewHint([pub, hidden], ['a']), /ready/i)
+  assert.match(reviewHint([pub], ['missing']), /refresh/i)
+})
+
 test('wizard validates details independently, without requiring a finished rubric', async () => {
   const { draftDetails } = await import('../src/features/lecturer/assignments/v2/model.ts')
   assert.equal(draftDetails(' Sum ', ' Add ', configs).statement, 'Add')
