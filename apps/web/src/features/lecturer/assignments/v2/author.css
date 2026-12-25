@@ -14,7 +14,6 @@
 .setup-criterion { display: flex; justify-content: space-between; gap: 1rem; padding-block: .5rem; }
 .setup-criterion > strong { white-space: nowrap; }
 .v2-author > .button { justify-self: start; }
-.draft-format-note { margin-inline-start: .65rem; font-size: .9rem; color: var(--text-soft); }
 .draft-conversion { margin-block: 1rem; }
 .v2-author .problem-preview { margin-top: .6rem; }
 .v2-author :is(.field, .assignment-form-card) { min-width: 0; margin-block: 10px; }

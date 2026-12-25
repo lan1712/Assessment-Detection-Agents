@@ -151,6 +151,10 @@ test('nested resources and non-POST writes do not carry intent keys', async t =>
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     calls.push([url, init.method, init.headers.get('Idempotency-Key')])
+    if (url.endsWith('/join-code') || init.method === 'DELETE') {
+      assert.equal(init.headers.get('Content-Type'), 'application/json')
+      assert.equal(init.body, '{}')
+    }
     if (url.endsWith('/review')) return Response.json({ status: 'PUBLISHED', final_score: 6, ai_feedback: 'OK' })
     if (url.endsWith('/join-code')) return Response.json({ join_code: 'demo' })
     if (init.method === 'DELETE') return Response.json({ removed: true })

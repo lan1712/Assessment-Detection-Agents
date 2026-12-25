@@ -17,13 +17,13 @@ function useWrite(kind: 'join' | 'write') {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   function clear() { setError(''); setMessage('') }
-  async function run(action: () => Promise<string>) {
+  async function run(action: () => Promise<string>, operation: 'join' | 'write' | 'invite' = kind) {
     if (lock.current) return
     lock.current = true
     clear()
     setBusy(true)
     try { setMessage(await action()) }
-    catch (cause) { setError(classroomError(cause, kind)) }
+    catch (cause) { setError(classroomError(cause, operation)) }
     finally { lock.current = false; setBusy(false) }
   }
   const notice = error ? <p role="alert" className="field-error">{error}</p>
@@ -186,7 +186,7 @@ function Roster({ room, api, run, rename }: {
             const result = await api.issueJoinCode(room.id, crypto.randomUUID())
             setInvite(result.join_code)
             return 'Class code generated.'
-          })
+          }, 'invite')
         }}>Generate code</button>
       </div>
     </Panel>

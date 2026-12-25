@@ -42,15 +42,20 @@ export function statementText(html: string) {
   return (clean(html).textContent ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim()
 }
 
-// Only for an explicit conversion: keep code indentation and table boundaries.
+// Keep code indentation and table boundaries in the TEXT revision.
 export function plainStatement(html: string) {
   const fragment = clean(html)
   for (const br of fragment.querySelectorAll('br')) br.replaceWith('\n')
+  for (const index of fragment.querySelectorAll('sup, sub')) {
+    index.before(index.matches('sup') ? '^{' : '_{')
+    index.after('}')
+  }
   for (const cell of fragment.querySelectorAll('th, td')) {
     if (cell.nextElementSibling) cell.after('\t')
   }
   for (const block of fragment.querySelectorAll('h2,h3,h4,p,li,tr,pre')) {
-    if (!block.closest('th,td') && !block.textContent?.endsWith('\n')) block.append('\n')
+    if (block.closest('th,td') && !block.nextElementSibling) continue
+    if (!block.textContent?.endsWith('\n')) block.append('\n')
   }
   return (fragment.textContent ?? '').replace(/\n$/, '')
 }

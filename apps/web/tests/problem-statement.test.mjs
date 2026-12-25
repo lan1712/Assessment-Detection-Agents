@@ -7,13 +7,41 @@ globalThis.window = dom.window
 globalThis.document = dom.window.document
 const { statementHtml, statementText, outline } = await import('../src/shared/components/problem-editor/statement.ts')
 
-test('AC03: explicit plain copy separates paragraphs, rows and code without interpreting literal markup', async () => {
+test('AC03: Rubric restores the formatted draft and saves current text, never stale input', async t => {
+  const { tabDraft, blankDraft, draftStatement } = await import('../src/features/lecturer/assignments/v2/tabDraft.ts')
+  const { draftDetails } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const values = new Map()
+  globalThis.sessionStorage = { setItem: (k,v) => values.set(k,v), getItem: k => values.get(k), removeItem: k => values.delete(k) }
+  t.after(() => { delete globalThis.sessionStorage })
+  const store = tabDraft('author')
+  const form = { ...blankDraft(), title: 'Sum', statement: 'Old text', rubricStep: true,
+    richHtml: '<p><strong>New</strong> text</p><pre><code>if x &lt; y:\n    print(x)</code></pre>' }
+  assert.ok(store.save(form))
+  const restored = store.read()
+  assert.equal(restored.rubricStep, true)
+  assert.match(restored.richHtml, /<strong>New/)
+  const details = draftDetails(form.title, draftStatement(restored), form.options)
+  assert.equal(details.format, 'TEXT')
+  assert.equal(details.statement, 'New text\nif x < y:\n    print(x)')
+  assert.equal(draftStatement({ ...form, richHtml: undefined }), 'Old text')
+  for (const richHtml of ['', '<p>&nbsp;&#8203;</p>', '<p>' + 'x'.repeat(20001) + '</p>']) {
+    assert.throws(() => draftDetails(form.title, draftStatement({ ...form, richHtml }), form.options))
+  }
+})
+
+test('AC03: plain copy separates paragraphs, rows and code without interpreting literal markup', async () => {
   const { plainStatement } = await import('../src/shared/components/problem-editor/statement.ts')
   const html = '<h2>Input</h2><p>a<br>b</p><ul><li>One</li><li>Two</li></ul>' +
     '<table><tbody><tr><th>X</th><th>Y</th></tr><tr><td>1</td><td>2</td></tr></tbody></table>' +
     '<pre><code>if a &lt; b:\n    print(a)</code></pre><script>hidden</script>'
   assert.equal(plainStatement(html), 'Input\na\nb\nOne\nTwo\nX\tY\n1\t2\nif a < b:\n    print(a)')
   assert.equal(plainStatement(statementHtml('a < b\n<strong>x</strong>', 'TEXT')), 'a < b\n<strong>x</strong>')
+})
+
+test('AC03: automatic TEXT conversion keeps exponents, indices and separate table paragraphs', async () => {
+  const { plainStatement } = await import('../src/shared/components/problem-editor/statement.ts')
+  const html = '<p>a<sub>i</sub> ≤ 10<sup>5</sup></p><table><tr><td><p>1</p><p>2</p></td><td>3</td></tr></table>'
+  assert.equal(plainStatement(html), 'a_{i} ≤ 10^{5}\n1\n2\t3')
 })
 
 test('AC03: restored rich draft is cleaned before editing, separate from the original TEXT', async t => {
