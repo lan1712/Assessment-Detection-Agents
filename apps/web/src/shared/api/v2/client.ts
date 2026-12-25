@@ -57,7 +57,7 @@ export function createV2Client(token: string) {
       headers: method === 'POST' ? { 'Idempotency-Key': uuid(key ?? '') } : undefined,
     })
   const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, 'GET', undefined, signal)
-  const post = <T>(path: string, key: string, body?: Record<string, unknown> | FormData) =>
+  const post = <T>(path: string, key: string, body: Record<string, unknown> | FormData) =>
     request<T>(path, 'POST', body, undefined, key)
 
   return {
@@ -67,7 +67,8 @@ export function createV2Client(token: string) {
     listMembers: (id: string, signal?: AbortSignal) => get<V.Member[]>(classroom(id) + '/members', signal).then(decode.members),
     editMembers: (id: string, body: { action: 'ADD' | 'REMOVE'; student_codes: string[] }, key: string) =>
       post<{ affected: number }>(classroom(id) + '/members', key, body).then(decode.membership),
-    issueJoinCode: (id: string, key: string) => post<{ join_code: string }>(classroom(id) + '/join-code', key).then(decode.joinCode),
+    // A zero-byte stream still enters the Worker's JSON parser. Send an explicit empty object.
+    issueJoinCode: (id: string, key: string) => post<{ join_code: string }>(classroom(id) + '/join-code', key, {}).then(decode.joinCode),
     joinClass: (body: { join_code: string }, key: string) => post<V.Classroom>('/classes/join', key, body).then(decode.classroom),
 
     listRevisions: (signal?: AbortSignal) => get<V.RevisionSummary[]>('/revisions', signal).then(decode.revisions),
@@ -90,7 +91,7 @@ export function createV2Client(token: string) {
     },
     listTests: (id: string, signal?: AbortSignal) => get<V.TestList>(revision(id) + '/tests', signal).then(decode.tests),
     dropTest: (id: string, testId: string) =>
-      request<{ removed: boolean }>(revision(id) + '/tests/' + uuid(testId), 'DELETE').then(decode.removal),
+      request<{ removed: boolean }>(revision(id) + '/tests/' + uuid(testId), 'DELETE', {}).then(decode.removal),
     approveTests: (id: string, body: { test_ids: string[] }, key: string) =>
       post<{ revision_id: string }>(revision(id) + '/approve', key, body).then(decode.approval),
 
