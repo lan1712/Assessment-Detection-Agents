@@ -83,7 +83,9 @@ export async function tick(db, judge) {
   for (const batch of pending) await processBatch(ctx, batch)
   await ctx
     .q(
-      `INSERT INTO decisions SELECT submission_id,NULL,revision,'AUTO',proposed_cents,NULL,NULL,0,unixepoch()
+      `INSERT INTO decisions
+       (submission_id,actor_id,revision,decision,final_cents,teacher_feedback,private_reason,viva_confirmed,published_at)
+       SELECT submission_id,NULL,revision,'AUTO',proposed_cents,NULL,NULL,0,unixepoch()
  FROM publication_candidates ORDER BY submission_id LIMIT 50`,
     )
     .run()
@@ -265,6 +267,7 @@ export async function board(ctx, d) {
   const feedback = b.teacher_feedback === undefined ? null : text(b.teacher_feedback, 1500)
   const stmt = q(
     `INSERT INTO decisions
+     (submission_id,actor_id,revision,decision,final_cents,teacher_feedback,private_reason,viva_confirmed,published_at)
      SELECT e.submission_id,?,?,?,?,?,?,?,unixepoch() FROM evaluations e
      WHERE e.submission_id=? AND (${revoke ? '1' : reviewEvidence})`,
     user.id,

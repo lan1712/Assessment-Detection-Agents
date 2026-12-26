@@ -32,6 +32,7 @@ async function fixture(t, options) {
 
 test('AC11 low waits for server deadline, revoke hides score until owner republishes', async t => {
   const s = await fixture(t)
+  s.db.exec('ALTER TABLE decisions ADD COLUMN evaluation_run_id TEXT')
   assert.equal((await s.review({ ...keep, decision: 'AUTO' })).status, 400)
   assert.equal((await s.review(keep, 'alice')).status, 403)
   assert.equal((await s.review(keep, 'otherTeacher')).status, 404)
