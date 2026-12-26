@@ -104,7 +104,9 @@ export async function processBatch(ctx, batch) {
       if (!pass || missingViva) continue
       ops.push(
         q(
-          "INSERT INTO evaluations VALUES(?,0,1000,?,?,'[]',?,1,0)",
+          `INSERT INTO evaluations
+           (submission_id,revision,proposed_cents,risk,ai_feedback,breakdown_json,evidence_hash,ready,held)
+           VALUES(?,0,1000,?,?,'[]',?,1,0)`,
           sid,
           risk,
           'MOCK · Mẫu cộng hai số. Điểm mô phỏng, chưa chạy mã.',

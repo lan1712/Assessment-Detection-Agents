@@ -1,10 +1,39 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { setup, gradedFixture } from './v14-test-support.mjs'
+import { setup, gradedFixture, revisionFixture, schedule } from './v14-test-support.mjs'
+import { hash } from './core.mjs'
+import { samples, statement } from '../../../contracts/staging-samples.mjs'
 import worker from './worker.mjs'
 import { tick } from './grading.mjs'
 
 const keep = { decision: 'KEEP', revision: 0, viva_confirmed: false }
+test('scheduled simulation creates a low-risk evaluation with the evaluation run column present', async t => {
+  const s = setup()
+  t.after(s.close)
+  s.db.exec('ALTER TABLE evaluations ADD COLUMN evaluation_run_id TEXT')
+  const revision = revisionFixture(s, { approved: false })
+  s.db.prepare('UPDATE revisions SET statement=? WHERE id=?').run(statement, revision)
+  s.db.prepare('UPDATE revisions SET approved_at=unixepoch() WHERE id=?').run(revision)
+  const classroom = await s.call('teacher', '/classes', { method: 'POST', body: { name: 'Scheduled QA' } })
+  const delivery = await s.call('teacher', '/deliveries', {
+    method: 'POST',
+    body: schedule(s, revision, classroom.body.id, { student_codes: ['0001', '0002'], mode: 'AUTO' }),
+  })
+  assert.equal(delivery.status, 201)
+  const ids = [crypto.randomUUID(), crypto.randomUUID()]
+  for (const [i, student] of ['alice', 'bob'].entries()) {
+    const source = samples.cpp[i], digest = await hash(source)
+    s.db.prepare('INSERT INTO submissions VALUES (?,?,?,?,?,?,?,unixepoch())')
+      .run(ids[i], delivery.body.id, s.people[student].id, revision, 'cpp', source, digest)
+  }
+  s.db.prepare("INSERT INTO batches VALUES (?,?,'GRADE_NOW',unixepoch(),?,2)")
+    .run(crypto.randomUUID(), delivery.body.id, 'b'.repeat(64))
+  await tick(s.DB)
+  const row = s.db.prepare('SELECT risk,ready,evaluation_run_id FROM evaluations WHERE submission_id=?').get(ids[0])
+  assert.equal(row?.risk, 'low')
+  assert.equal(row.ready, 1)
+  assert.equal(row.evaluation_run_id, null)
+})
 async function fixture(t, options) {
   const s = setup()
   t.after(s.close)
