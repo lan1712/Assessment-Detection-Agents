@@ -1,5 +1,7 @@
 node_modules/
 dist/
+/apps/web/dist-production/
+/apps/backend/production/wrangler.production.local.jsonc
 coverage/
 playwright-report/
 test-results/
@@ -10,6 +12,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!/apps/web/.env.cloudflare-production
 *.pem
 *.key
 *.p12
