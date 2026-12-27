@@ -5,9 +5,15 @@ import { readFileSync } from 'node:fs'
 import { randomBytes, createHash } from 'node:crypto'
 import worker from './worker.mjs'
 
-test('synthetic registration, both roles, rotation, logout and persistence', async () => {
+for (const extendedSchema of [false, true])
+test('synthetic registration, both roles, rotation, logout and persistence · ' + (extendedSchema ? 'staging schema' : 'base schema'), async (t) => {
   const db = new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
+  t.after(() => db.close())
+  if (extendedSchema) {
+    db.exec('ALTER TABLE demo_users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1')
+    db.exec('ALTER TABLE demo_users ADD COLUMN created_at INTEGER')
+  }
   const DB = {prepare(sql) { return {bind(...args) {
     return { first: () => db.prepare(sql).get(...args), run: () => db.prepare(sql).run(...args) }
   }}}}
@@ -28,7 +34,7 @@ test('synthetic registration, both roles, rotation, logout and persistence', asy
       assert.equal((await call('auth/register',{...form,role:'LECTURER'})).status,400)
       assert.equal((await call('auth/register',form)).status,201)
       assert.equal((await call('auth/register',form)).status,409)
-    } else db.exec("INSERT INTO demo_users VALUES ('lecturer','demo_lecturer','Demo Lecturer',NULL)")
+    } else db.exec("INSERT INTO demo_users(id,username,display_name,student_code) VALUES ('lecturer','demo_lecturer','Demo Lecturer',NULL)")
     assert.equal((await call('auth/login',login,{Origin:'https://bad.example'})).status,403)
     assert.equal((await call('auth/login',{username,password:'0'.repeat(64)})).status,401)
     const r=await call('auth/login',login)

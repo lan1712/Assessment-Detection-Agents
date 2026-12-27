@@ -67,7 +67,7 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
       const slot = await db.prepare("SELECT username FROM demo_slots WHERE username=? AND key_hash=? AND role='STUDENT'")
         .bind(username,key).first()
       if (!slot) return invalid()
-      const created = await db.prepare(`INSERT INTO demo_users VALUES (?,?,?,?)
+      const created = await db.prepare(`INSERT INTO demo_users(id,username,display_name,student_code) VALUES (?,?,?,?)
         ON CONFLICT DO NOTHING RETURNING id,username,display_name,student_code`)
         .bind(crypto.randomUUID(),username,input.display_name,input.student_code).first()
       if (!created) return fail(409,'ALREADY_REGISTERED','Already registered. Sign in instead.')
