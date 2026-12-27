@@ -261,7 +261,7 @@ G0 remains OPEN.
 ```bash
 PYTHONDONTWRITEBYTECODE=1 \
 "$HOME/.venvs/tv1-03-rc1/bin/python" \
-validate_w23_tv1_fixtures_9.py \
+services/judge/tests/contract/validate_w23_tv1_fixtures_9.py \
 --schema "$CONTRACT_RC1" \
 --fixtures "$JUDGE_FIXTURES"
 

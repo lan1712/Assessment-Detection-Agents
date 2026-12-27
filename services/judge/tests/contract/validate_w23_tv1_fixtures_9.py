@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator, FormatChecker, SchemaError
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
-FIXTURE_DIR = Path(__file__).resolve().parent / "services/judge/tests/contract/fixtures/v1.1"
+FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures/v1.1"
 CHECKS = {
     "JudgeRequest": ("judge_request.json", "judge_request_multi.json", "judge_request_python.json"),
     "JudgeResponse": (

@@ -85,7 +85,7 @@ class DatasetReviewTest(unittest.TestCase):
 
     def test_review_references_are_real_files(self):
         for name in ("rubric", "test_cases"):
-            path = ROOT / "Documents" / f"{name}.json"
+            path = ROOT / "docs" / "bt01" / f"{name}.json"
             self.assertEqual(read_json(path)["problem_id"], "BT01")
             self.assertEqual(self.bundle["bt01_candidates"][name + "_sha256"], digest(path))
         self.assertEqual(self.bundle["bt01_candidates"]["status"], "PENDING_REVIEW")

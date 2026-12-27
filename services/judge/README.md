@@ -167,7 +167,7 @@ Environment: Python 3.12.3, local WSL2 virtual environment.
 | Check | Command | Result |
 |---|---|---|
 | Unit + Contract tests | `PYTHONPATH=services/judge/src python -m pytest -v services/judge/tests/unit services/judge/tests/contract` | 29 passed |
-| RC1 fixture validation | `python3 validate_w23_tv1_fixtures_9.py --schema "/path/to/private/openapi.json"` | 9/9 PASS |
+| RC1 fixture validation | `python3 services/judge/tests/contract/validate_w23_tv1_fixtures_9.py --schema "/path/to/private/openapi.json"` | 9/9 PASS |
 | Python syntax compilation | `python -m compileall -q ...` | PASS |
 | Source SHA-256 consistency | SHA-256 of UTF-8 source_code compared with request field | 3/3 PASS |
 | Request/Response identity | 8 identity fields compared with response.data | 5/5 PASS |
