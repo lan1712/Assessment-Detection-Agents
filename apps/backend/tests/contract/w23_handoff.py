@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry
 
-from validate_w23_tv1_fixtures_9 import read_json, load_validators
+from services.judge.tests.contract.validate_w23_tv1_fixtures_9 import read_json, load_validators
 
 
 IDENTITY = ("job_id", "generation", "fencing_token", "submission_id", "source_sha256", "deployment_epoch")

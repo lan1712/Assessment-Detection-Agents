@@ -50,7 +50,7 @@ Command:
 
 Original verification command on `feature-w23-tv1-02`: `python3 validate_w23_tv1_fixtures_9.py`.
 
-To reproduce with the local-schema validator, run `python3 validate_w23_tv1_fixtures_9.py --schema "/path/to/private/openapi.json"`.
+To reproduce with the local-schema validator, run `python3 services/judge/tests/contract/validate_w23_tv1_fixtures_9.py --schema "/path/to/private/openapi.json"`.
 
 Local recheck (2026-12-09, Windows, Python 3.12, jsonschema 4.26.0): all nine fixtures passed (exit 0). A synthetic invalid UUID and an absent fixture each produced 8/9 (exit 1). Omitting the schema argument or supplying a missing file produced exit 2. The Judge unit and contract suites passed all 29 tests (exit 0).
 
@@ -62,7 +62,7 @@ All 9 JSON fixtures passed structural validation against the corresponding RC1 c
 
 Command:
 
-`python -m compileall -q services/judge/src/mocks/mock_judge.py services/judge/tests/unit/test_mock_judge.py services/judge/tests/contract/test_contract_fixtures.py validate_w23_tv1_fixtures_9.py`
+`python -m compileall -q services/judge/src/mocks/mock_judge.py services/judge/tests/unit/test_mock_judge.py services/judge/tests/contract/test_contract_fixtures.py services/judge/tests/contract/validate_w23_tv1_fixtures_9.py`
 
 Result: No syntax errors reported.
 

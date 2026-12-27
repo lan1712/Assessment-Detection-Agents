@@ -8,8 +8,8 @@
       "args": [],
       "stopAtEntry": false,
       "externalConsole": true,
-      "cwd": "c:/Users/Admin/Assessment-Detection-Agents/Documents/BT01_Dataset_v1.0/archive",
-      "program": "c:/Users/Admin/Assessment-Detection-Agents/Documents/BT01_Dataset_v1.0/archive/build/Debug/outDebug",
+      "cwd": "${workspaceFolder}/docs/bt01/BT01_Dataset_v1.0/archive",
+      "program": "${workspaceFolder}/docs/bt01/BT01_Dataset_v1.0/archive/build/Debug/outDebug",
       "MIMode": "gdb",
       "miDebuggerPath": "gdb",
       "setupCommands": [

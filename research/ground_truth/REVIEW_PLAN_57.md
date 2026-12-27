@@ -4,7 +4,7 @@
 
 ## Bài 01–05 · Count Primes
 
-Đối chiếu bảy mã tiêu chí của `Documents/rubric.json` với `Documents/test_cases.json` trên từng nguồn. C01 dùng đúng năm ca của BT01, gồm cả ca hiệu năng. Bảy ca trong gói chạy thử #57 chỉ kiểm tra các đầu vào nhỏ. Không quy đổi số ca chạy thử sang điểm C01. Với O01, O02 và Q01–Q04, cần dẫn dòng nguồn và giải thích theo từng tiêu chí.
+Đối chiếu bảy mã tiêu chí của `docs/bt01/rubric.json` với `docs/bt01/test_cases.json` trên từng nguồn. C01 dùng đúng năm ca của BT01, gồm cả ca hiệu năng. Bảy ca trong gói chạy thử #57 chỉ kiểm tra các đầu vào nhỏ. Không quy đổi số ca chạy thử sang điểm C01. Với O01, O02 và Q01–Q04, cần dẫn dòng nguồn và giải thích theo từng tiêu chí.
 
 ## Bài 06–10 · C++ và Python
 

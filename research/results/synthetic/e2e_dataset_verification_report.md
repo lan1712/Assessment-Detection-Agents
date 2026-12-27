@@ -28,7 +28,7 @@
 
 ## Điều kiện để nghiệm thu
 
-1. TV1 và TV4 rà `Documents/rubric.json` và `Documents/test_cases.json` cho 10 bài Count Primes. Hash tệp ứng viên nằm ở `bt01_candidates`. Bộ chạy thử nhỏ tách riêng với 5 test BT01, trong đó có ca hiệu năng. Chưa dùng rubric BT01 cho bài 06–10.
+1. TV1 và TV4 rà `docs/bt01/rubric.json` và `docs/bt01/test_cases.json` cho 10 bài Count Primes. Hash tệp ứng viên nằm ở `bt01_candidates`. Bộ chạy thử nhỏ tách riêng với 5 test BT01, trong đó có ca hiệu năng. Chưa dùng rubric BT01 cho bài 06–10.
 2. Sau khi chốt rubric, test và quyền chạy, TV1 chạy trong sandbox đã duyệt. TV4 [đối chiếu verdict](../../README.md), lưu bằng chứng riêng và thay ba hash chờ trong manifest bằng hash của bản được duyệt. Khi thay manifest cần cập nhật hash trong bộ demo.
 3. TV4 chia bốn lô theo [hướng dẫn chấm](../../ground_truth/RATING.md). Đã chuẩn bị 40 vị trí cho 20 bài. Hiện có 0/20 bài có consensus thật. Không dùng dữ liệu mock thay cho phiếu chấm.
 4. TV3 và TV6 chạy lại luồng Worker với fixture được duyệt và ghi lỗi thực tế. Reviewer độc lập kiểm tra trước khi đóng #57.
