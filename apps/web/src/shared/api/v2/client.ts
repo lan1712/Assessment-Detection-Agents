@@ -148,6 +148,10 @@ export function createV2Client(token: string) {
       get<V.VivaQuestion[]>(submission(id, sid) + '/viva', signal).then(decode.viva),
     hold: (id: string, sid: string, body: { revision: number; hold: boolean }, key: string) =>
       post<{ revision: number; held: boolean }>(submission(id, sid) + '/hold', key, body).then(decode.hold),
+    regrade(id: string, sid: string, revision: number, key: string) {
+      const path = submission(id, sid) + '/regrade'
+      return exclusiveWrite(token, path, () => post<{ status: 'PENDING_REVIEW'; revision: number }>(path, key, { revision }))
+    },
     publish(id: string, sid: string, body: V.Review, key: string) {
       const path = submission(id, sid) + '/review'
       return exclusiveWrite(token, path, () => post<V.ReviewResult>(path, key, body).then(reviewResult))

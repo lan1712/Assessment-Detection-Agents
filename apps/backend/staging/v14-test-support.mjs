@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { randomUUID, randomBytes, createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import worker from './local-v14-worker.mjs'
+import { samples } from '../../../contracts/staging-samples.mjs'
 
 // The internal Review05 pack stays outside source control. Never load a remote DB.
 const reviewDir = process.env.REVIEW05_DIR
@@ -17,6 +18,7 @@ function setup({realClock=false, entrypoint=worker}={}) {
   db.exec('PRAGMA foreign_keys=ON')
   db.exec(schema)
   db.exec(readFileSync(new URL('./migrations/0002-test-verifications.sql', import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('./migrations/0003-regrade-revoked.sql', import.meta.url),'utf8'))
   const DB = {
     prepare(sql) {
       const statement = args => ({
@@ -68,10 +70,10 @@ function setup({realClock=false, entrypoint=worker}={}) {
   return { db, DB, people, call, advance: seconds=>{clock+=seconds}, close: () => db.close() }
 }
 
-function revisionFixture(s, {owner='teacher',approved=true}={}) {
+function revisionFixture(s, {owner='teacher',approved=true,statement='Synthetic statement'}={}) {
   const assessment=randomUUID(), revision=randomUUID()
   s.db.prepare('INSERT INTO assessments VALUES (?,?)').run(assessment,s.people[owner].id)
-  s.db.prepare('INSERT INTO revisions VALUES (?,?,1,?,?,?,NULL)').run(revision,assessment,'Synthetic sum','Synthetic statement','TEXT')
+  s.db.prepare('INSERT INTO revisions VALUES (?,?,1,?,?,?,NULL)').run(revision,assessment,'Synthetic sum',statement,'TEXT')
   s.db.prepare('INSERT INTO languages VALUES (?,?,?,?,?)').run(revision,'cpp','SYNTHETIC','template','[]')
   s.db.prepare('INSERT INTO criteria VALUES (?,?,?,?,?)').run(revision,'correctness','Synthetic rubric',1000,1)
   s.db.prepare('INSERT INTO tests VALUES (?,?,1,?,?,?,?,1,1)').run(randomUUID(),revision,'PUBLIC','1','1','MOCK')
@@ -85,8 +87,8 @@ function schedule(s, revisionId, classId, overrides={}) {
     opens_at:new Date((now-60)*1000).toISOString(),deadline_at:new Date((now+3600)*1000).toISOString(),...overrides }
 }
 
-async function gradedFixture(s,{peer=true,risk='low',mode='MANUAL',windowSeconds=3600,mixedLanguage=false}={}) {
-  const rev=revisionFixture(s,{approved:!mixedLanguage})
+async function gradedFixture(s,{peer=true,risk='low',mode='MANUAL',windowSeconds=3600,mixedLanguage=false,simulatorSamples=false}={}) {
+  const rev=revisionFixture(s,{approved:!mixedLanguage,...(simulatorSamples && { statement: 'Add two numbers.' })})
   if (mixedLanguage) {
     s.db.prepare('INSERT INTO languages VALUES (?,?,?,?,?)').run(rev,'python','SYNTHETIC','template','[]')
     s.db.prepare('UPDATE revisions SET approved_at=unixepoch() WHERE id=?').run(rev)
@@ -99,8 +101,9 @@ async function gradedFixture(s,{peer=true,risk='low',mode='MANUAL',windowSeconds
   const ids=[]
   for (const name of peer?['alice','bob']:['alice']) {
     const id=randomUUID(); ids.push(id)
+    const source=simulatorSamples ? samples.cpp[name==='alice'?0:1] : 'MOCK source never executed'
     s.db.prepare(`INSERT INTO submissions VALUES (?,?,?,?,?,?,?,unixepoch())`)
-      .run(id,delivery.body.id,s.people[name].id,rev,mixedLanguage && name==='alice'?'python':'cpp','MOCK source never executed','a'.repeat(64))
+      .run(id,delivery.body.id,s.people[name].id,rev,mixedLanguage && name==='alice'?'python':'cpp',source,simulatorSamples ? createHash('sha256').update(source).digest('hex') : 'a'.repeat(64))
   }
   const batch=randomUUID()
   s.db.prepare(`INSERT INTO batches VALUES (?,?,'GRADE_NOW',unixepoch(),?,?)`).run(batch,delivery.body.id,'b'.repeat(64),ids.length)
