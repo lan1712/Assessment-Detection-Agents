@@ -1,0 +1,24 @@
+{
+  // Template only. Use the real account and a newly provisioned production D1 in the local copy.
+  "name": "codentity-production",
+  "account_id": "REPLACE_WITH_PRODUCTION_ACCOUNT_ID",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "main": "../staging/worker.mjs",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": [] },
+  "assets": {
+    "directory": "../../web/dist-production",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "codentity-production",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../staging/migrations"
+    }
+  ]
+}

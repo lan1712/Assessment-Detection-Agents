@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:cloudflare": "tsc -b && vite build --mode cloudflare",
+    "build:cloudflare-production": "tsc -b && vite build --mode cloudflare-production --outDir dist-production",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty"
   },

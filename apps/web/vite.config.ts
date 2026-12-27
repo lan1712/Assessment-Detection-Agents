@@ -10,7 +10,7 @@ export default defineConfig({
     name: 'validate-cloudflare-v2',
     apply: 'build',
     configResolved({ env, mode }) {
-      if (mode !== 'cloudflare') return
+      if (mode !== 'cloudflare' && mode !== 'cloudflare-production') return
       const errors = []
       if (env.VITE_AUTH_MODE !== 'api') errors.push('VITE_AUTH_MODE=api')
       if (env.VITE_API_BASE_URL !== '/') errors.push('VITE_API_BASE_URL=/')
