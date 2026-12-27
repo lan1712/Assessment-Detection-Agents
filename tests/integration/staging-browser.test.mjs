@@ -12,7 +12,7 @@ const sql = (f) =>
   readFileSync(f, 'utf8')
     .replace(/^--.*$/gm, '')
     .trim()
-    .split(/\n(?=CREATE )/)
+    .split(/\n(?=(?:CREATE|DROP) )/)
 const id = () => crypto.randomUUID()
 
 for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'direct Viva' : 'NO_PEER'}`, async (t) => {
@@ -46,6 +46,8 @@ for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'd
   const browser = await chromium.launch({ channel: 'msedge' })
   t.after(() => browser.close())
   await batch(sql(base + 'migrations/0001-v14.sql'))
+  await batch(sql(base + 'migrations/0002-test-verifications.sql'))
+  await batch(sql(base + 'migrations/0003-regrade-revoked.sql'))
   const click = (p, name) => p.getByRole('button', { name, exact: true }).click()
   const see = (p, txt) => p.getByText(txt, { exact: false }).first().waitFor()
   async function login(username, student) {

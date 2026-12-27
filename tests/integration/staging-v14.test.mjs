@@ -12,7 +12,7 @@ const sql = (f) =>
   readFileSync(f, 'utf8')
     .replace(/^--.*$/gm, '')
     .trim()
-    .split(/\n(?=CREATE )/)
+    .split(/\n(?=(?:CREATE|DROP) )/)
 const id = () => crypto.randomUUID()
 test('Mock verification rejects wrong answers, changed visibility and duplicates', async () => {
   const { validatedDrafts } = await import('../../apps/backend/staging/teaching.mjs')
@@ -126,6 +126,8 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   await assert.rejects(batch([...ddl, 'CREATE TABLE classes(id TEXT)']), /already exists/i)
   assert.equal(await stmt('SELECT count(*) n FROM demo_sessions').first('n'), 4)
   await batch(ddl)
+  await batch(sql(base + 'migrations/0002-test-verifications.sql'))
+  await batch(sql(base + 'migrations/0003-regrade-revoked.sql'))
   assert.deepEqual(await teacher('/classes'), [])
   await student('/classes', undefined, 403)
   const key = id(),
@@ -225,11 +227,14 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   assert.equal(added.verified, true)
   const maxTests = (await teacher(maxPath + '/tests')).tests
   assert.equal(maxTests.length, 5)
-  assert.deepEqual(maxTests.find(t => t.id === added.id), { ...manual, ...added, origin: 'MANUAL' })
+  const savedManual = maxTests.find(t => t.id === added.id)
+  assert.ok(savedManual)
+  for (const [key, value] of Object.entries({ ...manual, ...added, origin: 'MANUAL' }))
+    assert.equal(savedManual[key], value)
   for (const item of maxTests)
     assert.equal(item.expected_output, String(Math.max(...item.input.split(' ').map(Number))))
   await teacher(maxPath + '/approve', { test_ids: maxTests.map((t) => t.id) })
-  await teacher(
+  const maxDelivery = await teacher(
     '/deliveries',
     {
       class_id: c.id,
@@ -238,8 +243,11 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
       opens_at: time(-60),
       deadline_at: time(600),
     },
-    422,
+    201,
   )
+  const { samples: sumSamples } = await import('../../contracts/staging-samples.mjs')
+  await student('/deliveries/' + maxDelivery.id + '/runs',
+    { mode: 'RUN_TEST', language: 'cpp', source_code: sumSamples.cpp[0] }, 422)
   const { revision_id } = await teacher('/revisions', draft, 201)
   const rev = '/revisions/' + revision_id
   await teacher(rev + '/test-drafts', { count: 4 }, 202)
@@ -264,7 +272,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   )
   await teacher(rev + '/approve', { test_ids: tests.map((x) => x.id) })
   await teacher(rev + '/test-drafts', { count: 1 }, 409)
-  assert.deepEqual((await teacher(rev + '/tests')).tests, tests)
+  assert.deepEqual((await teacher(rev + '/tests')).tests, tests.map(t => ({ ...t, selected: 1 })))
   const newer = await teacher('/revisions', { ...draft, assessment_id: custom.assessment_id }, 201)
   await teacher('/revisions/' + custom.revision_id + '/test-drafts', { count: 2 }, 409)
   assert.equal((await teacher('/revisions/' + newer.revision_id + '/tests')).tests.length, 0)
