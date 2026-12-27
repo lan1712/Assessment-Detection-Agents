@@ -4,6 +4,16 @@
   "compatibility_flags": ["fetch_redirect_error"],
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker.mjs",
+  "vars": {
+    "QA114_RUN_TEST_SESSION": {
+      "username": "demo_s2",
+      "delivery_id": "45fa03d3-1bba-47ed-81a7-ef9c1fb43226",
+      "revision_id": "514caf2f-943f-4e9f-b5f6-d0b39bcd360e",
+      "source_sha256": "1332bda51cd9fb74c67db60c0768b9cc52baeded3afd11b1e109c576dc21de19",
+      "expires_at": 1798736340,
+      "max_runs": 20
+    }
+  },
   "assets": {
     "directory": "../../web/dist",
     "run_worker_first": ["/api/*"]

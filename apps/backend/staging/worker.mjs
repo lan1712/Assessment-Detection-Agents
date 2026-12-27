@@ -104,6 +104,7 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
 }
 
 const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
+  runTestSession:env.QA114_RUN_TEST_SESSION,runTestKey:env.JUDGE_QA114_RUN_TEST_KEY,
   delivery:env.JUDGE_GRADE_DELIVERY,epoch:env.JUDGE_DEPLOYMENT_EPOCH})
 export function createWorker(handleV2 = api) { return {
   async scheduled(controller,env){await tick(env.DB,nativeJudge(env))},

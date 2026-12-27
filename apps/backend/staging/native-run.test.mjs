@@ -227,3 +227,60 @@ for (const scenario of [
     assert.deepEqual(totals(), before)
   })
 }
+
+test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit', async t => {
+  const { s, worker, headers, url } = await fixture(t)
+  const delivery = s.db.prepare('SELECT id, revision_id FROM deliveries').get()
+  const source = samples.python[1]
+  const { hash } = await import('./core.mjs')
+  const session = {
+    username: 'alice', delivery_id: delivery.id, revision_id: delivery.revision_id,
+    source_sha256: await hash(source), expires_at: s.db.prepare('SELECT unixepoch() n').get().n + 300,
+    max_runs: 20,
+  }
+  let calls = 0
+  const env = {
+    DB: s.DB, QA114_RUN_TEST_SESSION: session, JUDGE_API_KEY: 'general', JUDGE_QA114_RUN_TEST_KEY: 'scoped',
+    JUDGE_PRIVATE: { async fetch(_url, init) {
+      assert.equal(init.headers['X-Internal-API-Key'], 'scoped')
+      calls++
+      const { run_id, mode, test_cases } = JSON.parse(init.body)
+      return Response.json({ run_id, mode, status: 'DONE', total: test_cases.length, passed: test_cases.length,
+        test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) })
+    } },
+  }
+  const post = ({ code = source, token = s.people.alice.token, language = 'python', key = crypto.randomUUID() } = {}) =>
+    worker.fetch(new Request(url, {
+      method: 'POST',
+      headers: { ...headers, Authorization: 'Bearer ' + token, 'Idempotency-Key': key },
+      body: JSON.stringify({ mode: 'RUN_TEST', language, source_code: code }),
+    }), env)
+  const rejected = async (promise, code) => assert.equal((await (await promise).json()).code, code)
+  await rejected(post({ token: s.people.bob.token }), 'RUN_TEST_SCOPE_DENIED')
+  await rejected(post({ code: source + '\n' }), 'RUN_TEST_SCOPE_DENIED')
+  await rejected(post({ language: 'cpp', code: samples.cpp[0] }), 'RUN_TEST_SCOPE_DENIED')
+  session.delivery_id = crypto.randomUUID()
+  await rejected(post(), 'RUN_TEST_SCOPE_DENIED')
+  session.delivery_id = delivery.id
+  session.revision_id = crypto.randomUUID()
+  await rejected(post(), 'RUN_TEST_SCOPE_DENIED')
+  session.revision_id = delivery.revision_id
+  env.JUDGE_QA114_RUN_TEST_KEY = 'general'
+  await rejected(post(), 'JUDGE_UNAVAILABLE')
+  env.JUDGE_QA114_RUN_TEST_KEY = 'scoped'
+  assert.equal(calls, 0)
+  for (let batch = 0; batch < 3; batch++) {
+    for (let i = 0; i < 6; i++) assert.equal((await post()).status, 202)
+    s.advance(61)
+  }
+  const key = crypto.randomUUID()
+  const results = await Promise.all([post({ key }), post({ key }), post(), post()])
+  assert.equal(results.filter(r => r.status === 429).length, 1)
+  assert.deepEqual(await results[0].json(), await results[1].json())
+  assert.equal(calls, 20)
+  const use = s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get()
+  assert.equal(use.n, 20)
+  s.advance(117)
+  await rejected(post(), 'RUN_TEST_SESSION_EXPIRED')
+  assert.equal(calls, 20)
+})

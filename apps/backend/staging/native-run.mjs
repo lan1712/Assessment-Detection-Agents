@@ -1,4 +1,4 @@
-import { check, fields, id, json } from './core.mjs'
+import { check, fields, hash, id, json } from './core.mjs'
 import { variant } from './simulation.mjs'
 
 const runLifetime = 900
@@ -106,6 +106,21 @@ async function finish(ctx, runId, result) {
   } else await update.run()
 }
 
+const sessionUse = "SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED' AND actor_id=?"
+
+async function checkRunTestSession(ctx, delivery, session) {
+  const { body, user, one } = ctx
+  check(
+    user.username === session.username && delivery.id === session.delivery_id &&
+      delivery.revision_id === session.revision_id && body.language === 'python' &&
+      (await hash(body.source_code)) === session.source_sha256,
+    'RUN_TEST_SCOPE_DENIED', 403,
+  )
+  const state = await one('SELECT unixepoch() now, (' + sessionUse + ') used', user.id)
+  check(state.now < session.expires_at, 'RUN_TEST_SESSION_EXPIRED', 409)
+  check(state.used < session.max_runs, 'RUN_TEST_SESSION_LIMIT', 429)
+}
+
 export async function startRun(ctx, delivery) {
   const { body, judge, user, q, one } = ctx
   const testing = body.mode === 'RUN_TEST'
@@ -127,6 +142,11 @@ export async function startRun(ctx, delivery) {
           .every((n) => Math.abs(Number(n)) <= 1000),
     )
   check(judge?.service && judge.key, 'JUDGE_UNAVAILABLE', 503)
+  const session = testing ? judge.runTestSession : undefined
+  if (session) {
+    await checkRunTestSession(ctx, delivery, session)
+    check(judge.runTestKey && judge.runTestKey !== judge.key, 'JUDGE_UNAVAILABLE', 503)
+  }
   const cases = testing ? await publicCases(ctx.all, delivery.revision_id) : undefined
   const runId = id()
   const payload = JSON.stringify({ ...body, run_id: runId, test_cases: cases })
@@ -139,7 +159,9 @@ export async function startRun(ctx, delivery) {
       "SELECT ?,id,?,revision_id,?,?,?,unixepoch()+?,'PROCESSING' FROM deliveries " +
       "WHERE id=? AND status='OPEN' AND deadline_at>unixepoch() AND (" +
       recent +
-      ')<?',
+      ')<?' +
+      (session ? ' AND unixepoch()<? AND (' + sessionUse + ')<?' : ''),
+
     runId,
     user.id,
     body.language,
@@ -150,10 +172,25 @@ export async function startRun(ctx, delivery) {
     user.id,
     runLifetime - 60,
     runsPerMinute,
+    ...(session ? [session.expires_at, user.id, session.max_runs] : []),
   )
-  const receipt = await ctx.save([insert], { run_id: runId }, 202, runId)
+  const writes = [insert]
+  if (session) {
+    const event = id()
+    writes.push(q(
+      "INSERT INTO events SELECT ?,?,?,'RUN_TEST_QA114_RESERVED',unixepoch(),? WHERE changes()=1",
+      event, user.id, runId, event,
+    ))
+  }
+  let receipt
+  try {
+    receipt = await ctx.save(writes, { run_id: runId }, 202, runId)
+  } catch (error) {
+    if (session) await checkRunTestSession(ctx, delivery, session)
+    throw error
+  }
   if ((await receipt.clone().json()).run_id !== runId) return receipt
-  const result = await requestJudge(judge, runId, cases, payload)
+  const result = await requestJudge(session ? { ...judge, key: judge.runTestKey } : judge, runId, cases, payload)
   await finish(ctx, runId, result)
   return receipt
 }
@@ -164,7 +201,11 @@ export async function readRun(ctx, run) {
     if (run.expires_at > run.checked_at + runLifetime - 2) return json({ status: 'PROCESSING' })
     check(ctx.judge?.service && ctx.judge.key, 'JUDGE_UNAVAILABLE', 503)
     const cases = run.mode === 'RUN_TEST' ? await publicCases(ctx.all, run.revision_id) : undefined
-    const result = await requestJudge(ctx.judge, run.id, cases)
+    const lookupJudge = run.mode === 'RUN_TEST' && ctx.judge.runTestSession
+      ? { ...ctx.judge, key: ctx.judge.runTestKey }
+      : ctx.judge
+    check(lookupJudge.key, 'JUDGE_UNAVAILABLE', 503)
+    const result = await requestJudge(lookupJudge, run.id, cases)
     // An early lookup may race a POST still waiting for the sandbox.
     if (result === unknown && run.expires_at > run.checked_at + runLifetime - 20)
       return json({ status: 'PROCESSING' })
