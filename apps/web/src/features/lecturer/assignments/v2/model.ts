@@ -1,4 +1,5 @@
-import type { CreateRevision, Language, ManualCase, TestDraft } from '../../../../shared/api/v2/types.ts'
+import type { CreateRevision, Format, Language, ManualCase, TestDraft } from '../../../../shared/api/v2/types.ts'
+import { statementText } from '../../../../shared/components/problem-editor/statement.ts'
 import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
 import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
 import { maximumStatement, statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
@@ -45,20 +46,21 @@ export function reviewHint(tests: TestDraft[], ids: string[], verificationAvaila
   return 'Select at least one verified public test to continue.'
 }
 
-export function draftDetails(title: string, statement: string, configs: Starter[]) {
-  if (!title.trim() || !statement.replace(/[\u200B-\u200D\uFEFF]/g, '').trim()) throw new InputError('Enter a title and problem statement.')
+export function draftDetails(title: string, statement: string, configs: Starter[], format: Format = 'TEXT') {
   if (statement.length > 20000) throw new InputError('Shorten the problem statement to 20,000 characters or fewer.')
+  const content = format === 'HTML' ? statementText(statement) : statement
+  if (!title.trim() || !content.replace(/[\u200B-\u200D\uFEFF]/g, '').trim()) throw new InputError('Enter a title and problem statement.')
   if (!configs.length) throw new InputError('Choose at least one language.')
   const languages = configs.map(({ language, template, ranges }) => {
     if (template.length > 20000) throw new InputError(language + ": template exceeds 20,000 characters.")
     try { return { language, template, editable_lines: parseRanges(template, ranges) } }
     catch (cause) { throw new InputError(language + ': ' + (cause as Error).message) }
   })
-  return { title: title.trim(), statement: statement.trim(), format: 'TEXT' as const, languages }
+  return { title: title.trim(), statement: statement.trim(), format, languages }
 }
 
-export function draftBody(title: string, statement: string, configs: Starter[], rows: RubricRow[]): CreateRevision {
-  const details = draftDetails(title, statement, configs)
+export function draftBody(title: string, statement: string, configs: Starter[], rows: RubricRow[], format: Format = 'TEXT'): CreateRevision {
+  const details = draftDetails(title, statement, configs, format)
   if (rows.length > 12 || rows.some(row => row.key.trim().length > 60 || row.description.trim().length > 500))
     throw new InputError('Use up to 12 criteria, with keys up to 60 characters and descriptions up to 500.')
   const issue = rubricError(rows)

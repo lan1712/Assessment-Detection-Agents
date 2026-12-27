@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { randomBytes, createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { stagingWorkerModule } from './staging-worker-module.mjs'
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)('miniflare')
 const origin = 'https://example.invalid'
 const base = 'apps/backend/staging/'
@@ -36,12 +36,7 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
       workers: [
         {
           name: 'stage',
-          modules: [
-            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation', 'native-run', 'native-grade'].map(
-              (m) => base + m + '.mjs',
-            ),
-            'contracts/staging-samples.mjs',
-          ].map((path) => ({ type: 'ESModule', path: resolve(path) })),
+          modules: [await stagingWorkerModule()],
           compatibilityDate: '2026-01-01',
           modulesRoot: process.cwd(),
           d1Databases: ['DB'],
@@ -130,6 +125,46 @@ test('Worker, D1 migration, delivery isolation and grading', async (t) => {
   await batch(sql(base + 'migrations/0003-regrade-revoked.sql'))
   assert.deepEqual(await teacher('/classes'), [])
   await student('/classes', undefined, 403)
+  // Rich content is stored by the Worker and read back from the same revision.
+  const rich = {
+    title: 'Formatted synthetic sum', format: 'HTML',
+    statement: '<p onclick="void 0"><a href="javascript:void(0)">Tổng</a></p>' +
+      '<figure class="table"><table><tr><td>Input</td><td>Output</td></tr></table></figure>' +
+      '<pre><code class="language-python">if a &lt; b &amp;&amp; b &gt; 0:\n    print(a)</code></pre>' +
+      '<script>discard this</script>',
+    languages: [{ language: 'python', template: '', editable_lines: [] }],
+    rubric: [{ key: 'correctness', description: 'Sum', max_score: 10 }],
+  }
+  await teacher('/revisions', { ...rich, statement: '<p>&nbsp;</p><script>discard</script>' }, 422)
+  const richId = (await teacher('/revisions', rich, 201)).revision_id
+  const richPath = '/revisions/' + richId
+  const stored = await teacher(richPath)
+  assert.equal(stored.format, 'HTML')
+  assert.equal(stored.statement,
+    '<p>Tổng</p><figure class="table"><table><tbody><tr><td>Input</td><td>Output</td></tr></tbody></table></figure>' +
+    '<pre><code class="language-python">if a &lt; b &amp;&amp; b &gt; 0:\n    print(a)</code></pre>')
+  assert.equal((await stmt('SELECT statement FROM revisions WHERE id=?', richId).first()).statement, stored.statement)
+  // Seed synthetic provider proposals and verify them as Lecturer without a live provider call.
+  const proposalIds = [id(), id()]
+  for (const [i, testId] of proposalIds.entries()) {
+    const visibility = i ? 'HIDDEN' : 'PUBLIC'
+    await stmt('INSERT INTO tests VALUES(?,?,?,?,?,?,?,0,0)', testId, richId, i + 1, visibility,
+      i ? 'private fixture input' : '1 2', i ? 'private fixture answer' : '3', 'GEMINI').run()
+    await teacher(richPath + '/tests/' + testId + '/verify', { version: 1 })
+  }
+  await teacher(richPath + '/approve', { test_ids: proposalIds })
+  const richClass = await teacher('/classes', { name: 'Rich statement QA' }, 201)
+  const richDelivery = await teacher('/deliveries', {
+    class_id: richClass.id, revision_id: richId, student_codes: ['DEMO01'], mode: 'MANUAL',
+    opens_at: time(-60), deadline_at: time(600),
+  }, 201)
+  await student.signIn()
+  const richStudent = await student('/deliveries/' + richDelivery.id)
+  assert.equal(richStudent.format, 'HTML')
+  assert.equal(richStudent.statement, stored.statement)
+  assert.deepEqual(richStudent.public_tests, [{ input: '1 2', expected_output: '3' }])
+  assert.doesNotMatch(JSON.stringify(richStudent), /private fixture/)
+
   const key = id(),
     body = { name: 'Demo A' }
   const c = await teacher('/classes', body, 201, key)

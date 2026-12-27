@@ -48,7 +48,7 @@ const identity = { assessment_id: uuid, revision_id: uuid }
 export const revision = record<V.RevisionIdentity>(identity)
 export const revisions = list(record<V.RevisionSummary>({ ...identity, title: text, version: count, approved: flag }))
 const detail = record<V.RevisionDetail>({
-  ...identity, title: required, version: count, approved: flag, statement: required, format: choice('TEXT'),
+  ...identity, title: required, version: count, approved: flag, statement: required, format: choice('TEXT', 'HTML'),
   languages: list(record<V.LanguageConfig>({
     language: choice(...languages), template: text, editable_lines: list(lineRange),
   }), 1, languages.length),

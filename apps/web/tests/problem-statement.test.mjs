@@ -7,7 +7,7 @@ globalThis.window = dom.window
 globalThis.document = dom.window.document
 const { statementHtml, statementText, outline } = await import('../src/shared/components/problem-editor/statement.ts')
 
-test('AC03: Rubric restores the formatted draft and saves current text, never stale input', async t => {
+test('AC03: Rubric restores the formatted draft and saves current HTML, never stale input', async t => {
   const { tabDraft, blankDraft, draftStatement } = await import('../src/features/lecturer/assignments/v2/tabDraft.ts')
   const { draftDetails } = await import('../src/features/lecturer/assignments/v2/model.ts')
   const values = new Map()
@@ -20,12 +20,14 @@ test('AC03: Rubric restores the formatted draft and saves current text, never st
   const restored = store.read()
   assert.equal(restored.rubricStep, true)
   assert.match(restored.richHtml, /<strong>New/)
-  const details = draftDetails(form.title, draftStatement(restored), form.options)
-  assert.equal(details.format, 'TEXT')
-  assert.equal(details.statement, 'New text\nif x < y:\n    print(x)')
-  assert.equal(draftStatement({ ...form, richHtml: undefined }), 'Old text')
+  const input = draftStatement(restored)
+  const details = draftDetails(form.title, input.statement, form.options, input.format)
+  assert.equal(details.format, 'HTML')
+  assert.equal(details.statement, form.richHtml)
+  assert.deepEqual(draftStatement({ ...form, richHtml: undefined }), { statement: 'Old text', format: 'TEXT' })
   for (const richHtml of ['', '<p>&nbsp;&#8203;</p>', '<p>' + 'x'.repeat(20001) + '</p>']) {
-    assert.throws(() => draftDetails(form.title, draftStatement({ ...form, richHtml }), form.options))
+    const draft = draftStatement({ ...form, richHtml })
+    assert.throws(() => draftDetails(form.title, draft.statement, form.options, draft.format))
   }
 })
 

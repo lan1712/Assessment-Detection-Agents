@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { randomBytes, createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { stagingWorkerModule } from './staging-worker-module.mjs'
 const { Miniflare, convertV4MiniflareOptions } = createRequire(import.meta.url)('miniflare')
 const origin = 'https://example.invalid'
 const base = 'apps/backend/staging/'
@@ -21,12 +21,7 @@ for (const paired of [false, true]) test(`Staging SPA publication: ${paired ? 'd
       workers: [
         {
           name: 'stage',
-          modules: [
-            ...['worker', 'api', 'core', 'teaching', 'gemini105', 'grading', 'simulation', 'native-run', 'native-grade'].map(
-              (m) => base + m + '.mjs',
-            ),
-            'contracts/staging-samples.mjs',
-          ].map((path) => ({ type: 'ESModule', path: resolve(path) })),
+          modules: [await stagingWorkerModule()],
           compatibilityDate: '2026-01-01',
           modulesRoot: process.cwd(),
           d1Databases: ['DB'],

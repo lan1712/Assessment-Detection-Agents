@@ -1,7 +1,7 @@
 import { initialAuthoring } from '../../../../mocks/authoring.ts'
 import { languages } from '../../../../shared/api/v2/types.ts'
 import { idePrefix } from '../../../../shared/ideStorage.ts'
-import { plainStatement, statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
+import { statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
 
 // Only restore keys issued by crypto.randomUUID() for a pending save.
 const saveKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -18,7 +18,9 @@ export type Form = ReturnType<typeof blankDraft>
 
 // The editor owns the current content, even when the lecturer clears it.
 export function draftStatement({ statement, richHtml }: Form) {
-  return richHtml === undefined ? statement : plainStatement(richHtml)
+  return richHtml === undefined
+    ? { format: 'TEXT' as const, statement }
+    : { format: 'HTML' as const, statement: statementHtml(richHtml, 'HTML') }
 }
 
 // A work in progress may not yet pass the stricter server submission rules.

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type SetStateAction } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { Language } from '../../../../shared/api/v2/types.ts'
@@ -29,8 +29,6 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const mounted = useRef(false)
   const { busy, error, run, clear } = useAction()
   const step = form.rubricStep ? 1 : 0
-  const preview = useMemo(() => step === 1 && richHtml !== undefined
-    ? plainStatement(richHtml).trim() : undefined, [step, richHtml])
 
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -48,7 +46,10 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   function go(next: number) {
     if (step === next || busy) return
     void run(async () => {
-      if (next === 1) draftDetails(title, draftStatement(form), enabled)
+      if (next === 1) {
+        const input = draftStatement(form)
+        draftDetails(title, input.statement, enabled, input.format)
+      }
       setDraft({ ...form, rubricStep: next === 1 })
     })
   }
@@ -80,7 +81,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
       event.preventDefault()
       if (step === 0) return go(1)
       void run(async () => {
-        const body = draftBody(title, draftStatement(form), enabled, rubric)
+        const input = draftStatement(form)
+        const body = draftBody(title, input.statement, enabled, rubric, input.format)
         const key = form.saveKey ?? crypto.randomUUID()
         if (!form.saveKey) {
           const pending = { ...form, saveKey: key }
@@ -160,9 +162,9 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
         </Panel>}
         {error && <p ref={errorRef} role="alert" className="field-error">{error}</p>}
         {form.saveKey && !busy && !savedId && <p role="status">Save not confirmed. Check All assignments before editing.</p>}
-        {preview !== undefined && <details className="setup-summary">
-          <summary>Student preview (plain text)</summary>
-          <p className="setup-statement">{preview}</p>
+        {step === 1 && richHtml !== undefined && <details className="setup-summary">
+          <summary>Student preview</summary>
+          <ProblemPreview title={title} html={richHtml} />
         </details>}
         {step === 1 && <p className="setup-note" role="status">
           Saving locks the assignment details and rubric. Review and verify the tests before assigning to a class.

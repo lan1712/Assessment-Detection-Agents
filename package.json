@@ -8,5 +8,8 @@
   ],
   "engines": {
     "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

@@ -1,3 +1,4 @@
+import { ProblemViewer } from '../../../../shared/components/problem-editor/ProblemViewer.tsx'
 import { useEffect, useRef } from 'react'
 import { Panel } from '../../../../shared/components/Panel.tsx'
 import { totalPoints } from '../../../../mocks/authoring.ts'
@@ -28,7 +29,7 @@ export function SavedDetails({ revision, step }: { revision: RevisionDetail; ste
     <p className="setup-note">Read-only revision</p>
     {step !== 1 && <Panel title="Assignment details" className="setup-summary">
       <h3>{revision.title}</h3>
-      <p className="setup-statement">{revision.statement}</p>
+      <ProblemViewer value={revision.statement} format={revision.format} />
       <div className="v2-options">{revision.languages.map(option =>
         <div key={option.language}>
           <h3>{option.language === 'cpp' ? 'C++' : 'Python'}</h3>

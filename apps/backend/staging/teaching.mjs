@@ -1,3 +1,4 @@
+import { cleanStatementHtml } from './statement-html.mjs'
 import { generate } from './gemini105.mjs'
 import { check, error, fields, found, hash, id, iso, json, now, text, date } from './core.mjs'
 export const asDelivery = (d) => ({
@@ -402,8 +403,7 @@ export async function revisions(ctx) {
     if (b.assessment_id)
       found(await one('SELECT id FROM assessments WHERE lecturer_id=? AND id=?', user.id, a))
     else ops.push(q('INSERT INTO assessments VALUES(?,?)', a, user.id))
-    // Staging accepts plain text only until the rich text policy is approved.
-    check(b.format === 'TEXT', 'TEXT_ONLY', 422)
+    const statement = b.format === 'HTML' ? cleanStatementHtml(b.statement) : text(b.statement, 20000)
 
     ops.push(
       q(
@@ -411,7 +411,7 @@ export async function revisions(ctx) {
         r,
         a,
         text(b.title),
-        text(b.statement, 20000),
+        statement,
         b.format,
         a,
       ),
