@@ -1,3 +1,4 @@
+import { samples } from '../../../../../../contracts/staging-samples.mjs'
 import { clearIdeStorage, idePrefix } from '../../../shared/ideStorage.ts'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
 import type { Delivery, LanguageConfig } from '../../../shared/api/v2/types.ts'
@@ -9,6 +10,13 @@ export function sourceEdits(config: LanguageConfig, source: string) {
   if (!source.trim() || source.includes('\0')) throw new Error('Enter non-empty source without null characters.')
   if (new TextEncoder().encode(source).length > limit) throw new Error('Source exceeds 256 KiB.')
   return draftEdits(config, source)
+}
+
+export function compatibleSamples(config: LanguageConfig) {
+  return samples[config.language].flatMap((source, index) => {
+    try { return [{ index, edits: sourceEdits(config, source) }] }
+    catch { return [] }
+  })
 }
 
 // The editor can be empty while typing; Run and Submit still require sourceEdits.

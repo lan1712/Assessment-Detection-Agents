@@ -115,3 +115,12 @@ test('editing any test field blocks Verify until the exact saved test is reloade
   assert.equal(testActions(row, { ...row, expected_output: ' ' }).save, false)
   assert.equal(testActions({ ...row, verified: true }, row).verify, false)
 })
+
+test('sum delivery requires a sample that fits each enabled starter', async () => {
+  const { draftDetails } = await import('../src/features/lecturer/assignments/v2/model.ts')
+  const python = { language: 'python', template: 'a, b = map(int, input().split())\n\n# Write your code here', ranges: '3' }
+  assert.throws(() => draftDetails('Sum', 'Add two numbers.', [configs[0], python]), /python: no supported sum sample/)
+  const compatible = { ...python, template: 'a, b = map(int, input().split())\npass', ranges: '2' }
+  assert.equal(draftDetails('Sum', 'Add two numbers.', [compatible]).languages.length, 1)
+  assert.equal(draftDetails('Custom', 'Another problem', [python]).languages.length, 1)
+})

@@ -4,6 +4,8 @@ import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
 import { formatRanges, parseRanges } from '../../../../mocks/editorModel.ts'
 import { maximumStatement, statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
 
+import { compatibleSamples } from '../../../student/submissions/solution.ts'
+
 export type Starter = { language: Language; template: string; ranges: string }
 export class InputError extends Error {}
 
@@ -56,6 +58,12 @@ export function draftDetails(title: string, statement: string, configs: Starter[
     try { return { language, template, editable_lines: parseRanges(template, ranges) } }
     catch (cause) { throw new InputError(language + ': ' + (cause as Error).message) }
   })
+  if (format === 'TEXT' && problemSupport(statement) === 'delivery') {
+    for (const config of languages) {
+      if (!compatibleSamples(config).length)
+        throw new InputError(config.language + ': no supported sum sample fits this starter. Use an empty starter or match the lines of a supported sample.')
+    }
+  }
   return { title: title.trim(), statement: statement.trim(), format, languages }
 }
 

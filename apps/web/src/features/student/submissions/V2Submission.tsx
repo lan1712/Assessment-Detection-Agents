@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link } from 'react-router'
-import { samples } from '../../../../../../contracts/staging-samples.mjs'
+import { statement as sumStatement } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
 import { ApiError, readError, readbackError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
@@ -16,7 +16,7 @@ import './solutionWorkspace.css'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
 import { labels } from '../../../mocks/languages.ts'
 import '../../../mocks/languages.css'
-import { type EditsByLanguage, canSubmit, extension, percentage, readSolution, solutionDrafts, sourceEdits } from './solution.ts'
+import { type EditsByLanguage, canSubmit, compatibleSamples, extension, percentage, readSolution, solutionDrafts, sourceEdits } from './solution.ts'
 
 const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
@@ -103,6 +103,13 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   const [unsaved, setUnsaved] = useState<Record<string, boolean>>(snapshot?.unsaved ?? {})
   const config = problem.languages[index]
   const { language } = config
+  const supportsRun = problem.statement === sumStatement || problem.statement === 'Add two numbers.'
+  const options = supportsRun ? compatibleSamples(config) : []
+  const sampleHint = !supportsRun
+    ? 'Staging supports running and submitting the synthetic sum assignment only.'
+    : options.length === 0
+      ? 'No supported sample fits this starter code. Ask your lecturer for a revision with a compatible template or an empty starter.'
+      : ''
   const [drafts, setDrafts] = useState(initial.edits)
   const edits = drafts[language] ?? {}
   const [input, setInput] = useState('2 3')
@@ -209,7 +216,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     } catch (cause) {
       if (signal.aborted) return
       if (cause instanceof ApiError && cause.code === 'SYNTHETIC_SAMPLE_REQUIRED')
-        setError('Only supported synthetic samples are accepted. Load a compatible sample.')
+        setError(sampleHint || 'Only supported synthetic samples are accepted. Load a compatible sample.')
       else if (cause instanceof ApiError && cause.code === 'WINDOW_CLOSED') setOpen(false)
       else if (submit && (!(cause instanceof ApiError) || ![400, 422, 429].includes(cause.status))) setUncertain(true)
       else if (!submit && cause instanceof ApiError)
@@ -263,13 +270,12 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         <button className="button button-secondary" onClick={() => {
           if (window.confirm('Reset this ' + labels[language] + ' draft? Your changes will be lost.')) update({})
         }}>Reset code</button>
-        {samples[language].map((text, i) => {
-          let sample: Record<number, string>
-          try { sample = sourceEdits(config, text) } catch { return null }
-          return <button key={i} className="button button-secondary" onClick={() => update(sample)}>
-            Load sample {String.fromCharCode(65 + i)}
+        {options.map(({ index, edits }) => (
+          <button key={index} className="button button-secondary" onClick={() => update(edits)}>
+            Load sample {String.fromCharCode(65 + index)}
           </button>
-        })}
+        ))}
+        {sampleHint && <p role="status">{sampleHint}</p>}
         <label className="button button-secondary solution-import">Load file
           <input type="file" aria-label="Load file into editor (UTF-8, up to 256 KiB)" accept={extension(config)} onChange={event => {
             const file = event.target.files?.[0]

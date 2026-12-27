@@ -174,7 +174,7 @@ async function studentEndpoint(ctx, d) {
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id()
   const insert = q(
-    'INSERT INTO submissions VALUES(?,?,?,?,?,?,?,unixepoch())',
+    'INSERT INTO submissions(id,delivery_id,student_id,revision_id,language,source_code,source_sha256,accepted_at) VALUES(?,?,?,?,?,?,?,unixepoch())',
     sid,
     d.id,
     user.id,
