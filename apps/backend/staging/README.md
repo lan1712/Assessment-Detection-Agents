@@ -188,3 +188,15 @@ only supported inputs for these Mock results.
     node --test tests/integration/staging-v14.test.mjs tests/integration/staging-browser.test.mjs apps/backend/staging/auth.test.mjs apps/web/tests/auth-api.test.mjs apps/backend/staging/gemini105.test.mjs
 
 Independent reviewer pending. Suggested reviewer: TV5 (Điểu Đình).
+
+### Regrade a revoked synthetic result
+
+After applying `0003-regrade-revoked.sql` to the target D1, a Lecturer can choose
+**Regrade**, or **Chấm lại** in the staging UI, on a revoked result with eligible
+mock evidence. The API is `POST /api/v2/deliveries/:id/submissions/:id/regrade`
+with the gradebook revision and an idempotency key. The Worker reuses the
+frozen submission and batch similarity evidence, records a new job generation,
+and replaces the evaluation in one D1 transaction. The decision history stays
+intact and a Lecturer must publish the result manually. This action is scoped
+to the synthetic simulator. Until the migration is applied, the action is hidden
+and its API rejects requests.

@@ -1,6 +1,6 @@
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
 import { dispatchGrade, reserveGrades } from './native-grade.mjs'
-import { processBatch } from './simulation.mjs'
+import { processBatch, resimulateSubmission } from './simulation.mjs'
 const summary = (b) => ({
   delivery_id: b.delivery_id,
   batch_id: b.id,
@@ -125,6 +125,9 @@ const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.studen
  e.proposed_cents,e.held,e.risk,e.ready,e.ai_feedback,p.final_cents,p.teacher_feedback,p.decision,
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
  sc.availability,sc.reason,f.batch_id,
+ (EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='guard_revoked_evaluation')
+   AND sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
+   AND NOT EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND provider IS NOT 'MOCK')) mock_evidence,
  (SELECT max(percent_bp) FROM pairs WHERE left_id=s.id OR right_id=s.id) AS similarity,
  EXISTS(SELECT 1 FROM waiting_deadline WHERE submission_id=s.id) waiting,
  EXISTS(SELECT 1 FROM publication_candidates WHERE submission_id=s.id) due,
@@ -148,7 +151,9 @@ const published = (r) => ({
   ai_feedback: r.ai_feedback,
   ...(r.teacher_feedback != null ? { teacher_feedback: r.teacher_feedback } : {}),
 })
-const revision = (r) => (r.last_revision == null ? (r.base_revision ?? 0) : r.last_revision + 1)
+const revision = (r) => Math.max(r.base_revision ?? 0, (r.last_revision ?? -1) + 1)
+const canRegrade = (r) => !r.decision && r.last_revision != null && r.mock_evidence &&
+  (r.availability === 'AVAILABLE' || r.reason === 'NO_PEER')
 export async function board(ctx, d) {
   const { op, parts, one, all, user, save, q, body: b } = ctx
   if (op === 'GET /deliveries/:id/result/me') {
@@ -184,6 +189,7 @@ export async function board(ctx, d) {
         status: state(r),
         revision: revision(r),
         held: !!r.held,
+        can_regrade: !!canRegrade(r),
         risk: r.risk ?? null,
         reason: r.reason ?? undefined,
         blocker_code: r.failure ? blocker(r.failure) : undefined,
@@ -227,6 +233,21 @@ export async function board(ctx, d) {
     return json(rows.map((x) => ({ ...x, evidence_lines: JSON.parse(x.evidence_lines) })))
   }
   check(b.revision === revision(r), 'STALE_PREVIEW', 409)
+  if (op === 'POST /deliveries/:id/submissions/:id/regrade') {
+    fields(b, 'revision')
+    check(canRegrade(r), 'REGRADE_UNAVAILABLE', 409)
+    const generation = 1 + (await one('SELECT max(generation) n FROM jobs WHERE submission_id=?', sid)).n
+    const nextRevision = b.revision + 1
+    const writes = await resimulateSubmission(ctx, sid, generation, nextRevision)
+    check(writes.length > 0, 'INCOMPLETE_EVIDENCE', 409)
+    return save([
+      q(`UPDATE evaluations SET ready=0,revision=CASE WHEN revision=? AND
+        (SELECT revision FROM decisions WHERE submission_id=? ORDER BY revision DESC LIMIT 1)=?
+        THEN ? END WHERE submission_id=?`, r.base_revision, sid, r.last_revision, nextRevision, sid),
+      q('DELETE FROM viva WHERE submission_id=?', sid),
+      ...writes,
+    ], { status: 'PENDING_REVIEW', revision: nextRevision, generation }, 200, sid)
+  }
   if (op === 'POST /deliveries/:id/submissions/:id/hold') {
     fields(b, 'revision hold')
     check(typeof b.hold === 'boolean' && r.last_revision === null && r.ready, 'INCOMPLETE_EVIDENCE', 409)

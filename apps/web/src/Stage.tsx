@@ -23,6 +23,7 @@ type Score = {
   language: string
   revision: number
   held: boolean
+  can_regrade?: boolean
   proposed_score?: number
   final_score?: number
   risk?: string
@@ -519,6 +520,13 @@ function Review({ row, path, reload }: { row: Score; path: string; reload: () =>
               >
                 {row.held ? 'Gỡ giữ' : 'Giữ điểm'}
               </Action>
+            )}
+            {row.can_regrade && (
+              <Action secondary run={async () => {
+                if (!confirm('Chấm lại bài đã thu hồi? Điểm vẫn chờ giảng viên công bố.')) return
+                await call(sub + '/regrade', { revision: row.revision })
+                reload()
+              }}>Chấm lại</Action>
             )}
             {!published && (
               <Action disabled={row.held || (high && (!hasEvidence || !verified))} run={() => review('KEEP')}>

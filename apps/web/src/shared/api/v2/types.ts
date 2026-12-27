@@ -67,6 +67,7 @@ export type Review = { revision: number } & (
 )
 export type ReviewResult = Published | { status: 'REVOKED' }
 export type GradebookRow = {
+  can_regrade?: boolean
   submission_id: string; language: Language; revision: number
   student_id: string; student_code: string; held: boolean
   proposed_score?: number; risk?: 'low' | 'medium' | 'high' | null

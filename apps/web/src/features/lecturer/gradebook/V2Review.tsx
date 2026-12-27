@@ -198,6 +198,13 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high }:
       </>}
       {blocked && !revoking && (!published || editable) && <p role="status">{blocked}</p>}
       <div className="v2-actions">
+        {row.can_regrade && <button className="button button-secondary" onClick={() => action.run(async () => {
+          if (!window.confirm('Regrade this submission? The score will remain unpublished until review.')) return
+          const result = await api.regrade(delivery, row.submission_id, row.revision, crypto.randomUUID())
+          if (result?.status !== 'PENDING_REVIEW' || !Number.isInteger(result.revision) || result.revision <= row.revision)
+            throw new InputError('Regrade not confirmed. Refresh the gradebook and try again.')
+          if (mounted.current) refresh('Regraded. The score is pending review.')
+        })}>Regrade submission</button>}
         {holdAllowed && <button className="button button-secondary" onClick={() => action.run(() => write('hold'))}>
           {row.held ? 'Release hold' : 'Hold score'}
         </button>}

@@ -68,60 +68,91 @@ export async function processBatch(ctx, batch) {
         ),
       )
     }
-    for (const r of group) {
-      const sid = r.submission_id,
-        i = variant(r.statement, lang, r.source_code)
-      const risk = solo ? null : duplicates.has(sid) ? 'high' : ['low', 'medium', 'high'][i]
-      const pass = i >= 0 && (await hash(r.source_code)) === r.source_sha256
-      const stages = pass
-        ? ['JUDGE', 'STATIC', 'ASSESS', ...(risk === 'high' ? ['VIVA'] : [])]
-        : ['JUDGE']
-      const ranges = evidenceBySubmission.get(sid) ?? []
-      const missingViva = risk === 'high' && !ranges.length
-      for (const stage of stages) {
-        const ok = pass && !(stage === 'VIVA' && missingViva)
-        const evidence = JSON.stringify({
-          stage,
-          source: r.source_sha256,
-          batch: batch.id,
-          simulation: true,
-        })
-        ops.push(
-          q(
-            `INSERT INTO jobs(id,job_key,generation,stage,submission_id,state,available_at,attempts,max_attempts,provider,result_hash,error_code,evidence_json)
-        VALUES(?,?,1,?,?,?,unixepoch(),1,1,'MOCK',?,?,?)`,
-            id(),
-            stage + ':' + sid,
-            stage,
-            sid,
-            ok ? 'SUCCEEDED' : 'BLOCKED',
-            ok ? await hash(evidence) : null,
-            ok ? null : pass ? 'INVALID_EVIDENCE' : 'SYNTHETIC_SAMPLE_REQUIRED',
-            evidence,
-          ),
-        )
-      }
-      if (!pass || missingViva) continue
-      ops.push(
-        q(
-          `INSERT INTO evaluations
-           (submission_id,revision,proposed_cents,risk,ai_feedback,breakdown_json,evidence_hash,ready,held)
-           VALUES(?,0,1000,?,?,'[]',?,1,0)`,
-          sid,
-          risk,
-          'MOCK · Mẫu cộng hai số. Điểm mô phỏng, chưa chạy mã.',
-          await hash(batch.snapshot_hash + sid),
-        ),
-      )
-      if (risk === 'high') {
-        for (const [j, [question, answer]] of [
-          [`Dòng ${ranges[0].from_line} xuất giá trị nào?`, 'Tổng của hai số nguyên đã đọc.'],
-          [`Nếu nhập -3 và 5, dòng ${ranges[0].from_line} in gì? Giải thích.`, 'In 2 vì -3 + 5 = 2.'],
-        ].entries())
-          ops.push(q('INSERT INTO viva VALUES(?,?,?,?,?)', sid, j + 1, question, answer, JSON.stringify(ranges)))
-      }
-    }
+    for (const row of group)
+      ops.push(...await simulateSubmission(q, batch, row, solo, duplicates.has(row.submission_id), evidenceBySubmission.get(row.submission_id) ?? []))
   }
   // Unique job keys and the atomic batch fence overlapping scheduled calls.
   if (ops.length) await db.batch(ops)
+}
+
+async function simulateSubmission(q, batch, r, solo, duplicate, ranges, generation = 1, revision = 0) {
+  const ops = []
+  const lang = r.language
+  const sid = r.submission_id,
+    i = variant(r.statement, lang, r.source_code)
+  const risk = solo ? null : duplicate ? 'high' : ['low', 'medium', 'high'][i]
+  const pass = i >= 0 && (await hash(r.source_code)) === r.source_sha256
+  if (generation > 1 && !pass) return []
+  const stages = pass
+    ? ['JUDGE', 'STATIC', 'ASSESS', ...(risk === 'high' ? ['VIVA'] : [])]
+    : ['JUDGE']
+  const missingViva = risk === 'high' && !ranges.length
+  for (const stage of stages) {
+    const ok = pass && !(stage === 'VIVA' && missingViva)
+    const evidence = JSON.stringify({
+      stage,
+      source: r.source_sha256,
+      batch: batch.id,
+      simulation: true,
+      ...(generation > 1 && { generation }),
+    })
+    ops.push(
+      q(
+        `INSERT INTO jobs(id,job_key,generation,stage,submission_id,state,available_at,attempts,max_attempts,provider,result_hash,error_code,evidence_json)
+    VALUES(?,?,?,?,?,?,unixepoch(),1,1,'MOCK',?,?,?)`,
+        id(),
+        stage + ':' + sid,
+        generation,
+        stage,
+        sid,
+        ok ? 'SUCCEEDED' : 'BLOCKED',
+        ok ? await hash(evidence) : null,
+        ok ? null : pass ? 'INVALID_EVIDENCE' : 'SYNTHETIC_SAMPLE_REQUIRED',
+        evidence,
+      ),
+    )
+  }
+  if (!pass || missingViva) return generation > 1 ? [] : ops
+  ops.push(
+    q(
+      `INSERT INTO evaluations
+       (submission_id,revision,proposed_cents,risk,ai_feedback,breakdown_json,evidence_hash,ready,held)
+       VALUES(?,?,1000,?,?,'[]',?,1,0)
+       ON CONFLICT(submission_id) DO UPDATE SET revision=excluded.revision,proposed_cents=excluded.proposed_cents,
+         risk=excluded.risk,ai_feedback=excluded.ai_feedback,breakdown_json=excluded.breakdown_json,
+         evidence_hash=excluded.evidence_hash,ready=excluded.ready`,
+      sid,
+      revision,
+      risk,
+      'MOCK · Mẫu cộng hai số. Điểm mô phỏng, chưa chạy mã.',
+      await hash(batch.snapshot_hash + sid + (generation > 1 ? ':' + generation : '')),
+    ),
+  )
+  if (risk === 'high') {
+    for (const [j, [question, answer]] of [
+      [`Dòng ${ranges[0].from_line} xuất giá trị nào?`, 'Tổng của hai số nguyên đã đọc.'],
+      [`Nếu nhập -3 và 5, dòng ${ranges[0].from_line} in gì? Giải thích.`, 'In 2 vì -3 + 5 = 2.'],
+    ].entries())
+      ops.push(q('INSERT INTO viva VALUES(?,?,?,?,?)', sid, j + 1, question, answer, JSON.stringify(ranges)))
+  }
+  return ops
+}
+
+export async function resimulateSubmission(ctx, sid, generation, revision) {
+  const { q, one, all } = ctx
+  const row = await one(
+    `SELECT f.*,b.snapshot_hash,s.source_code,r.statement FROM frozen f JOIN batches b ON b.id=f.batch_id
+      JOIN submissions s ON s.id=f.submission_id JOIN revisions r ON r.id=s.revision_id WHERE s.id=?`, sid,
+  )
+  if (!row) return []
+  const peers = await all(
+    `SELECT s.source_code,r.statement FROM frozen f JOIN submissions s ON s.id=f.submission_id
+      JOIN revisions r ON r.id=s.revision_id WHERE f.batch_id=? AND f.language=? AND s.id<>?`,
+    row.batch_id, row.language, sid,
+  )
+  const duplicate = peers.some(peer => normalize(peer.source_code) === normalize(row.source_code))
+  const ranges = peers.some(peer => matchedCalculation(peer, row.language).length)
+    ? matchedCalculation(row, row.language) : []
+  return simulateSubmission(q, { id: row.batch_id, snapshot_hash: row.snapshot_hash }, row,
+    peers.length === 0, duplicate, ranges, generation, revision)
 }
