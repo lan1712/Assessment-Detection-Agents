@@ -1,5 +1,7 @@
 # Codentity AI
 
+Codentity AI hỗ trợ giảng viên giao bài lập trình Python và C++, theo dõi quá trình chấm, xem kết quả phân tích tương đồng và quyết định công bố điểm. Sinh viên nộp bài và xem điểm, nhận xét sau khi kết quả được công bố.
+
 ## Các thành phần chính
 
 | Thành phần | Chức năng | Hướng dẫn |
@@ -12,15 +14,15 @@
 
 **Thư mục hỗ trợ** · [Hợp đồng API](contracts/) · [Dataset và đánh giá](research/) · [Hạ tầng](infra/) · [Kiểm thử liên module](tests/)
 
-## Bắt đầu
-1. Nhận GitHub Issue W23 và Lite Pack riêng từ trưởng nhóm qua kênh được phép.
-2. Đọc hai file 00_BAT_DAU_TAI_DAY.md và 01_REQUIREMENTS_TRONG_TAM.md trong pack; đọc README và AGENTS.md của module.
-3. Sau khi scaffold được review/merge, clone repo một lần hoặc cập nhật main: `git switch main`, `git pull --ff-only origin main`. Tạo branch `feature-w23-tvX-<task>` (thay X và task bằng ID thực).
-4. Kiểm tra Node 24, Python 3.12, Git và AI DevKit hiện có. Không re-init cấu hình. Exact pins và quyền cài đặt cần review. Root npm lock chỉ khóa workspace links, chưa có dependency ứng dụng; `npm ci` chỉ dùng trên Node24 đã duyệt.
-5. Review, setup và synthetic fixtures làm song song. Chỉ code PoC sau khi có phạm vi thử nghiệm được phép. Báo blocker ngay; không chờ service thật, dùng mock rõ ràng.
-6. Khi được phép push, chỉ push thay đổi công khai an toàn lên feature branch; mở PR, đính kèm test evidence và yêu cầu reviewer khác. Không tự merge main.
+## Tuần 7 · Tích hợp và nghiệm thu v1.4
 
-## Trạng thái tại thời điểm tạo scaffold (tuần 2–3)
-G0 OPEN. Đây là cấu trúc thư mục và configuration mẫu, không có business implementation, active workflow, runtime, migration hay deployment. Không có lệnh build/test ứng dụng ở root vì chưa có mã ứng dụng. Tài liệu và schemas/fixtures có kiểm soát vẫn ở Lite Pack nội bộ; chỉ đưa artifact cụ thể vào Git sau khi có quyền công bố. Giữ nguyên Documents và AI DevKit hiện có. Không đăng secrets, dữ liệu sinh viên, raw provider traces hay tài liệu nội bộ. Không chạy untrusted code, gọi paid/live provider hoặc deploy.
+- **Worker và D1 trên Cloudflare staging.** Đã kiểm tra công bố và thu hồi điểm, quyền xem kết quả sau F5 và điều kiện AUTO. Trên môi trường cô lập, nhóm đã kiểm tra khôi phục D1 và xác nhận bài đủ điều kiện chỉ được công bố một lần khi Cron chạy bù. [Biên bản kiểm thử #114](https://github.com/lan1712/Assessment-Detection-Agents/issues/114)
+- **Native Judge.** Luồng chạy bài trong sandbox đã được nghiệm thu trên staging với dữ liệu synthetic, gồm các ca timeout, giới hạn bộ nhớ và phục hồi sau lỗi. [Nghiệm thu #108](https://github.com/lan1712/Assessment-Detection-Agents/issues/108#issuecomment-8056681823)
+- **AI Harness.** Trong lượt demo local, Gemini thật đã sinh hai câu vấn đáp cho bài có mức rủi ro cao. Judge, Static và Similarity dùng mock trong lượt này. [Kết quả demo local](https://github.com/lan1712/Assessment-Detection-Agents/issues/114#issuecomment-8099025166)
+- **Còn chờ nghiệm thu.** Cần kiểm chứng luồng chấm lại qua UI/API sau khi thu hồi điểm và tổng duyệt độc lập từ môi trường sạch với hai lớp, cả Python và C++. [Checklist AC13](https://github.com/lan1712/Assessment-Detection-Agents/issues/114)
 
-Tuần 2–3: demo từng module ngày 11/12/2026, P1 tùy thời gian tới 13/12/2026.
+## Bắt đầu làm việc
+
+Mở README của module phụ trách trong bảng trên để xem cách thiết lập và chạy thử. Nếu làm việc với Worker và D1, bắt đầu từ [hướng dẫn staging](apps/backend/staging/README.md). Quy tắc công bố điểm và thu hồi nằm trong [đặc tả Review 05](docs/v1.4/review05/09-Publication.md).
+
+Các lượt kiểm thử dùng dữ liệu synthetic. Khi ghi kết quả lên issue, ghi rõ commit, môi trường, dịch vụ thật hoặc mock và kết quả quan sát được.
