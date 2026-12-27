@@ -32,3 +32,20 @@ test('a revoked synthetic score can be regraded once per revision and stays unpu
   assert.equal(s.db.prepare('SELECT count(*) n FROM decisions WHERE submission_id=?').get(f.submission).n, 2)
   assert.equal((await teacher('/review', { decision: 'KEEP', revision: 3, viva_confirmed: false })).status, 200)
 })
+
+test('regrade stays disabled until the isolated database receives its migration', async (t) => {
+  const s = setup({ entrypoint: worker, regradeMigration: false })
+  t.after(s.close)
+  const f = await gradedFixture(s, { simulatorSamples: true })
+  const delivery = '/deliveries/' + f.delivery
+  const path = delivery + '/submissions/' + f.submission
+  const teacher = (route, body) => s.call('teacher', path + route, { method: 'POST', body })
+  assert.equal((await teacher('/review', { decision: 'KEEP', revision: 0, viva_confirmed: false })).status, 200)
+  assert.equal((await teacher('/review', { decision: 'REVOKE', revision: 1, private_reason: 'Synthetic QA' })).status, 200)
+  const gradebook = await s.call('teacher', delivery + '/gradebook')
+  assert.equal(gradebook.body.find(row => row.submission_id === f.submission).can_regrade, false)
+  const disabled = await teacher('/regrade', { revision: 2 })
+  assert.equal(disabled.status, 409)
+  assert.equal(disabled.body.code, 'REGRADE_UNAVAILABLE')
+  assert.deepEqual((await s.call('alice', delivery + '/result/me')).body, { status: 'PENDING_REVIEW' })
+})

@@ -125,7 +125,8 @@ const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.studen
  e.proposed_cents,e.held,e.risk,e.ready,e.ai_feedback,p.final_cents,p.teacher_feedback,p.decision,
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
  sc.availability,sc.reason,f.batch_id,
- (sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
+ (EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='guard_revoked_evaluation')
+   AND sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
    AND NOT EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND provider IS NOT 'MOCK')) mock_evidence,
  (SELECT max(percent_bp) FROM pairs WHERE left_id=s.id OR right_id=s.id) AS similarity,
  EXISTS(SELECT 1 FROM waiting_deadline WHERE submission_id=s.id) waiting,

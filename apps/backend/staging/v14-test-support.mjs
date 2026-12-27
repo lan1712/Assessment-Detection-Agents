@@ -11,14 +11,14 @@ const reviewDir = process.env.REVIEW05_DIR
 if (!reviewDir) throw new Error('Set REVIEW05_DIR to the authorized local Review05 directory.')
 const schema = readFileSync(resolve(reviewDir, 'schema.sql'), 'utf8')
 
-function setup({realClock=false, entrypoint=worker}={}) {
+function setup({realClock=false, entrypoint=worker, regradeMigration=true}={}) {
   const db = new DatabaseSync(':memory:')
   let clock=Math.floor(Date.now()/1000)
   if (!realClock) db.function('unixepoch',()=>clock)
   db.exec('PRAGMA foreign_keys=ON')
   db.exec(schema)
   db.exec(readFileSync(new URL('./migrations/0002-test-verifications.sql', import.meta.url),'utf8'))
-  db.exec(readFileSync(new URL('./migrations/0003-regrade-revoked.sql', import.meta.url),'utf8'))
+  if (regradeMigration) db.exec(readFileSync(new URL('./migrations/0003-regrade-revoked.sql', import.meta.url),'utf8'))
   const DB = {
     prepare(sql) {
       const statement = args => ({

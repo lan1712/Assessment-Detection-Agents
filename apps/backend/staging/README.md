@@ -198,4 +198,5 @@ with the gradebook revision and an idempotency key. The Worker reuses the
 frozen submission and batch similarity evidence, records a new job generation,
 and replaces the evaluation in one D1 transaction. The decision history stays
 intact and a Lecturer must publish the result manually. This action is scoped
-to the synthetic simulator.
+to the synthetic simulator. Until the migration is applied, the action is hidden
+and its API rejects requests.

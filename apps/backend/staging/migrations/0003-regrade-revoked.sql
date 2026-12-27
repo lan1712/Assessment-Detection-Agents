@@ -24,7 +24,7 @@ CREATE TRIGGER review_guard BEFORE INSERT ON decisions BEGIN
  THEN RAISE(ABORT,'REVIEW_BLOCKED') END;
 END;
 DROP TRIGGER no_late_hold;
-CREATE TRIGGER no_late_hold BEFORE UPDATE ON evaluations
+CREATE TRIGGER guard_revoked_evaluation BEFORE UPDATE ON evaluations
 WHEN EXISTS(SELECT 1 FROM decisions WHERE submission_id=OLD.submission_id)
  AND (NEW.held<>OLD.held OR (SELECT decision FROM decisions WHERE submission_id=OLD.submission_id ORDER BY revision DESC LIMIT 1)<>'REVOKE')
 BEGIN SELECT RAISE(ABORT,'ALREADY_PUBLISHED'); END;
