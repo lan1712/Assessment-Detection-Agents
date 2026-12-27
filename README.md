@@ -1,6 +1,16 @@
-# Codentity AI — Project Scaffold v2 (Week 2–3)
+# Codentity AI
 
-Khung monorepo REVIEW; chưa phải ứng dụng chạy được và không phải phê duyệt triển khai.
+## Các thành phần chính
+
+| Thành phần | Chức năng | Hướng dẫn |
+|---|---|---|
+| [Backend](apps/backend/) | Core API và Worker xử lý tác vụ | [README Backend](apps/backend/README.md) |
+| [Frontend](apps/web/) | Giao diện dành cho giảng viên và sinh viên | [README Frontend](apps/web/README.md) |
+| [AI Harness](services/ai-harness/) | Dịch vụ Python đánh giá bài nộp và sinh câu hỏi vấn đáp | [README AI Harness](services/ai-harness/README.md) |
+| [Judge](services/judge/) | Chạy bài nộp trong sandbox và phân tích tĩnh | [README Judge](services/judge/README.md) |
+| [Tài liệu](docs/) | Tài liệu kỹ thuật theo phiên bản | [Review 05](docs/v1.4/review05/README.md) |
+
+**Thư mục hỗ trợ** · [Hợp đồng API](contracts/) · [Dataset và đánh giá](research/) · [Hạ tầng](infra/) · [Kiểm thử liên module](tests/)
 
 ## Bắt đầu
 1. Nhận GitHub Issue W23 và Lite Pack riêng từ trưởng nhóm qua kênh được phép.
@@ -10,19 +20,7 @@ Khung monorepo REVIEW; chưa phải ứng dụng chạy được và không ph�
 5. Review, setup và synthetic fixtures làm song song. Chỉ code PoC sau khi có phạm vi thử nghiệm được phép. Báo blocker ngay; không chờ service thật, dùng mock rõ ràng.
 6. Khi được phép push, chỉ push thay đổi công khai an toàn lên feature branch; mở PR, đính kèm test evidence và yêu cầu reviewer khác. Không tự merge main.
 
-## Workspace
-| Path | Module |
-|---|---|
-| apps/web | Frontend |
-| apps/backend | Core API và worker (một package, hai entrypoints) |
-| services/judge | Judge và Static Analysis |
-| services/ai-harness | AI Harness |
-| research | Synthetic dataset và evaluation |
-| contracts | Nơi đặt contract đã có quyền công bố |
-| infra | Local infrastructure review |
-| tests | Cross-module tests |
-
-## Review status
+## Trạng thái tại thời điểm tạo scaffold (tuần 2–3)
 G0 OPEN. Đây là cấu trúc thư mục và configuration mẫu, không có business implementation, active workflow, runtime, migration hay deployment. Không có lệnh build/test ứng dụng ở root vì chưa có mã ứng dụng. Tài liệu và schemas/fixtures có kiểm soát vẫn ở Lite Pack nội bộ; chỉ đưa artifact cụ thể vào Git sau khi có quyền công bố. Giữ nguyên Documents và AI DevKit hiện có. Không đăng secrets, dữ liệu sinh viên, raw provider traces hay tài liệu nội bộ. Không chạy untrusted code, gọi paid/live provider hoặc deploy.
 
 Tuần 2–3: demo từng module ngày 11/12/2026, P1 tùy thời gian tới 13/12/2026.
