@@ -13,6 +13,7 @@ import { RubricEditor } from '../../../../mocks/AssignmentGrading.tsx'
 import { statement as sumStatement } from '../../../../../../../contracts/staging-samples.mjs'
 import { draftBody, draftDetails, type Starter } from './model.ts'
 import { useAction } from './requests.ts'
+import { matchingRubricTemplate, rubricTemplates } from './rubricTemplates.ts'
 
 const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
 const ProblemEditor = lazy(() => import('../../../../shared/components/problem-editor/ProblemEditor.tsx'))
@@ -23,6 +24,7 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const [restored] = useState(store.read)
   const [form, setDraft] = useState(() => restored ?? blankDraft())
   const { title, statement, richHtml, rubric, options } = form
+  const rubricTemplate = matchingRubricTemplate(rubric)
   const [failed, setFailed] = useState(false)
   const [savedId, setSavedId] = useState('')
   const [generation, resetEditors] = useState(0)
@@ -71,6 +73,12 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   }, [savedId, navigate])
   function update(language: Language, change: Partial<Starter & { enabled: boolean }>) {
     setForm(prev => ({ ...prev, options: prev.options.map(o => o.language === language ? { ...o, ...change } : o) }))
+  }
+  function applyRubricTemplate(id: string) {
+    const template = rubricTemplates.find(item => item.id === id)
+    if (!template || template === rubricTemplate) return
+    if (!rubricTemplate && !window.confirm('Replace your edited criteria with this rubric template?')) return
+    setForm(prev => ({ ...prev, rubric: template.rows.map(row => ({ ...row })) }))
   }
   return <>
     <PageHeader eyebrow="Lecturer workspace" title="Create assignment"
@@ -158,6 +166,13 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
           })}</div>
         </Panel>
         </> : <Panel title="Rubric" description="Up to 12 criteria, totaling 10 points.">
+          <div className="field">
+            <label htmlFor="rubric-template">Rubric template</label>
+            <select id="rubric-template" value={rubricTemplate?.id ?? ''} onChange={event => applyRubricTemplate(event.target.value)}>
+              <option value="" disabled>Custom rubric</option>
+              {rubricTemplates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
+            </select>
+          </div>
           <RubricEditor rows={rubric} maxRows={12} onChange={rubric => setForm({ ...form, rubric })} />
         </Panel>}
         {error && <p ref={errorRef} role="alert" className="field-error">{error}</p>}
