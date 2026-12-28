@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
 import { act, createElement as h } from 'react'
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router'
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router'
 
 const dom = new JSDOM('<main></main>', { url: 'http://localhost/', pretendToBeVisual: true })
 const { window } = dom
@@ -13,8 +13,10 @@ window.HTMLElement.prototype.scrollIntoView = () => {}
 window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
 window.HTMLDialogElement.prototype.close = function () { this.open = false }
 const { createRoot } = await import('react-dom/client')
-const vite = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, watch: null } })
+const vite = await createServer({ configFile: false, envDir: false,
+  define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') }, server: { middlewareMode: true, hmr: false, watch: null } })
 after(async () => { await vite.close(); window.close() })
+const { createV2Client } = await vite.ssrLoadModule('/src/shared/api/v2/client.ts')
 const { V2Overview } = await vite.ssrLoadModule('/src/app/V2Overview.tsx')
 const { default: Classes } = await vite.ssrLoadModule('/src/features/classes/V2Classes.tsx')
 
@@ -70,19 +72,208 @@ async function mount(t, { size = 100, count = 100, mobile = false, url = '/lectu
       return { affected: 1 }
     },
   }
+  return { calls, rooms, writes, ...await renderDirectory(t, api, [url]) }
+}
+
+async function renderDirectory(t, api, entries) {
   const root = createRoot(document.querySelector('main'))
   t.after(async () => { await act(async () => root.unmount()) })
   const props = { api, role: 'lecturer' }
-  let location
+  let location, navigate
   function ReadLocation() {
     location = useLocation()
+    navigate = useNavigate()
     return null
   }
-  await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(ReadLocation), h(Routes, null,
+  await act(async () => root.render(h(MemoryRouter, { initialEntries: entries }, h(ReadLocation), h(Routes, null,
     h(Route, { path: '/lecturer', element: h(V2Overview, props) }),
     h(Route, { path: '/lecturer/classes', element: h(Classes, props) })))))
-  return { calls, rooms, writes, location: () => location }
+  return { location: () => location, go: to => act(async () => { navigate(to) }) }
 }
+
+const directory = '/lecturer/classes'
+const first = { id: crypto.randomUUID(), name: 'Algorithms' }
+const second = { id: crypto.randomUUID(), name: 'Databases' }
+const openClass = room => directory + '?class=' + room.id
+
+// Hold only the write response. The v2 client owns invalidation and saved-class events.
+async function pendingClassSave(t, method, { mobile = false, entries = ['/lecturer', directory] } = {}) {
+  window.matchMedia = () => ({ matches: mobile, addEventListener() {}, removeEventListener() {} })
+  const wait = Promise.withResolvers()
+  const calls = []
+  let rooms = [first, second]
+  const saved = { id: method === 'POST' ? crypto.randomUUID() : first.id, name: 'New name' }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const path = url.slice('/api/v2'.length)
+    calls.push(init.method + ' ' + path)
+    if (init.method === 'GET') return Response.json(path === '/classes' ? rooms : [])
+    const error = await wait.promise
+    if (error) return Response.json({ code: 'UNAVAILABLE' }, { status: 503 })
+    rooms = method === 'POST' ? [saved, ...rooms] : [saved, second]
+    return Response.json(saved, { status: method === 'POST' ? 201 : 200 })
+  })
+  const browser = await renderDirectory(t, createV2Client('synthetic'), entries)
+  if (method === 'POST') await click(button('Create class'))
+  else {
+    await click(button('Class options for ' + first.name))
+    await click(button('Rename class'))
+  }
+  await input(document.querySelector('dialog input'), saved.name)
+  const submit = document.querySelector('dialog button[type=submit]')
+  await act(async () => { submit.click(); submit.click() })
+  assert.deepEqual(calls.filter(c => !c.startsWith('GET ')),
+    [method === 'POST' ? 'POST /classes' : 'PATCH /classes/' + first.id])
+  assert.ok(submit.disabled)
+  return { ...browser, saved, calls, finish: error => act(async () => { wait.resolve(error) }) }
+}
+
+for (const method of ['POST', 'PATCH']) {
+  test(method + ' after Back updates Overview without navigating back into Classrooms', async t => {
+    const { go, location, calls, finish } = await pendingClassSave(t, method)
+    await go(-1)
+    const overview = location()
+    assert.equal(overview.pathname, '/lecturer')
+    await input(field(0), 'New name')
+    const start = calls.length
+    await finish()
+    assert.equal(location().key, overview.key)
+    assert.equal(location().pathname, '/lecturer')
+    assert.equal(field(0).value, 'New name')
+    assert.match(text(), /New name/)
+    assert.deepEqual(calls.slice(start), ['GET /classes'])
+    await go(1)
+    assert.equal(location().pathname, directory)
+    assert.equal(rows()[0].textContent, 'New name')
+    assert.equal(document.querySelector('.class-toast').textContent, '')
+  })
+
+  test(method + ' cannot replace the selected class or its search after navigation within Classrooms', async t => {
+    const { go, location, calls, finish } = await pendingClassSave(t, method)
+    await go(openClass(second))
+    const current = location()
+    await input(field(0), 'data')
+    const start = calls.length
+    await finish()
+    assert.equal(location().key, current.key)
+    assert.equal(location().search, '?class=' + second.id)
+    assert.equal(field(0).value, 'data')
+    assert.equal(document.querySelector('.directory-title h2').textContent, second.name)
+    assert.equal(document.querySelector('.class-toast').textContent, '')
+    assert.ok(!document.querySelector('dialog'))
+    await input(field(0), '')
+    assert.equal(rows()[0].textContent, 'New name')
+    assert.deepEqual(calls.slice(start), [])
+  })
+
+  test(method + ' still selects the saved class once when the original dialog is current', async t => {
+    const { calls, location, saved, finish } = await pendingClassSave(t, method)
+    const start = calls.length
+    await finish()
+    assert.equal(location().search, '?class=' + saved.id)
+    assert.equal(document.querySelector('.directory-title h2').textContent, saved.name)
+    assert.equal(document.querySelector('.class-toast').textContent, method === 'POST' ? 'Class created.' : 'Class renamed.')
+    assert.ok(!document.querySelector('dialog'))
+    assert.deepEqual(calls.slice(start), method === 'POST' ? ['GET /classes/' + saved.id + '/members'] : [])
+  })
+}
+
+test('a late create cannot select its roster after Back and Forward into a new create dialog', async t => {
+  const { go, calls, location, finish } = await pendingClassSave(t, 'POST')
+  await go(-1)
+  await go(1)
+  const current = location()
+  await click(button('Create class'))
+  const draft = document.querySelector('dialog input')
+  await input(draft, 'Still editing')
+  const start = calls.length
+  await finish()
+  assert.equal(location().key, current.key)
+  assert.equal(location().search, '')
+  assert.ok(draft.isConnected && !draft.disabled)
+  assert.equal(draft.value, 'Still editing')
+  assert.ok(document.activeElement === draft)
+  assert.equal(document.querySelector('.directory-title h2').textContent, first.name)
+  assert.equal(rows()[0].textContent, 'New name')
+  assert.deepEqual(calls.slice(start), [])
+})
+
+test('Back from mobile rename stays on the class list while the stored name updates', async t => {
+  const { go, location, calls, finish } = await pendingClassSave(t, 'PATCH', {
+    mobile: true, entries: [directory, openClass(first)],
+  })
+  await go(-1)
+  const start = calls.length
+  await finish()
+  assert.equal(location().search, '')
+  assert.equal(rows()[0].textContent, 'New name')
+  assert.ok(!document.querySelector('.directory-roster'))
+  assert.deepEqual(calls.slice(start), [])
+})
+
+test('Back from a filtered mobile rename returns focus to search if the focused class disappears', async t => {
+  const { go, location, calls, finish } = await pendingClassSave(t, 'PATCH', {
+    mobile: true, entries: [directory, { pathname: directory, search: '?class=' + first.id, state: { classFilter: 'Algo' } }],
+  })
+  await go(-1)
+  assert.ok(document.activeElement === rows()[0])
+  const start = calls.length
+  await finish()
+  assert.equal(location().search, '')
+  assert.equal(field(0).value, 'Algo')
+  assert.equal(rows().length, 0)
+  assert.ok(document.activeElement === field(0), 'keep keyboard focus in the class list')
+  assert.deepEqual(calls.slice(start), [])
+})
+
+test('a late error cannot put an error message in a new dialog or steal its focus', async t => {
+  const { go, finish, calls } = await pendingClassSave(t, 'PATCH')
+  await go(openClass(second))
+  await click(button('Create class'))
+  const draft = document.querySelector('dialog input')
+  await input(draft, 'Another class')
+  const start = calls.length
+  await finish(true)
+  assert.ok(document.activeElement === draft)
+  assert.equal(draft.value, 'Another class')
+  assert.equal(document.querySelector('dialog [role=alert]').textContent, '')
+  assert.equal(document.querySelector('.directory-title h2').textContent, second.name)
+  assert.deepEqual(calls.slice(start), [])
+})
+
+test('a late create does not auto-open a roster if the current filter previously had no matches', async t => {
+  const url = { pathname: directory, state: { classFilter: 'New name' } }
+  const { go, calls, finish, location } = await pendingClassSave(t, 'POST', { entries: ['/lecturer', url] })
+  await go(-1)
+  await go(1)
+  assert.equal(rows().length, 0)
+  button('Clear search').focus()
+  const start = calls.length
+  await finish()
+  assert.equal(rows().length, 1)
+  assert.equal(location().search, '')
+  assert.equal(field(0).value, 'New name')
+  assert.equal(rows()[0].getAttribute('aria-pressed'), 'false')
+  assert.ok(document.activeElement === field(0), 'restore focus when Clear search disappears')
+  assert.deepEqual(calls.slice(start), [])
+})
+
+test('navigating to the same class via a new history entry retires the original rename dialog', async t => {
+  const { go, location, calls, finish } = await pendingClassSave(t, 'PATCH', { entries: [openClass(first)] })
+  await go(openClass(first))
+  const current = location()
+  assert.ok(!document.querySelector('dialog'))
+  await click(button('Class options for ' + first.name))
+  await click(button('Rename class'))
+  const draft = document.querySelector('dialog input')
+  await input(draft, 'Another draft')
+  const start = calls.length
+  await finish()
+  assert.equal(location().key, current.key)
+  assert.ok(draft.isConnected)
+  assert.equal(draft.value, 'Another draft')
+  assert.ok(document.activeElement === draft)
+  assert.deepEqual(calls.slice(start), [])
+})
 
 test('overview searches every room, shows at most five and passes the filter to Manage classes', async t => {
   await mount(t, { url: '/lecturer' })

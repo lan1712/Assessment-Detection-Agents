@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { V2Client } from '../../app/workspace.ts'
 import type { Classroom, Member } from '../../shared/api/v2/types.ts'
 import { className, classroomError, studentCodes } from './classroom.ts'
@@ -26,6 +26,8 @@ const submitLabels = {
 }
 
 export function ClassDialog({ api, action, close, refresh, done }: Props) {
+  const { key } = useLocation()
+  const openedAt = useRef(key)
   const dialog = useRef<HTMLDialogElement>(null)
   const locked = useRef(false)
   const [mode, show] = useState<DialogAction>(action.kind)
@@ -50,6 +52,17 @@ export function ClassDialog({ api, action, close, refresh, done }: Props) {
     element.querySelector<HTMLElement>('input,textarea,[data-first]')?.focus()
   }, [mode])
 
+  // React Router can reuse the directory across history entries, even at the same URL.
+  useLayoutEffect(() => {
+    if (key !== openedAt.current) close()
+  }, [key, close])
+
+  function finish(message: string, saved?: Classroom) {
+    // The API has already notified its subscribers. Only this open dialog owns
+    // the toast, selection and navigation associated with the write.
+    if (dialog.current?.open) done(message, saved)
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (locked.current) return
@@ -59,20 +72,20 @@ export function ClassDialog({ api, action, close, refresh, done }: Props) {
     try {
       if (mode === 'create') {
         const created = await api.createClass({ name: className(name) }, crypto.randomUUID())
-        done('Class created.', created)
+        finish('Class created.', created)
       } else if (room && rename) {
         const updated = await api.editClass(room.id, { name: className(name) })
-        done('Class renamed.', updated)
+        finish('Class renamed.', updated)
       } else if (room && mode === 'invite') {
         const result = await api.issueJoinCode(room.id, crypto.randomUUID())
         setInvite(result.join_code)
         show('code')
       } else if (room && mode === 'add') {
         await api.editMembers(room.id, { action: 'ADD', student_codes: studentCodes(codes) }, crypto.randomUUID())
-        done('Class membership updated.')
+        finish('Class membership updated.')
       } else if (mode === 'remove' && action.kind === 'remove') {
         await api.editMembers(action.room.id, { action: 'REMOVE', student_codes: [action.member.student_code] }, crypto.randomUUID())
-        done('Student removed from this class.')
+        finish('Student removed from this class.')
       }
     } catch (cause) {
       setError(classroomError(cause, mode === 'invite' ? 'invite' : 'write'))

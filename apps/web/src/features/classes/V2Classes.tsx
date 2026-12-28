@@ -85,6 +85,7 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
   const list = useRef<HTMLElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const listScroll = useRef(0)
+  const focusedControl = useRef<Element | null>(null)
   const { index, matches } = useDirectory(rooms, search)
   const selected = params.get('class')
   // Only preselect on initial desktop entry. Filtering must never start a roster read.
@@ -97,13 +98,24 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
   const wasDetail = useRef(false)
 
   useEffect(() => api.onClassSaved(updated => {
+    focusedControl.current = list.current?.querySelector(':focus') ?? null
+    // Preserve the desktop selection, including an empty search result, when
+    // another dialog's save changes the first matching class.
+    if (selected === null && !phoneLayout) setLast(current => current ?? activeId ?? '')
     setRooms(list => {
       if (!list) return list
       return list.some(r => r.id === updated.id)
         ? list.map(r => r.id === updated.id ? updated : r)
         : [updated, ...list]
     })
-  }), [api])
+  }), [api, selected, activeId, phoneLayout])
+  useLayoutEffect(() => {
+    // A late save can remove a filtered row or the empty-state button.
+    const previous = focusedControl.current
+    focusedControl.current = null
+    if (previous && !previous.isConnected && document.activeElement === document.body && !list.current?.hidden)
+      list.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus({ preventScroll: true })
+  }, [rooms])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
