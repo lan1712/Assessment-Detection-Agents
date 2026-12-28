@@ -90,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const v2 = useMemo(() => workspace === 'v2' && session ? createV2Client(session.accessToken) : null, [session])
+  useLayoutEffect(() => v2?.cancelReads, [v2])
   const value = useMemo<AuthContextValue>(() => ({
     mode, workspace, v2,
     user: session?.user ?? null,

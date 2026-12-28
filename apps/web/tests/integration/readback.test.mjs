@@ -71,7 +71,11 @@ test('API v2 client and local Worker preserve saved revisions and individual rec
   await assert.rejects(add({ ...manual, input: '20 22' }), { code: 'LIMIT_REACHED' })
   const reread = await client('teacher').listTests(revision)
   assert.equal(reread.tests.length, 10)
-  assert.deepEqual(reread.tests.find(row => row.id === pub.id), { ...manual, ...pub, origin: 'MANUAL' })
+  // Sample checks can set verified without recording a lecturer verification.
+  const initialManualMetadata = {
+    origin: 'MANUAL', version: 1, verified_by: null, verified_at: null, verification_method: null,
+  }
+  assert.deepEqual(reread.tests.find(row => row.id === pub.id), { ...manual, ...pub, ...initialManualMetadata })
   await teacher.approveTests(revision, { test_ids: [pub.id, hidden.id] }, crypto.randomUUID())
   await assert.rejects(add(manual), { code: 'IMMUTABLE' })
   assert.equal((await teacher.getRevision(revision)).approved, true)
@@ -80,7 +84,9 @@ test('API v2 client and local Worker preserve saved revisions and individual rec
   const multi = { input: '2\n 3\n', expected_output: '6\n', visibility: 'PUBLIC' }
   const proposal = await teacher.createManualTest(custom.revision_id, multi, crypto.randomUUID())
   assert.equal(proposal.verified, false)
-  assert.deepEqual((await teacher.listTests(custom.revision_id)).tests, [{ ...multi, ...proposal, origin: 'MANUAL' }])
+  assert.deepEqual((await teacher.listTests(custom.revision_id)).tests, [
+    { ...multi, ...proposal, ...initialManualMetadata },
+  ])
   await assert.rejects(teacher.approveTests(custom.revision_id, { test_ids: [proposal.id] }, crypto.randomUUID()),
     { code: 'INVALID_TEST_SET' })
   await teacher.dropTest(custom.revision_id, proposal.id)
