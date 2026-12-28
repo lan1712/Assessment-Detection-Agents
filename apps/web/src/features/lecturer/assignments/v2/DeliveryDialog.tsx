@@ -1,0 +1,145 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
+import type { V2Client } from '../../../../app/workspace.ts'
+import { ApiError } from '../../../../shared/api/errors.ts'
+import type { Classroom, Delivery, Schedule } from '../../../../shared/api/v2/types.ts'
+import { formatDateTime } from '../../../../shared/display.ts'
+import { ClassModal } from '../../../classes/ClassModal.tsx'
+import { localDeadline } from '../../gradebook/grading.ts'
+import { InputError, schedule } from './model.ts'
+import { useAction, useList } from './requests.ts'
+
+type Props = {
+  api: V2Client
+  room: Classroom
+  revision: string
+  title: string
+  repeat: boolean
+  close: () => void
+  check: () => void
+  saved: (delivery: Delivery) => void
+}
+
+function localTime(offset: number) {
+  return localDeadline(new Date(Date.now() + offset).toISOString()).slice(0, 16)
+}
+
+function deliveryError(cause: unknown) {
+  if (cause instanceof ApiError) {
+    if (cause.code === 'NO_RECIPIENTS') return 'There are no recipients. Add students to this class before assigning.'
+    if (cause.status === 422) return 'Check that the class still has students, the assignment is approved and the deadline is valid.'
+    if (cause.status === 403) return 'You do not have permission to assign to this class.'
+    if (cause.code === 'SESSION_RENEWED') return 'Your session changed. Check current deliveries before assigning again.'
+    if (cause.status === 400) return 'Check the class, assignment and dates before trying again.'
+  }
+  return 'Could not confirm the delivery. Check existing deliveries before assigning again.'
+}
+
+export function DeliveryDialog({ api, room, revision, title, repeat, close, check, saved }: Props) {
+  const read = useCallback(async (signal: AbortSignal) => (await api.listMembers(room.id, signal)).length, [api, room.id])
+  const { value: count, error, reload } = useList(read)
+  const action = useAction()
+  const [start, setStart] = useState(() => localTime(0))
+  const [end, setEnd] = useState(() => localTime(7 * 86400000))
+  const [mode, setMode] = useState<Schedule['mode']>('MANUAL')
+  const [review, setReview] = useState(false)
+  const [invalid, setInvalid] = useState('')
+  const [failure, setFailure] = useState('')
+  const classroom = '/lecturer/classes?class=' + room.id
+  const [zone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+
+  useEffect(() => api.onMembersChange(room.id, () => {
+    setReview(false)
+    reload()
+  }), [api, room.id, reload])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!count || action.busy || failure) return
+    let times
+    try {
+      times = schedule(start, end)
+    } catch (cause) {
+      setReview(false)
+      setInvalid(cause instanceof InputError ? cause.message : 'Check the opening time and deadline.')
+      return
+    }
+    setInvalid('')
+    if (!review) {
+      setReview(true)
+      return
+    }
+    const body = { class_id: room.id, revision_id: revision, mode, ...times }
+    void action.run(async () => {
+      try {
+        const delivery = await api.createDelivery(body, crypto.randomUUID())
+        if (delivery.class_id !== room.id || delivery.revision_id !== revision) throw new Error()
+        saved(delivery)
+      } catch (cause) {
+        setFailure(deliveryError(cause))
+      }
+    })
+  }
+
+  const heading = failure ? 'Check delivery' : error ? 'Recipients unavailable'
+    : count === undefined ? 'Checking recipients' : count === 0 ? 'No recipients'
+    : review ? 'Review delivery' : 'Assign to class'
+  return <ClassModal title={heading} busy={action.busy} close={failure ? check : close}>
+    {failure ? <div className="delivery-feedback">
+      <p role="alert">{failure}</p>
+      <div className="class-dialog-actions">
+        <Link className="text-link" to={classroom}>View students</Link>
+        <button type="button" data-initial className="button button-primary" onClick={check}>Check deliveries</button>
+      </div>
+    </div> : error ? <div className="delivery-feedback">
+      <p role="alert">Could not check recipients. {error}</p>
+      <button type="button" data-initial className="button button-secondary" onClick={reload}>Retry</button>
+    </div> : count === undefined ? <p role="status">Checking class members…</p>
+    : count === 0 ? <div className="delivery-feedback">
+      <p className="class-info">Add students to <strong>{room.name}</strong> before assigning work.</p>
+      <Link data-initial className="button button-primary" to={classroom}>Open classrooms</Link>
+    </div> :
+    <form onSubmit={submit} noValidate aria-busy={action.busy}>
+      <div className="class-info delivery-summary">
+        <strong>{room.name} · ID {room.id.slice(-6)}</strong>
+        <span>{title} · {revision.slice(-6)}</span>
+        <span>{count} {count === 1 ? 'student' : 'students'} at last check</span>
+      </div>
+      {review ? <>
+        <dl className="delivery-dates">
+          <dt>Opens</dt><dd>{formatDateTime(start)}</dd>
+          <dt>Deadline</dt><dd>{formatDateTime(end)}</dd>
+          <dt>Time zone</dt><dd>{zone}</dd>
+          <dt>Grading</dt><dd>{mode === 'AUTO' ? 'Automatic at deadline' : 'Manual'}</dd>
+        </dl>
+        {repeat && <p className="class-info warning">This revision was already assigned to this class. Confirming creates another delivery.</p>}
+        <p>Only students in the class when you confirm will receive this assignment. Students who join later will not receive it.</p>
+      </> : <>
+        <label className="field">Opens
+          <input type="datetime-local" required value={start} onChange={e => { setInvalid(''); setStart(e.target.value) }} />
+        </label>
+        <label className="field">Deadline
+          <input type="datetime-local" required value={end} aria-invalid={!!invalid}
+            aria-describedby={invalid ? 'delivery-date-error' : undefined}
+            onChange={e => { setInvalid(''); setEnd(e.target.value) }} />
+        </label>
+        {invalid && <p id="delivery-date-error" role="alert">{invalid}</p>}
+        <label className="field">Grading mode
+          <select aria-label="Grading mode" value={mode} onChange={e => setMode(e.target.value === 'AUTO' ? 'AUTO' : 'MANUAL')}>
+            <option value="MANUAL">Manual · start grading yourself</option>
+            <option value="AUTO">Automatic · start at deadline</option>
+          </select>
+        </label>
+        <p>Times use your local clock ({zone}).</p>
+      </>}
+      <div className="class-dialog-actions">
+        <button type="button" data-initial={review || undefined} className="button button-secondary" disabled={action.busy}
+          onClick={review ? () => setReview(false) : close}>{review ? 'Edit' : 'Cancel'}</button>
+        <button key={review ? 'confirm' : 'review'} type="submit" className="button button-primary"
+          onClick={event => { if (review && event.detail > 1) event.preventDefault() }} disabled={action.busy}>
+          {action.busy ? 'Assigning…' : review ? 'Confirm delivery' : 'Review'}
+        </button>
+      </div>
+    </form>}
+  </ClassModal>
+}

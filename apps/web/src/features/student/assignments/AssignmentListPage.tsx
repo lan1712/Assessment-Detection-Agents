@@ -1,5 +1,6 @@
 import { formatDateTime } from '../../../shared/display.ts'
-import { Pages } from '../../../shared/assignmentSearch.tsx'
+import { AssignmentSearch } from '../../../shared/assignmentSearch.tsx'
+import { PagedResults } from '../../../shared/components/PagedResults.tsx'
 import { Link, useLocation } from 'react-router'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { DataTable, type DataColumn } from '../../../shared/components/DataTable.tsx'
@@ -20,7 +21,7 @@ export function AssignmentListPage() {
   const { items, now, checked, page, query } = work
   const { search, setSearch, status, setStatus, language, setLanguage } = query
   const columns: DataColumn<StudentAssignmentSummary>[] = [
-    { key: 'assignment', label: 'Assignment', render: item => <><Link className="text-link" state={{ listSearch: location.search }} to={'/student/assignments/' + encodeURIComponent(item.id)}>{item.title}</Link>
+    { key: 'assignment', label: 'Assignment', render: item => <><Link className="text-link" state={{ listSearch: location.search, listKey: location.key }} to={'/student/assignments/' + encodeURIComponent(item.id)}>{item.title}</Link>
       <span className="table-subtext">{item.language === 'cpp' ? 'C++' : 'Python'}</span></> },
     { key: 'due', label: 'Due date', render: item => <>{item.deadline_at ? formatDateTime(item.deadline_at) : 'No deadline'}
       {item.deadline_at && item.status === 'OPEN' && <span className="table-subtext">{remaining(item.deadline_at, now)}</span>}</> },
@@ -50,7 +51,7 @@ export function AssignmentListPage() {
         <Panel title="Assignment list" className="assignment-panel">
 
           <div className="table-toolbar gradebook-filters">
-            <label className="search-field"><input type="search" aria-label="Search assignments" onChange={event => setSearch(event.target.value)} placeholder="Search assignments" value={search} /></label>
+            <AssignmentSearch value={search} onChange={setSearch} placeholder="Title or language" />
             <label className="gradebook-filter">Submission<select value={status} onChange={event => setStatus(event.target.value)}>
               {resultFilters.map(value => <option key={value}>{value}</option>)}
             </select></label>
@@ -60,12 +61,13 @@ export function AssignmentListPage() {
             {query.sort}
             <button className="text-link" type="button" onClick={work.refresh}>Refresh</button>
           </div>
-          {work.busy && <p role="status">Checking submission status…</p>}
+          <p role="status">{work.busy ? 'Checking submission status…' : page.range}</p>
           {work.unavailable > 0 && <p role="status">{work.unavailable === 1 ? 'One status is unavailable.' : work.unavailable + ' statuses are unavailable.'} Refresh to retry.</p>}
-          {(!work.busy || status === 'All') && <DataTable columns={columns} rows={page.items} getRowKey={item => item.id}
-            emptyTitle={items.length ? 'No matching assignments' : 'No assignments yet'}
-            emptyMessage={items.length ? 'Change the search or filters.' : 'Join an assignment with the code from your lecturer.'} />}
-          {(!work.busy || status === 'All') && <Pages page={page.page} pages={page.pages} setPage={query.setPage} />}
+          {(!work.busy || status === 'All') && <PagedResults page={page.page} pages={page.pages} setPage={query.setPage}>
+            <DataTable columns={columns} rows={page.items} getRowKey={item => item.id}
+              emptyTitle={items.length ? 'No matching assignments' : 'No assignments yet'}
+              emptyMessage={items.length ? 'Change the search or filters.' : 'Join an assignment with the code from your lecturer.'} />
+          </PagedResults>}
         </Panel>
       </>}
   </>

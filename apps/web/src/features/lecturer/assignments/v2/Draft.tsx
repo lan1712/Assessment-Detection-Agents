@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type SetStateAction } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type SetStateAction } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { Language } from '../../../../shared/api/v2/types.ts'
@@ -26,6 +26,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const { title, statement, richHtml, rubric, options } = form
   const rubricTemplate = matchingRubricTemplate(rubric)
   const [failed, setFailed] = useState(false)
+  const conversionErrorId = useId()
+  const [tooLong, setTooLong] = useState(false)
   const [savedId, setSavedId] = useState('')
   const [generation, resetEditors] = useState(0)
   const mounted = useRef(false)
@@ -127,20 +129,22 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
           {richHtml === undefined ? <>
             <label className="field">Problem statement<textarea required rows={5} maxLength={20000} value={statement}
               onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
-            <button type="button" className="text-link" onClick={() =>
-              setForm({ ...form, richHtml: statementHtml(statement, 'TEXT') })}>Edit with CKEditor</button>
+            <button type="button" className="text-link" onClick={() => {
+              setTooLong(false)
+              setForm({ ...form, richHtml: statementHtml(statement, 'TEXT') })
+            }}>Edit with CKEditor</button>
           </> : <>
             <Suspense fallback={<p role="status">Loading CKEditor…</p>}>
-              <ProblemEditor value={richHtml} onChange={html => setForm(prev =>
-                prev.richHtml === undefined ? prev : { ...prev, richHtml: html })} />
+              <ProblemEditor value={richHtml} onChange={html => {
+                setTooLong(false)
+                setForm(prev => prev.richHtml === undefined ? prev : { ...prev, richHtml: html })
+              }} />
             </Suspense>
             <div className="problem-tools draft-conversion">
-              <button type="button" className="button button-secondary" onClick={() => {
+              <button type="button" className="button button-secondary"
+                aria-describedby={tooLong ? conversionErrorId : undefined} onClick={() => {
                 const text = plainStatement(richHtml)
-                if (text.length > 20000) {
-                  window.alert('Shorten the statement to 20,000 characters before converting.')
-                  return
-                }
+                if (text.length > 20000) return setTooLong(true)
                 if (window.confirm('Replace the original text with this version? Formatting will be lost. Review the text before saving.'))
                   setForm({ ...form, statement: text, richHtml: undefined })
               }}>Convert to plain text</button>
@@ -149,6 +153,9 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
                   setForm({ ...form, richHtml: undefined })
               }}>Restore original text</button>
             </div>
+            {tooLong && <p id={conversionErrorId} className="field-error" role="alert">
+              Shorten the statement to 20,000 characters or fewer before converting.
+            </p>}
             <h3>Formatted preview</h3>
             <ProblemPreview title={title} html={richHtml} />
           </>}

@@ -1,3 +1,4 @@
+import { ListNavigation } from '../shared/components/PagedResults.tsx'
 import { hasIdeDrafts } from '../shared/ideStorage.ts'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
@@ -63,6 +64,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate('/login', { replace: true, state: { signedOut: true } })
   }
 
+  const logout = <button className="button button-secondary logout-button" disabled={loading}
+    onClick={handleLogout} type="button">Log out</button>
   const navigation = <nav aria-label="Main navigation" className="sidebar-navigation">
     {groups.map(group => <section className="nav-group" key={group.label}>
       <h2>{group.label}</h2>
@@ -76,19 +79,31 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
       <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
       <header className="topbar">
-        <button className="menu-trigger button button-secondary" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
-          onClick={() => drawer.current?.showModal()}>Menu</button>
+        <button className="menu-trigger button button-ghost" aria-label="Menu" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
+          onClick={() => drawer.current?.showModal()}>
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+          </svg>
+        </button>
         <Link aria-label="Codentity AI home" className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
         <div className="topbar-tools">
           <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'API v2 · Demo' : 'Auth PoC API'}</span>
-          <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button"><span aria-hidden="true">{isDark ? '☀' : '◐'}</span><span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span></button>
-          <button className="button button-secondary logout-button" disabled={loading} onClick={handleLogout} type="button">Log out</button>
+          <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              {isDark ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>
+                : <path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z" />}
+            </svg>
+            <span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
+          {logout}
         </div>
       </header>
       <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label="Workspace menu">
         <div className="menu-heading"><strong>Codentity AI</strong>
           <button type="button" onClick={() => drawer.current?.close()}>Close</button></div>
         {navigation}
+        {error && <p role="alert">{error}</p>}
+        <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>
       </dialog>
       <div className="workspace-layout">
         <aside aria-label={`${role} navigation`} className="sidebar">
@@ -98,7 +113,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
           {error && <p role="alert">{error}</p>}
-          <LeaveWarning.Provider value={setWarning}>{children}</LeaveWarning.Provider>
+          <LeaveWarning.Provider value={setWarning}>
+            <ListNavigation key={user.id}>{children}</ListNavigation>
+          </LeaveWarning.Provider>
         </div></main>
       </div>
     </div>

@@ -1,12 +1,15 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { waitForActivePage } from '../../../shared/usePageActivity.ts'
 import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { statement as sumStatement } from '../../../../../../contracts/staging-samples.mjs'
 import type { V2Client } from '../../../app/workspace.ts'
 import { ApiError, readError, readbackError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
-import type { Receipt } from '../../../shared/api/v2/types.ts'
-import { loadSubmission } from './loadSubmission.ts'
+import { languages as supportedLanguages, type LanguageConfig, type Receipt } from '../../../shared/api/v2/types.ts'
+import { ClassModal } from '../../classes/ClassModal.tsx'
+import { deliveryCode } from '../../../shared/delivery.ts'
+import { loadSubmission, verifySubmission } from './loadSubmission.ts'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
@@ -37,9 +40,11 @@ type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsav
 type Loaded = Awaited<ReturnType<typeof loadSubmission>>
 
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
+  const { state: origin } = useLocation()
+  const fromSubmit = origin?.listPath === '/student/submit'
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [attempt, retry] = useState(0)
-  const [data, setData] = useState<Loaded>()
+  const [data, setData] = useState<Loaded & { notSent?: boolean }>()
   const [error, setError] = useState('')
   useEffect(() => {
     const controller = new AbortController()
@@ -49,18 +54,27 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
     void loadSubmission(api, id, signal).then(result => {
       if (signal.aborted) return
       if (result.submitted) {
-        solutionDrafts(userId, result.row).clear()
-        setSnapshot(undefined)
+        // Preserve only this revision's local edits for copying, including any that failed to save.
+        const store = solutionDrafts(userId, result.row)
+        const saved = store.restore(result.problem.languages)
+        store.clear()
+        setSnapshot(current => current?.revision === result.row.revision_id
+          ? current : { ...saved, revision: result.row.revision_id, unsaved: {} })
       }
       setData(result)
     }).catch(cause => {
-      if (!signal.aborted) setError(readbackError(cause, 'receipt'))
+      if (signal.aborted) return
+      if (cause instanceof ApiError && cause.status === 401) setSnapshot(undefined)
+      setError(readbackError(cause, 'receipt'))
     })
     return () => controller.abort()
   }, [api, id, userId, attempt])
   const refresh = () => retry(n => n + 1)
   return <>
-    <Link className="text-link" to="/student/assignments">Back to my assignments</Link>
+    <Link className="text-link" state={{ listKey: origin?.listKey }}
+      to={{ pathname: fromSubmit ? '/student/submit' : '/student/assignments', search: origin?.listSearch ?? '' }}>
+      {fromSubmit ? 'Back to ready assignments' : 'Back to my assignments'}
+    </Link>
     {error ? <>
         <FeedbackState kind="error" title="Assignment unavailable" message={error}
           action={{ label: 'Refresh', onClick: refresh }} />
@@ -75,25 +89,86 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
             {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
           </Panel>
           <Panel title="Your solution" className="submit-panel">
-            {data.receipt ? <SubmissionReceipt receipt={data.receipt} id={id} />
+            {data.receipt ? <>
+              <SubmissionReceipt receipt={data.receipt} id={id} notSent={data.notSent} />
+              {snapshot?.revision === data.row.revision_id && Object.keys(snapshot.edits).length > 0 &&
+                <DraftCopy draft={snapshot} languages={data.problem.languages} />}
+            </>
               : <Editor userId={userId} api={api} data={data}
                   snapshot={snapshot?.revision === data.row.revision_id ? snapshot : undefined}
-                  refresh={current => { setSnapshot(current); refresh() }} />}
+                  refresh={current => { setSnapshot(current); refresh() }}
+                  finish={(receipt, unsent) => {
+                    setSnapshot(unsent)
+                    setData({ row: data.row, problem: data.problem, receipt, submitted: true, notSent: !!unsent })
+                  }} />}
           </Panel>
         </div>
       </>}
+    {!data && snapshot && Object.keys(snapshot.edits).length > 0 && <DraftCopy draft={snapshot} />}
   </>
 }
 
-function SubmissionReceipt({ receipt, id }: { receipt: Receipt; id: string }) {
+function SubmissionReceipt({ receipt, id, notSent }: { receipt: Receipt; id: string; notSent?: boolean }) {
   return <div role="status" className="mock-example">
-    <h3>Submission received</h3><p>{receipt.submission_id}</p>
+    <h3>{notSent ? 'Already submitted' : 'Submission received'}</h3>
+    {notSent && <p>Your current solution was not sent. This receipt is for the earlier submission.</p>}
+    <p>{receipt.submission_id}</p>
     <p>{labels[receipt.language]} - <time dateTime={receipt.accepted_at}>{formatDateTime(receipt.accepted_at)}</time></p>
     <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link>
   </div>
 }
 
-function Editor({ userId, api, data: { row, problem, submitted, warning }, refresh, snapshot }: {
+function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: LanguageConfig[] }) {
+  const available = (languages?.map(item => item.language) ?? supportedLanguages).filter(lang => draft.edits[lang])
+  const [selected, select] = useState<string>(languages?.[draft.index]?.language ?? available[0])
+  const language = available.find(lang => lang === selected) ?? available[0]
+  const config = languages?.find(item => item.language === language)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const [feedback, setFeedback] = useState('')
+  useLeaveWarning('Leave and lose your local draft? Copy your code first.',
+    'Log out and lose your local draft? Copy your code first.')
+  if (!language) return null
+  // While rechecking access, omit the problem and locked starter lines.
+  const edits = draft.edits[language]
+  const code = config ? assemble(sections(config), edits) : Object.values(edits).join('\n')
+
+  async function copy() {
+    const field = area.current
+    if (!field) return
+    try {
+      await navigator.clipboard.writeText(field.value)
+      if (area.current === field) setFeedback('Code copied.')
+    } catch {
+      if (area.current !== field) return
+      field.focus()
+      field.select()
+      setFeedback('Code selected. Copy it manually.')
+    }
+  }
+
+  return <div className="solution-tools solution-recovery">
+    <p>{config ? 'Your local draft may differ from the submitted code.' : 'Only the editable parts of your local draft are shown.'}
+      {' '}Copy your code before leaving or reloading this page.</p>
+    <div className="solution-actions">
+      {available.length > 1 && <label className="field">Draft language
+        <select value={language} onChange={event => {
+          select(event.target.value)
+          setFeedback('')
+        }}>
+          {available.map(lang => <option key={lang} value={lang}>{labels[lang]}</option>)}
+        </select>
+      </label>}
+      <button type="button" className="button button-secondary" onClick={copy}>Copy code</button>
+      <span role="status">{feedback}</span>
+    </div>
+    <label className="field">Local draft ({labels[language]})
+      <textarea key={language} ref={area} readOnly rows={10} wrap="off" spellCheck={false} value={code} />
+    </label>
+  </div>
+}
+
+function Editor({ userId, api, data: { row, problem, submitted, warning }, refresh, snapshot, finish }: {
+  finish: (receipt: Receipt, unsent?: Snapshot) => void
   userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
 }) {
   const [store] = useState(() => solutionDrafts(userId, row))
@@ -119,11 +194,11 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   const [expanded, expand] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [confirm, setConfirm] = useState<'submit' | 'reset'>()
   const [invalidUpload, setInvalidUpload] = useState(false)
   const [uncertain, setUncertain] = useState(submitted === undefined)
-  const [receipt, setReceipt] = useState<Receipt>()
   const [open, setOpen] = useState(() => canSubmit(row, Date.now()))
-  const dirty = !receipt && Object.keys(drafts).length > 0
+  const dirty = Object.keys(drafts).length > 0
   const failed = Object.values(unsaved).some(Boolean)
   useLeaveWarning(!dirty ? '' : failed
     ? 'A draft could not be saved. Leave and lose unsaved changes?'
@@ -169,7 +244,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   }
 
   async function perform(action: 'RUN_CODE' | 'RUN_TEST' | 'SUBMIT') {
-    if (active.current || busy || uncertain || invalidUpload || receipt) return
+    if (active.current || busy || uncertain || invalidUpload) return
     setError('')
     if (action === 'RUN_CODE') setOutput('')
     if (action === 'RUN_TEST') setTests('')
@@ -184,24 +259,36 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         input.trim().split(/\s+/).some(n => Math.abs(Number(n)) > 1000)))
       return setError('Enter two integers between -1000 and 1000.')
     const submit = action === 'SUBMIT'
-    if (submit && !window.confirm('Submit this ' + labels[language] + ' solution? You cannot replace it.')) return
     if (!canSubmit(row, Date.now())) return setOpen(false)
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
-    setBusy(submit ? 'Submitting…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…')
+    setBusy(submit ? 'Checking submission status…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…')
     try {
       const key = crypto.randomUUID()
       if (submit) {
+        const existing = await verifySubmission(api, row, signal)
+        if (signal.aborted) return
+        if (existing) {
+          store.clear()
+          finish(existing, { revision: row.revision_id, index, edits: drafts, unsaved })
+          return
+        }
+        if (document.hidden || !navigator.onLine) {
+          setUncertain(true)
+          return
+        }
+        setBusy('Submitting…')
         const file = new File([source_code], 'solution' + extension(config), { type: 'text/plain' })
         const accepted = await api.submit(row.id, { language, file }, key)
         store.clear()
-        setReceipt(accepted)
+        if (!signal.aborted) finish(accepted)
         return
       }
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
         ? { language, source_code, mode: action, input } : { language, source_code, mode: action }, key)
       for (let i = 0; i < 75 && !signal.aborted; i++) {
+        await waitForActivePage(signal)
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError(runErrors.get(result.error_code ?? '') ?? 'Run failed.')
         if (result.status === 'DONE') {
@@ -228,7 +315,6 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     }
   }
 
-  if (receipt) return <SubmissionReceipt receipt={receipt} id={row.id} />
   const languageSelector = (
     <label className="field">Language <select aria-label="Language" value={index} onChange={event => {
       clear()
@@ -267,9 +353,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     <fieldset className="mock-fields" disabled={!!busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="solution-actions">
         {languageSelector}
-        <button className="button button-secondary" onClick={() => {
-          if (window.confirm('Reset this ' + labels[language] + ' draft? Your changes will be lost.')) update({})
-        }}>Reset code</button>
+        <button className="button button-secondary" onClick={() => setConfirm('reset')}>Reset code</button>
         {options.map(({ index, edits }) => (
           <button key={index} className="button button-secondary" onClick={() => update(edits)}>
             Load sample {String.fromCharCode(65 + index)}
@@ -302,9 +386,24 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_TEST')}>Run public tests</button>
-        <button className="button button-primary" disabled={invalidUpload} onClick={() => perform('SUBMIT')}>Submit solution</button>
+        <button className="button button-primary" disabled={invalidUpload} onClick={() => setConfirm('submit')}>Submit solution</button>
       </div>
     </fieldset>
+    {confirm && <ClassModal title={confirm === 'submit' ? 'Submit solution?' : 'Reset code?'} close={() => setConfirm(undefined)}>
+      <strong>{problem.title} · {deliveryCode(row.id)}</strong>
+      <p className="class-info solution-confirm">{confirm === 'submit'
+        ? 'Submit this ' + labels[language] + ' solution? You cannot replace it after submission.'
+        : 'Discard your changes to the ' + labels[language] + ' draft? This cannot be undone.'}</p>
+      <div className="class-dialog-actions">
+        <button type="button" data-initial className="button button-secondary" onClick={() => setConfirm(undefined)}>Cancel</button>
+        <button type="button" className={'button ' + (confirm === 'submit' ? 'button-primary' : 'class-danger')}
+          onClick={() => {
+            setConfirm(undefined)
+            if (confirm === 'submit') void perform('SUBMIT')
+            else update({})
+          }}>{confirm === 'submit' ? 'Confirm submission' : 'Reset draft'}</button>
+      </div>
+    </ClassModal>}
     {error && <p role="alert" className="field-error">{error}</p>}
     {busy && <p className="page-description" role="status">{busy}</p>}
   </div>

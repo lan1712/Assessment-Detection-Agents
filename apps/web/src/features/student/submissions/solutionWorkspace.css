@@ -15,7 +15,10 @@
 .solution-actions select { width: auto; }
 .solution-actions .button { min-height: 34px; padding: .5rem .8rem; }
 .solution-actions .button-primary { margin-left: auto; }
+.class-dialog .solution-confirm { margin: 12px 0 16px; }
 .solution-mode { flex: 1 1 13rem; color: var(--text-soft); font-size: .88rem; }
+.solution-recovery { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.solution-recovery .field textarea { font: 400 .95rem/1.5 ui-monospace, monospace; resize: vertical; }
 .solution-source { background: #1e1e1e; border-radius: 8px; overflow: hidden; }
 .solution-canvas { height: clamp(240px, calc(100dvh - 565px), 570px); overflow-wrap: normal; }
 .solution-tools:fullscreen .solution-canvas { height: max(280px, calc(100dvh - 340px)); }

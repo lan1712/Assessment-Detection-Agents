@@ -4,6 +4,35 @@ import { validRange } from '../similarity.ts'
 export type Evidence = { source?: Source; scan?: Similarity; viva?: VivaQuestion[]; rows: GradebookRow[] }
 export type Draft = { adjust: boolean; confirmed: boolean; feedback: string; score: string; reason: string }
 
+// Store only the fields needed to match the next gradebook read, never the draft or feedback.
+export type ReviewReceipt = Pick<GradebookRow, 'submission_id' | 'student_id' | 'revision'> & (
+  | { action: 'hold' | 'release' | 'regrade' | 'revoke' }
+  | { action: 'publish' | 'correct'; score: number; method: 'KEEP' | 'ADJUST' }
+)
+
+export function reviewMessage(receipt: ReviewReceipt, row?: GradebookRow) {
+  if (!row || receipt.submission_id !== row.submission_id || receipt.student_id !== row.student_id ||
+      receipt.revision !== row.revision) return
+  switch (receipt.action) {
+    case 'hold':
+      if (row.held && row.status === 'HELD') return 'Score held.'
+      return
+    case 'release':
+      if (!row.held && ['PENDING_REVIEW', 'MEET_LECTURER', 'WAITING_DEADLINE', 'GRADING'].includes(row.status))
+        return 'Hold released.'
+      return
+    case 'revoke':
+    case 'regrade':
+      if (row.held || row.status !== 'PENDING_REVIEW') return
+      return receipt.action === 'revoke' ? 'Score revoked. Returned to pending review.' : 'Regraded. The score is pending review.'
+    case 'publish':
+    case 'correct':
+      if (row.held || row.status !== 'PUBLISHED' || row.final_score !== receipt.score ||
+          (row.publication_method && row.publication_method !== receipt.method)) return
+      return receipt.action === 'correct' ? 'Published score updated.' : 'Score published.'
+  }
+}
+
 export function comparison(row: GradebookRow, pair: Pair, rows: GradebookRow[]) {
   const left = pair.left_id === row.submission_id
   if ((!left && pair.right_id !== row.submission_id) || pair.left_id === pair.right_id) return
@@ -15,7 +44,7 @@ export function comparison(row: GradebookRow, pair: Pair, rows: GradebookRow[]) 
 export const lineCount = (source: Source) => source.source_code.replace(/\n$/, '').split(/\r?\n/).length
 
 export function canHold(row: GradebookRow, previouslyPublished = false) {
-  return !previouslyPublished && row.proposed_score !== undefined && !row.publication_method &&
+  return !previouslyPublished && !row.can_regrade && row.proposed_score !== undefined && !row.publication_method &&
     ['PENDING_REVIEW', 'MEET_LECTURER', 'WAITING_DEADLINE', 'HELD'].includes(row.status)
 }
 

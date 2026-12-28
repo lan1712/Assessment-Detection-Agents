@@ -76,7 +76,7 @@ function WorkspaceRoutes() {
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs', '/lecturer/deliveries'].includes(location.pathname)
           ? <Suspense fallback={<p role="status">Loading workspace…</p>}>
-              <V2Gradebook key={user.id + location.pathname} api={v2} jobs={location.pathname.endsWith('/jobs')}
+              <V2Gradebook key={user.id} api={v2} jobs={location.pathname.endsWith('/jobs')}
                 deliveries={location.pathname.endsWith('/deliveries')} evidence={location.pathname.endsWith('/similarity-viva')} />
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/assignments', '/lecturer/assignments/new'].includes(location.pathname)
@@ -86,7 +86,7 @@ function WorkspaceRoutes() {
         : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">Loading classes…</p>}>
             <V2Classes key={user.id} api={v2} role={user.role} />
           </Suspense>
-        : v2 && (location.pathname === home || (user.role === 'student' && ['/student/assignments', '/student/submit'].includes(location.pathname))) ? <V2Overview key={user.id + location.pathname} api={v2} role={user.role}
+        : v2 && (location.pathname === home || (user.role === 'student' && ['/student/assignments', '/student/submit'].includes(location.pathname))) ? <V2Overview key={user.id} api={v2} role={user.role}
             view={location.pathname === '/student/submit' ? 'submit' : location.pathname === '/student/assignments' ? 'assignments' : 'overview'} />
         : <section className="panel workspace-error">
             <h1>Not available in TV5 v2 yet</h1>

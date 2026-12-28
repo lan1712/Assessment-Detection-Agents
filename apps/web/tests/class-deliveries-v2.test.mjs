@@ -1,0 +1,351 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { act, createElement as h } from 'react'
+import { MemoryRouter, useLocation } from 'react-router'
+import { createServer } from 'vite'
+
+const dom = new JSDOM('<main></main>', { url: 'http://localhost/', pretendToBeVisual: true })
+const { window } = dom
+Object.assign(globalThis, { window, document: window.document, Element: window.Element,
+  HTMLAnchorElement: window.HTMLAnchorElement, IS_REACT_ACT_ENVIRONMENT: true })
+window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+window.HTMLDialogElement.prototype.close = function () { this.open = false }
+window.HTMLElement.prototype.scrollIntoView = () => {}
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({
+  configFile: false, envDir: false, define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/') },
+  server: { middlewareMode: true, hmr: false, watch: null },
+})
+after(async () => { await vite.close(); window.close() })
+const { default: Workspace } = await vite.ssrLoadModule('/src/features/lecturer/gradebook/V2Gradebook.tsx')
+const { DeliveryForm } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/DeliveryForm.tsx')
+const { createV2Client } = await vite.ssrLoadModule('/src/shared/api/v2/client.ts')
+const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+const rooms = Array.from({ length: 100 }, (_, i) => ({
+  id: id(i + 1), name: i === 97 ? 'Điện tử 098' : i === 1 || i === 2 ? 'Duplicate' : 'Room ' + (i + 1),
+}))
+const room = rooms[0]
+const revision = { title: 'Tìm kiếm', revision_id: id(130), assessment_id: id(140), approved: true, version: 3 }
+const row = { id: id(501), class_id: room.id, revision_id: revision.revision_id, revision: 97, mode: 'MANUAL',
+  status: 'OPEN', opens_at: '2026-01-01T00:00:00Z', deadline_at: '2098-03-04T09:00:00Z' }
+const path = '/classes/' + room.id + '/deliveries'
+const members = '/classes/' + room.id + '/members'
+const patch = '/deliveries/' + row.id + '/schedule'
+const one = selector => document.querySelector(selector)
+const all = selector => [...document.querySelectorAll(selector)]
+const text = () => document.body.textContent
+const dialog = () => one('dialog[open]')
+const button = name => all('button').find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === name)
+async function click(el) {
+  const node = typeof el === 'string' ? button(el) : el
+  assert.ok(node && !node.disabled, 'missing enabled button ' + el)
+  await act(async () => node.click())
+}
+async function change(el, value) {
+  const input = typeof el === 'string' ? one(el) : el
+  assert.ok(input && !input.disabled, 'missing input ' + el)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  })
+}
+const selectRevision = () => change('select[aria-label="Approved assignment"]', revision.revision_id)
+const error = (status, code) => Response.json({ code, message: 'internal' }, { status })
+
+async function setup(t, { view = 'deliveries', query = '', initial = [row] } = {}) {
+  const data = {
+    '/classes': rooms,
+    '/revisions': [revision, { ...revision, revision_id: id(131), title: 'Private draft', approved: false },
+      { ...revision, revision_id: id(132), title: 'Another assignment' }],
+    [path]: initial, [members]: [{ student_id: id(900), student_code: '001', display_name: 'Sample' }],
+    ['/deliveries/' + row.id + '/gradebook']: [],
+  }
+  const reads = [], writes = []
+  const handlers = {}
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const route = url.slice('/api/v2'.length)
+    if (init.method === 'GET') reads.push(route)
+    else writes.push({ path: route, method: init.method, key: new Headers(init.headers).get('Idempotency-Key'), body: JSON.parse(init.body) })
+    if (handlers[route]) return handlers[route]()
+    if (route === '/deliveries') return Response.json({ ...row, ...writes.at(-1).body, id: id(666) })
+    if (route === patch) return Response.json({ ...row, ...writes.at(-1).body, revision: 98 })
+    return Response.json(data[route] ?? [])
+  })
+  const api = createV2Client('synthetic')
+  const root = createRoot(one('main'))
+  t.after(() => act(async () => root.unmount()))
+  let location
+  function Screen() {
+    location = useLocation()
+    return view === 'author' ? h(DeliveryForm, { api, revision: revision.revision_id, title: revision.title })
+      : h(Workspace, { api, deliveries: view === 'deliveries', evidence: view === 'viva', jobs: view === 'jobs' })
+  }
+  await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen))))
+  return { reads, writes, data, handlers, location: () => location, api }
+}
+
+test('class picker searches 100 rooms locally and switching drops all dependent IDs', async t => {
+  const { reads, location } = await setup(t, { query: '?class=' + room.id + '&delivery=' + row.id + '&submission=obsolete' })
+  assert.equal(reads.length, 3)
+  await click('Change class')
+  assert.equal(all('dialog .directory-row').length, 10)
+  assert.match(dialog().textContent, /Duplicate · ID 000002/)
+  await click('Next class page')
+  await change('dialog input[type=search]', 'dien tu')
+  assert.equal(all('dialog .directory-row').length, 1)
+  assert.equal(reads.length, 3)
+  await click(one('dialog .directory-row'))
+  assert.equal(location().search, '?class=' + rooms[97].id)
+  assert.equal(reads.length, 4)
+  assert.equal(reads.at(-1), '/classes/' + rooms[97].id + '/deliveries')
+  assert.ok(!dialog())
+})
+
+for (const view of ['gradebook', 'viva', 'jobs']) {
+  test(view + ' can recover from an inaccessible class without fetching its schedule', async t => {
+    const { reads } = await setup(t, { view, query: '?class=missing' })
+    assert.deepEqual(reads, ['/classes'])
+    assert.match(text(), /Class no longer available/)
+    await click('Change class')
+    await click(all('dialog .directory-row')[1])
+    assert.match(text(), /Duplicate · ID 000002/)
+    assert.ok(!reads.includes(path))
+  })
+}
+
+test('eight deliveries per page, scoped to the current class, search before slicing', async t => {
+  const initial = Array.from({ length: 9 }, (_, i) => ({ ...row, id: id(501 + i) }))
+  const { reads } = await setup(t, { initial: [...initial, { ...row, id: id(888), class_id: id(2) }] })
+  assert.equal(all('tbody tr').length, 8)
+  await click('Next delivery page')
+  assert.equal(all('tbody tr').length, 1)
+  await change('input[placeholder="Title or delivery ID"]', '00000501')
+  assert.equal(all('tbody tr').length, 1)
+  await change('input[placeholder="Search approved assignments"]', 'tim kiem')
+  assert.equal(all('select[aria-label="Approved assignment"] option').length, 2)
+  assert.doesNotMatch(text(), /Private draft/)
+  assert.equal(reads.length, 3)
+})
+
+test('review uses a single roster GET, actual revision ID, local dates and one keyed POST for double submit', async t => {
+  const { writes, reads } = await setup(t)
+  await selectRevision()
+  assert.ok(dialog())
+  assert.match(dialog().textContent, /1 student\b/)
+  assert.doesNotMatch(dialog().textContent, /97 students/)
+  const [open, due] = all('dialog input[type=datetime-local]')
+  await change(open, '2090-01-09T08:00')
+  await change(due, '2090-01-08T09:00')
+  await click('Review')
+  assert.match(dialog().textContent, /deadline must/i)
+  await change(due, '2090-01-10T09:00')
+  await change('dialog select', 'AUTO')
+  await click('Review')
+  assert.match(dialog().textContent, /already assigned/)
+  assert.match(dialog().textContent, /09\/01\/2090 08:00/)
+  assert.match(dialog().textContent, /10\/01\/2090 09:00/)
+  assert.match(dialog().textContent, /Automatic/)
+  await click('Edit')
+  await click('Review')
+  const confirm = button('Confirm delivery')
+  await act(async () => { confirm.click(); confirm.click() })
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].path, '/deliveries')
+  assert.ok(writes[0].key)
+  assert.deepEqual(writes[0].body, { class_id: room.id, revision_id: revision.revision_id,
+    opens_at: new Date('2090-01-09T08:00').toISOString(), deadline_at: new Date('2090-01-10T09:00').toISOString(), mode: 'AUTO' })
+  assert.deepEqual(reads.slice(3), [members, path])
+  assert.match(text(), /Assigned to Room 1/)
+})
+
+
+test('empty roster blocks delivery and retry only retries a failed roster read', async t => {
+  const { handlers, reads, writes } = await setup(t)
+  handlers[members] = () => error(503, 'UNAVAILABLE')
+  await selectRevision()
+  handlers[members] = () => Response.json([])
+  await click('Retry')
+  assert.match(dialog().textContent, /No recipients/)
+  assert.equal(button('Review'), undefined)
+  assert.deepEqual(reads.slice(3), [members, members])
+  assert.equal(writes.length, 0)
+})
+
+for (const code of ['NO_RECIPIENTS', 'INVALID_REQUEST']) {
+  test('server rejects changed recipients at confirmation with ' + code, async t => {
+    const { handlers, writes } = await setup(t)
+    handlers['/deliveries'] = () => error(422, code)
+    await selectRevision()
+    await click('Review')
+    await click('Confirm delivery')
+    assert.equal(writes.length, 1)
+    assert.match(dialog().textContent, /students|members/i)
+    assert.equal(button('Confirm delivery'), undefined)
+    assert.doesNotMatch(text(), /Assigned to Room 1/)
+  })
+}
+
+test('successful create followed by failed read keeps receipt and offers GET only', async t => {
+  const { handlers, writes, reads } = await setup(t)
+  await selectRevision()
+  await click('Review')
+  handlers[path] = () => error(503, 'UNAVAILABLE')
+  await click('Confirm delivery')
+  assert.match(text(), /Assigned to Room 1/)
+  assert.equal(button('Confirm delivery'), undefined)
+  delete handlers[path]
+  await click('Retry')
+  assert.deepEqual(reads.slice(3), [members, path, path])
+  assert.equal(writes.length, 1)
+})
+
+test('a lost POST response never replays the write and offers a readback', async t => {
+  const { handlers, writes, reads } = await setup(t)
+  await selectRevision()
+  await click('Review')
+  handlers['/deliveries'] = () => { throw new TypeError('lost response') }
+  await click('Confirm delivery')
+  assert.match(text(), /not confirm|unconfirmed/i)
+  assert.equal(button('Confirm delivery'), undefined)
+  await click('Check deliveries')
+  assert.equal(writes.length, 1)
+  assert.deepEqual(reads.slice(3), [members, path])
+})
+
+test('a schedule conflict closes the stale editor and reads the updated version once', async t => {
+  const { data, handlers, reads, writes } = await setup(t)
+  await click('Edit schedule')
+  await change('dialog select', 'AUTO')
+  data[path] = [{ ...row, revision: 98, mode: 'AUTO' }]
+  handlers[patch] = () => error(409, 'STALE_PREVIEW')
+  await click('Save schedule')
+  assert.match(text(), /changed.*review/i)
+  assert.ok(!dialog())
+  assert.deepEqual(reads.slice(3), [path])
+  assert.deepEqual(writes[0].body, { revision: 97, deadline_at: new Date(row.deadline_at).toISOString(), mode: 'AUTO' })
+  await click('Edit schedule')
+  assert.equal(one('dialog select').value, 'AUTO')
+  assert.equal(writes.length, 1)
+})
+
+test('a closed delivery is not editable and a failed PATCH readback only retries GET', async t => {
+  const { handlers, writes, reads } = await setup(t, { initial: [row, { ...row, id: id(502), status: 'CLOSED' }] })
+  assert.equal(all('button').filter(b => b.textContent === 'Edit schedule').length, 1)
+  await click('Edit schedule')
+  await change('dialog select', 'AUTO')
+  handlers[path] = () => error(503, 'UNAVAILABLE')
+  await click('Save schedule')
+  assert.match(text(), /Schedule updated/)
+  delete handlers[path]
+  await click('Retry')
+  assert.deepEqual(reads.slice(3), [path, path])
+  assert.equal(writes.length, 1)
+})
+
+test('approved assignment detail shares the picker and ignores duplicate deliveries from another class', async t => {
+  const { reads } = await setup(t, { view: 'author', initial: [{ ...row, class_id: id(2) }] })
+  await click('Select a class')
+  await click(one('dialog .directory-row'))
+  assert.doesNotMatch(text(), /Assign again/)
+  await click('Assign to class')
+  await click('Review')
+  assert.doesNotMatch(dialog().textContent, /already assigned/)
+  assert.deepEqual(reads, ['/classes', path, members])
+})
+
+
+test('Escape closes a picker containing a search without switching class', async t => {
+  const { reads } = await setup(t)
+  await click('Change class')
+  await change('dialog input', '098')
+  await act(async () => {
+    one('dialog input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }))
+  })
+  assert.ok(!dialog())
+  assert.equal(reads.length, 3)
+})
+
+test('closing an uncertain POST retrieves the committed delivery before a second review', async t => {
+  const { data, reads, writes, handlers } = await setup(t, { initial: [] })
+  handlers['/deliveries'] = () => { data[path] = [row]; throw new TypeError('response lost') }
+  await selectRevision()
+  await click('Review')
+  await click('Confirm delivery')
+  await click('Close')
+  assert.deepEqual(reads.slice(3), [members, path])
+  await selectRevision()
+  await click('Review')
+  assert.match(dialog().textContent, /already assigned/)
+  assert.equal(writes.length, 1)
+})
+
+test('refresh and schedule conflict preserve the delivery page and query', async t => {
+  const initial = Array.from({ length: 9 }, (_, i) => ({ ...row, id: id(501 + i) }))
+  const { handlers } = await setup(t, { initial })
+  await click('Next delivery page')
+  await click('Refresh deliveries')
+  assert.equal(all('tbody tr').length, 1)
+  await change('input[placeholder="Title or delivery ID"]', '00000501')
+  await click('Edit schedule')
+  await change('dialog select', 'AUTO')
+  handlers[patch] = () => error(409, 'STALE_PREVIEW')
+  await click('Save schedule')
+  assert.equal(one('input[placeholder="Title or delivery ID"]').value, '00000501')
+  assert.equal(all('tbody tr').length, 1)
+})
+
+for (const view of ['author', 'deliveries']) {
+  test(view + ' does not reopen a stale form after another delivery is created', async t => {
+    const { api, reads } = await setup(t, { view, initial: [] })
+    if (view === 'author') {
+      await click('Select a class')
+      await click(one('dialog .directory-row'))
+      await click('Assign to class')
+    } else await selectRevision()
+    await change('dialog select', 'AUTO')
+    await click('Review')
+    await act(async () => { await api.createDelivery(row, crypto.randomUUID()) })
+    assert.ok(!dialog())
+    assert.match(text(), /changed.*review/i)
+    assert.equal(reads.filter(p => p === members).length, 1)
+  })
+}
+
+test('a second click on the original Review control cannot confirm the assignment', async t => {
+  const { writes } = await setup(t)
+  await selectRevision()
+  const original = button('Review')
+  await click(original)
+  await click(original)
+  assert.equal(writes.length, 0)
+  assert.ok(button('Confirm delivery'))
+})
+
+test('the deadline is rechecked at confirmation and a different revision does not trigger a duplicate warning', async t => {
+  const { writes } = await setup(t, { initial: [{ ...row, revision_id: id(133) }] })
+  await selectRevision()
+  await click('Review')
+  assert.doesNotMatch(dialog().textContent, /already assigned/)
+  t.mock.method(Date, 'now', () => Date.parse('2099-01-01T00:00:00Z'))
+  await click('Confirm delivery')
+  assert.equal(writes.length, 0)
+  assert.match(dialog().textContent, /deadline must/i)
+})
+
+test('the approved assignment view also prevents repeat POST after a failed schedule read', async t => {
+  const { reads, handlers, writes } = await setup(t, { view: 'author', initial: [] })
+  await click('Select a class')
+  await click(one('dialog .directory-row'))
+  await click('Assign to class')
+  await click('Review')
+  handlers[path] = () => error(503, 'UNAVAILABLE')
+  await click('Confirm delivery')
+  assert.match(text(), /Assigned to Room 1/)
+  assert.doesNotMatch(text(), /changed.*review/i)
+  delete handlers[path]
+  await click('Retry')
+  assert.deepEqual(reads, ['/classes', path, members, path, path])
+  assert.equal(writes.length, 1)
+  assert.equal(button('Assign again'), undefined)
+})
