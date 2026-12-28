@@ -7,35 +7,54 @@ import { needsPoll } from './grading.ts'
 
 const maxReads = 1 + 20
 
+export type GradebookGuard = {
+  warning?: string
+  fail: (message: string) => void
+  blocked: string
+  canWrite: () => boolean
+}
+
 type Snapshot = { rows: GradebookRow[]; progress?: BatchProgress; paused: boolean }
 
 // The caller keys the board by delivery. Filters and page changes are local to the view.
 export function useGradebook(api: V2Client, row: Delivery) {
   const activity = usePageActivity()
   const [data, setData] = useState<Snapshot>()
+  const [verification, setVerification] = useState<'checking' | 'polling' | 'ready' | 'paused'>('checking')
+  // A button may still dispatch before React has painted the disabled state.
+  const verified = useRef<Snapshot | undefined>(undefined)
+  const canWrite = useCallback(() => !!data && verified.current === data &&
+    !document.hidden && navigator.onLine, [data])
   const [error, setError] = useState('')
   const [version, bump] = useState(0)
   // One initial read and at most 20 follow-ups, including tab and network resumes.
   const readsLeft = useRef(maxReads)
   const reload = useCallback(() => {
+    verified.current = undefined
     readsLeft.current = maxReads
+    setVerification('checking')
     setData(undefined)
     setError('')
     bump(n => n + 1)
   }, [])
   useEffect(() => api.onGradebookChange(row.id, reload), [api, row.id, reload])
   useEffect(() => {
-    if (activity !== 'active') return
+    if (activity !== 'active') {
+      setVerification('checking')
+      return
+    }
     if (!readsLeft.current) {
       // The final request can be aborted by tab suspension after it used the last slot.
-      setData(current => current && !current.paused ? { ...current, paused: true } : current)
+      setVerification('paused')
       return
     }
     const controller = new AbortController()
     const { signal } = controller
     let timer: number | undefined
-    async function read() {
+    async function read(poll = false) {
       if (signal.aborted || !readsLeft.current) return
+      verified.current = undefined
+      setVerification(poll ? 'polling' : 'checking')
       readsLeft.current--
       try {
         const frozen = row.status === 'GRADING' || row.status === 'COMPLETED'
@@ -46,8 +65,11 @@ export function useGradebook(api: V2Client, row: Delivery) {
         if (new Set(rows.map(r => r.submission_id)).size !== rows.length) throw new Error()
         const pending = !!progress && needsPoll(progress.status, rows)
         setError('')
-        setData({ rows, progress, paused: pending && !readsLeft.current })
-        if (pending && readsLeft.current) timer = window.setTimeout(() => void read(), 3000)
+        const next = { rows, progress, paused: pending && !readsLeft.current }
+        verified.current = next
+        setData(next)
+        setVerification('ready')
+        if (pending && readsLeft.current) timer = window.setTimeout(() => void read(true), 3000)
       } catch (cause) {
         if (!signal.aborted) {
           controller.abort()
@@ -56,7 +78,17 @@ export function useGradebook(api: V2Client, row: Delivery) {
       }
     }
     void read()
-    return () => { controller.abort(); window.clearTimeout(timer) }
+    return () => {
+      verified.current = undefined
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [api, row.id, row.status, activity, version])
-  return { data, error, reload, activity }
+  const blocked = activity === 'offline' ? 'Offline. Reconnect to verify the gradebook.'
+    : verification === 'paused' ? 'Automatic updates paused. Refresh the gradebook to continue.'
+    : activity !== 'active' || verification !== 'ready' ? 'Checking the latest gradebook…' : ''
+  const paused = verification === 'paused' || !!data?.paused
+  // A routine poll still locks writes, but should not repeatedly announce a receipt.
+  const polling = activity === 'active' && verification === 'polling'
+  return { data, error, reload, activity, blocked, canWrite, paused, polling }
 }

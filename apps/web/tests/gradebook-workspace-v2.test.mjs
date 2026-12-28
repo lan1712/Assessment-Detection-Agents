@@ -441,12 +441,514 @@ async function resumeTab() {
   delete document.hidden
 }
 
+const confirmGrade = 'Confirm and close submissions'
+const confirmPublish = 'Confirm publication'
+async function online(value) {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value })
+  await act(async () => window.dispatchEvent(new window.Event(value ? 'online' : 'offline')))
+}
+async function openPublication(t, options = {}) {
+  const result = await setup(t, { frozen: true, ...options })
+  await click(link(0))
+  await change('select[aria-label="Compare with"]', '0')
+  await click('Publish score')
+  assert.ok(button(confirmPublish))
+  return result
+}
+
+const publishedRow = { ...apiRow(1), revision: 2, status: 'PUBLISHED', publication_method: 'KEEP', final_score: 7 }
+const publication = { status: 'PUBLISHED', final_score: 7, ai_feedback: 'Sample' }
+const hasReceipt = message => all('[role="status"]').some(p => p.textContent.trim() === message)
+
+async function publishFirst(t) {
+  const result = await openPublication(t, { size: 2 })
+  result.data[detail + '/review'] = publication
+  result.data[book] = [publishedRow, apiRow(2)]
+  await click(confirmPublish)
+  assert.ok(hasReceipt('Score published.'))
+  return result
+}
+
+test('publish waits for the matching readback, survives an unrelated change and disappears on revoke', async t => {
+  const { data, reads, writes } = await openPublication(t, { size: 2 })
+  const start = reads.length
+  const pending = Promise.withResolvers()
+  data[detail + '/review'] = publication
+  data[book] = () => pending.promise
+  await click(confirmPublish)
+  assert.ok(!hasReceipt('Score published.'))
+  assert.deepEqual(reads.slice(start), [book, base + '/batch'])
+  await act(async () => pending.resolve([publishedRow, apiRow(2)]))
+  assert.ok(hasReceipt('Score published.'))
+  data[book] = [{ ...apiRow(2), revision: 3 }, publishedRow]
+  const before = reads.length
+  await resumeTab()
+  assert.ok(hasReceipt('Score published.'))
+  assert.deepEqual(reads.slice(before), [book, base + '/batch'])
+  data[book] = [{ ...apiRow(1), revision: 3, can_regrade: true }, apiRow(2)]
+  await resumeTab()
+  assert.ok(button('Publish score'))
+  assert.ok(!text().includes('Score published.'))
+  assert.equal(writes.length, 1)
+})
+
+for (const [reason, patch] of [
+  ['a later revision at the same score', { revision: 3 }],
+  ['another score', { final_score: 8 }],
+  ['a different decision', { publication_method: 'ADJUST' }],
+  ['a different student', { student_id: id(9001) }],
+  ['a missing submission', null],
+]) {
+  test('a publication receipt expires permanently after ' + reason, async t => {
+    const { data, writes } = await publishFirst(t)
+    data[book] = patch ? [{ ...publishedRow, ...patch }, apiRow(2)] : [apiRow(2)]
+    await resumeTab()
+    assert.ok(!text().includes('Score published.'))
+    data[book] = [publishedRow, apiRow(2)]
+    await resumeTab()
+    assert.ok(!text().includes('Score published.'))
+    assert.equal(writes.length, 1)
+  })
+}
+
+test('another session releasing a hold removes its receipt during normal polling', async t => {
+  const timer = clock(t)
+  const running = { ...apiRow(3), status: 'PROCESSING' }
+  const { data, writes } = await setup(t, { frozen: true, size: 2 })
+  await click(link(0))
+  await click('Hold score')
+  data[detail + '/hold'] = { held: true, revision: 2 }
+  data[book] = [{ ...apiRow(1), revision: 2, held: true, status: 'HELD' }, running]
+  await click('Confirm hold')
+  assert.ok(hasReceipt('Score held.'))
+  const receipt = all('[role="status"]').find(node => node.textContent === 'Score held.')
+  const current = data[book]
+  const slow = Promise.withResolvers()
+  data[book] = () => slow.promise
+  await timer.tick()
+  assert.ok(receipt.isConnected, 'routine polling should not remove and re-announce a matching receipt')
+  assert.ok(button('Release hold').matches(':disabled'))
+  await act(async () => slow.resolve(current))
+  assert.ok(receipt.isConnected)
+  data[book] = [{ ...apiRow(1), revision: 3 }, apiRow(2)]
+  await timer.tick()
+  assert.ok(button('Hold score'))
+  assert.ok(!text().includes('Score held.'))
+  assert.equal(writes.length, 1)
+})
+
+test('the hold release receipt expires if the score is held again while offline', async t => {
+  t.after(() => { delete navigator.onLine })
+  const held = { ...apiRow(1), held: true, status: 'HELD' }
+  const { data, writes } = await setup(t, { frozen: true, custom: { [book]: [held, apiRow(2)] } })
+  await click(link(0))
+  await click('Release hold')
+  data[detail + '/hold'] = { held: false, revision: 2 }
+  data[book] = [{ ...apiRow(1), revision: 2 }, apiRow(2)]
+  await click('Confirm release')
+  assert.ok(hasReceipt('Hold released.'))
+  await online(false)
+  assert.ok(!hasReceipt('Hold released.'))
+  data[book] = [{ ...held, revision: 3 }, apiRow(2)]
+  await online(true)
+  assert.ok(button('Release hold'))
+  assert.ok(!text().includes('Hold released.'))
+  assert.equal(writes.length, 1)
+})
+
+test('a failed readback cannot report success, including after retry', async t => {
+  const { data, writes } = await openPublication(t, { size: 2 })
+  data[detail + '/review'] = publication
+  data[book] = Response.json({ code: 'UNAVAILABLE' }, { status: 503 })
+  await click(confirmPublish)
+  assert.match(text(), /Gradebook unavailable/)
+  assert.ok(!text().includes('Score published.'))
+  data[book] = [publishedRow, apiRow(2)]
+  await click('Try again')
+  assert.ok(!text().includes('Score published.'))
+  assert.ok(button('Edit published score'))
+  assert.equal(writes.length, 1)
+})
+
+test('leaving the review ends the receipt even when the lecturer opens the same row again', async t => {
+  const { writes } = await publishFirst(t)
+  await click(one('.review-back'))
+  assert.ok(!text().includes('Score published.'))
+  await click(link(0))
+  assert.ok(button('Edit published score'))
+  assert.ok(!text().includes('Score published.'))
+  assert.equal(writes.length, 1)
+})
+
+test('a second decision clears the previous success even on a 409', async t => {
+  const { data, writes } = await publishFirst(t)
+  await click('Revoke score')
+  await change('textarea', 'Synthetic reason')
+  await click('Confirm revocation')
+  data[detail + '/review'] = Response.json({ code: 'STALE_PREVIEW' }, { status: 409 })
+  await click('Revoke now')
+  assert.match(text(), /Review blocked or changed/)
+  assert.ok(!text().includes('Score published.'))
+  assert.equal(writes.length, 2)
+})
+
+test('a correction receipt is replaced by revocation and expires after another pending revision', async t => {
+  const { data, writes } = await publishFirst(t)
+  await change('select[aria-label="Compare with"]', '0')
+  await click('Edit published score')
+  await change('input[inputmode="decimal"]', '8.25')
+  await change('textarea', 'Synthetic correction')
+  await click('Publish correction')
+  data[detail + '/review'] = { ...publication, final_score: 8.25 }
+  data[book] = [{ ...publishedRow, revision: 3, publication_method: 'ADJUST', final_score: 8.25 }, apiRow(2)]
+  await click(confirmPublish)
+  assert.ok(!hasReceipt('Score published.'))
+  assert.ok(hasReceipt('Published score updated.'))
+  await click('Revoke score')
+  await change('textarea', 'Synthetic withdrawal')
+  await click('Confirm revocation')
+  data[detail + '/review'] = { status: 'REVOKED' }
+  data[book] = [{ ...apiRow(1), revision: 4, can_regrade: true }, apiRow(2)]
+  await click('Revoke now')
+  assert.ok(!hasReceipt('Published score updated.'))
+  assert.ok(hasReceipt('Score revoked. Returned to pending review.'))
+  data[book] = [{ ...apiRow(1), revision: 5, can_regrade: true }, apiRow(2)]
+  await resumeTab()
+  assert.ok(!text().includes('Score revoked.'))
+  assert.equal(writes.length, 3)
+})
+
+test('a regrade receipt uses the acknowledged revision and expires on publication', async t => {
+  const revoked = { ...apiRow(1), can_regrade: true }
+  const { data, writes } = await setup(t, { frozen: true, custom: { [book]: [revoked, apiRow(2)] } })
+  await click(link(0))
+  await click('Regrade submission')
+  data[detail + '/regrade'] = { status: 'PENDING_REVIEW', revision: 2 }
+  data[book] = [{ ...revoked, revision: 2 }, apiRow(2)]
+  await click('Confirm regrade')
+  assert.ok(hasReceipt('Regraded. The score is pending review.'))
+  data[book] = [{ ...publishedRow, revision: 3 }, apiRow(2)]
+  await resumeTab()
+  assert.ok(!text().includes('Regraded.'))
+  assert.equal(writes.length, 1)
+})
+
+test('a slow POST can still confirm its own write after the resumed gradebook has already caught up', async t => {
+  const { data, writes } = await openPublication(t, { size: 2 })
+  const delayed = Promise.withResolvers()
+  data[detail + '/review'] = () => delayed.promise
+  await click(confirmPublish)
+  data[book] = [publishedRow, apiRow(2)]
+  await resumeTab()
+  assert.ok(button('Edit published score'))
+  assert.ok(!hasReceipt('Score published.'))
+  await act(async () => delayed.resolve(publication))
+  assert.ok(hasReceipt('Score published.'))
+  assert.equal(writes.length, 1)
+})
+
+test('a late POST cannot restore a receipt in another visit to the same submission', async t => {
+  const { data, writes } = await openPublication(t, { size: 2 })
+  const delayed = Promise.withResolvers()
+  data[detail + '/review'] = () => delayed.promise
+  await click(confirmPublish)
+  data[book] = [publishedRow, apiRow(2)]
+  await resumeTab()
+  await click(one('.review-back'))
+  await click(link(0))
+  await act(async () => delayed.resolve(publication))
+  assert.ok(button('Edit published score'))
+  assert.ok(!hasReceipt('Score published.'))
+  assert.equal(writes.length, 1)
+})
+
+test('a concurrent update before the very first readback cannot inherit a publication receipt', async t => {
+  const { data, writes } = await openPublication(t, { size: 2 })
+  data[detail + '/review'] = publication
+  data[book] = [{ ...publishedRow, revision: 3 }, apiRow(2)]
+  await click(confirmPublish)
+  assert.ok(button('Edit published score'))
+  assert.ok(!text().includes('Score published.'))
+  assert.equal(writes.length, 1)
+})
+
+test('Grade Now waits for the resumed roster and a matching preview before accepting one deliberate confirmation', async t => {
+  const { data, writes, reads } = await setup(t)
+  await click('Grade Now')
+  const list = data[book]
+  const resumed = Promise.withResolvers()
+  const checked = Promise.withResolvers()
+  data[book] = () => resumed.promise
+  data[base + '/grade-preview'] = () => checked.promise
+  await resumeTab()
+  assert.ok(button(confirmGrade).matches(':disabled'))
+  assert.ok(!button('Cancel').matches(':disabled'))
+  assert.match(dialog().textContent, /checking|refreshing/i)
+  await act(async () => button(confirmGrade).click())
+  assert.equal(writes.length, 0)
+  await act(async () => resumed.resolve(list))
+  assert.ok(button(confirmGrade).matches(':disabled'))
+  assert.equal(reads.filter(p => p.endsWith('/grade-preview')).length, 2)
+  await act(async () => checked.resolve(preview))
+  assert.equal(writes.length, 0)
+  data[book] = list
+  data[path][0].status = 'GRADING'
+  const submit = button(confirmGrade)
+  assert.ok(!submit.matches(':disabled'))
+  await act(async () => { submit.click(); submit.click() })
+  assert.equal(writes.length, 1)
+})
+
+test('Grade Now accepts reordered rows but rejects a different submission at the same count', async t => {
+  const { data, reads, writes } = await setup(t, { size: 2, custom: {
+    [base + '/grade-preview']: { ...preview, received: 2 },
+  } })
+  await click('Grade Now')
+  data[book] = [apiRow(2), apiRow(1)]
+  await resumeTab()
+  assert.ok(!button(confirmGrade).matches(':disabled'))
+  assert.equal(reads.filter(p => p.endsWith('/grade-preview')).length, 2)
+  data[book] = [apiRow(2), apiRow(3)]
+  await resumeTab()
+  assert.ok(!dialog())
+  assert.match(text(), /delivery changed/i)
+  assert.equal(reads.filter(p => p.endsWith('/grade-preview')).length, 2)
+  assert.equal(writes.length, 0)
+})
+
+test('the same submission count cannot keep an old schedule revision open on resume', async t => {
+  const { data, writes } = await setup(t)
+  await click('Grade Now')
+  data[base + '/grade-preview'] = { ...preview, revision: 8 }
+  await resumeTab()
+  assert.ok(!dialog())
+  assert.match(text(), /count or delivery changed/i)
+  assert.equal(writes.length, 0)
+})
+
+test('Cancel remains usable while offline and reconnecting does not reopen or refetch a cancelled preview', async t => {
+  t.after(() => { delete navigator.onLine })
+  const { reads, writes } = await setup(t)
+  await click('Grade Now')
+  await online(false)
+  assert.ok(button(confirmGrade).matches(':disabled'))
+  assert.match(dialog().textContent, /offline/i)
+  await click('Cancel')
+  assert.ok(button('Grade Now').matches(':disabled'))
+  await online(true)
+  assert.ok(!button('Grade Now').matches(':disabled'))
+  assert.equal(reads.filter(p => p.endsWith('/grade-preview')).length, 1)
+  assert.equal(writes.length, 0)
+})
+
+test('a preview started before going offline cannot open on top of the new board', async t => {
+  t.after(() => { delete navigator.onLine })
+  const pending = Promise.withResolvers()
+  const { writes, signals } = await setup(t, { custom: { [base + '/grade-preview']: () => pending.promise } })
+  await click('Grade Now')
+  const old = signals.at(-1)
+  await online(false)
+  await online(true)
+  await act(async () => pending.resolve(preview))
+  assert.ok(old.aborted)
+  assert.ok(!dialog())
+  assert.equal(writes.length, 0)
+})
+
+test('publication remains blocked offline and until both reads finish, then requires a new click', async t => {
+  t.after(() => { delete navigator.onLine })
+  const { data, writes, reads } = await openPublication(t)
+  const start = reads.length
+  const progress = data[base + '/batch']
+  const delayed = Promise.withResolvers()
+  data[base + '/batch'] = () => delayed.promise
+  await online(false)
+  assert.match(dialog().textContent, /offline/i)
+  assert.ok(button(confirmPublish).matches(':disabled'))
+  assert.ok(!button('Cancel').matches(':disabled'))
+  await act(async () => button(confirmPublish).click())
+  await online(true)
+  assert.ok(button(confirmPublish).matches(':disabled'))
+  await act(async () => button(confirmPublish).click())
+  assert.deepEqual(reads.slice(start), [book, base + '/batch'])
+  await act(async () => delayed.resolve(progress))
+  assert.equal(writes.length, 0)
+  const submit = button(confirmPublish)
+  assert.ok(!submit.matches(':disabled'))
+  data[detail + '/review'] = { status: 'PUBLISHED', final_score: 7, ai_feedback: 'Sample' }
+  await act(async () => { submit.click(); submit.click() })
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].body.revision, 1)
+})
+
+test('a new review revision dismisses the stale publication with an explanation, without sending it', async t => {
+  const { data, writes } = await openPublication(t)
+  const pending = Promise.withResolvers()
+  data[book] = () => pending.promise
+  await resumeTab()
+  assert.ok(button(confirmPublish).matches(':disabled'))
+  await act(async () => pending.resolve([{ ...apiRow(1), revision: 2, status: 'HELD', held: true }, apiRow(2)]))
+  assert.ok(!dialog())
+  assert.match(text(), /submission (has )?changed/i)
+  assert.ok(button('Release hold'))
+  assert.equal(writes.length, 0)
+})
+
+test('a failed refresh cannot publish or silently retry the previous confirmation', async t => {
+  const { data, writes } = await openPublication(t)
+  const current = data[book]
+  const pending = Promise.withResolvers()
+  data[book] = () => pending.promise
+  await resumeTab()
+  assert.ok(button(confirmPublish).matches(':disabled'))
+  await act(async () => pending.resolve(Response.json({ code: 'UNAVAILABLE' }, { status: 503 })))
+  assert.match(text(), /Gradebook unavailable/)
+  assert.ok(!dialog())
+  data[book] = current
+  await click('Try again')
+  assert.ok(!dialog())
+  assert.equal(writes.length, 0)
+})
+
+test('a live offline check prevents both writes even before React receives the offline event', async t => {
+  t.after(() => { delete navigator.onLine })
+  const { writes } = await setup(t)
+  await click('Grade Now')
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  await click(confirmGrade)
+  assert.equal(writes.length, 0)
+  delete navigator.onLine
+  await click('Cancel')
+  await click(link(0))
+  await change('select[aria-label="Compare with"]', '0')
+  await click('Publish score')
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  await click(confirmPublish)
+  assert.equal(writes.length, 0)
+})
+
+test('the first grade preview locks schedule edits, and a cancelled recheck cannot reopen it', async t => {
+  const pending = Promise.withResolvers()
+  const { data, writes, signals } = await setup(t, { custom: { [base + '/grade-preview']: () => pending.promise } })
+  await click('Grade Now')
+  assert.ok(one('input[type=datetime-local]').matches(':disabled'))
+  assert.ok(one('select[aria-label="Grading mode"]').matches(':disabled'))
+  assert.ok(button('Grade Now').matches(':disabled'))
+  await act(async () => pending.resolve(preview))
+  const next = Promise.withResolvers()
+  data[base + '/grade-preview'] = () => next.promise
+  await resumeTab()
+  const signal = signals.at(-1)
+  await click('Cancel')
+  await act(async () => next.resolve(preview))
+  assert.ok(signal.aborted)
+  assert.ok(!dialog())
+  assert.equal(writes.length, 0)
+})
+
+test('failed preview revalidation dismisses the old dialog and allows a fresh manual preview', async t => {
+  const { data, writes } = await setup(t)
+  await click('Grade Now')
+  data[base + '/grade-preview'] = Response.json({ code: 'UNAVAILABLE' }, { status: 503 })
+  await resumeTab()
+  assert.ok(!dialog())
+  assert.match(text(), /unavailable|try again/i)
+  assert.equal(writes.length, 0)
+  data[base + '/grade-preview'] = preview
+  await click('Grade Now')
+  assert.ok(!button(confirmGrade).matches(':disabled'))
+})
+
+test('a different student cannot inherit a confirmation even if the revision is unchanged', async t => {
+  const { data, writes } = await openPublication(t)
+  data[book] = [{ ...apiRow(1), student_code: '00007', student_id: id(2007) }, apiRow(2)]
+  await resumeTab()
+  assert.ok(!dialog())
+  assert.match(text(), /submission (has )?changed/i)
+  assert.equal(writes.length, 0)
+})
+
+test('only the latest verification after two interruptions can unlock a hold', async t => {
+  t.after(() => { delete navigator.onLine })
+  const { data, writes, reads, signals } = await setup(t)
+  await click(link(0))
+  await click('Hold score')
+  const current = data[book]
+  const first = Promise.withResolvers()
+  const last = Promise.withResolvers()
+  data[book] = () => first.promise
+  await resumeTab()
+  const signal = signals.at(-1)
+  await online(false)
+  assert.ok(signal.aborted)
+  data[book] = () => last.promise
+  await online(true)
+  await act(async () => first.resolve(current))
+  assert.ok(button('Confirm hold').matches(':disabled'))
+  await act(async () => last.resolve(current))
+  assert.ok(!button('Confirm hold').matches(':disabled'))
+  assert.equal(reads.filter(p => p === book).length, 3)
+  assert.equal(writes.length, 0)
+})
+
+test('a 409 after a lost race keeps publication locked across resume until manual refresh', async t => {
+  const { data, writes } = await openPublication(t)
+  data[detail + '/review'] = Response.json({ code: 'STALE_PREVIEW' }, { status: 409 })
+  await click(confirmPublish)
+  assert.match(text(), /Review blocked or changed/)
+  await resumeTab()
+  assert.ok(button('Publish score').matches(':disabled'))
+  assert.equal(writes.length, 1)
+})
+
+test('interrupted initial reads stop showing loading at the limit and allow a manual retry', async t => {
+  const pending = Promise.withResolvers()
+  const { reads, data, writes } = await setup(t, { custom: { [book]: () => pending.promise } })
+  for (let i = 0; i < 21; i++) await resumeTab()
+  assert.equal(reads.filter(p => p === book).length, 21)
+  assert.doesNotMatch(text(), /Loading submissions/)
+  assert.match(text(), /automatic updates paused/i)
+  data[book] = [apiRow(1)]
+  await click('Try again')
+  assert.equal(reads.filter(p => p === book).length, 22)
+  assert.ok(!button('Grade Now').matches(':disabled'))
+  await act(async () => pending.resolve([]))
+  assert.equal(rows().length, 1)
+  assert.equal(writes.length, 0)
+})
+
+test('an exhausted refresh budget cannot release an old confirmation', async t => {
+  const { reads, writes } = await setup(t, { size: 1, custom: { [base + '/grade-preview']: { ...preview, received: 1 } } })
+  for (let i = 0; i < 20; i++) await resumeTab()
+  await click('Grade Now')
+  await resumeTab()
+  assert.ok(button(confirmGrade).matches(':disabled'))
+  assert.match(dialog().textContent, /Refresh the gradebook/i)
+  await click('Cancel')
+  assert.equal(reads.filter(p => p === book).length, 21)
+  await click('Refresh gradebook')
+  assert.ok(!button('Grade Now').matches(':disabled'))
+  assert.equal(writes.length, 0)
+})
+
+test('losing the comparison on refresh removes an invalid confirmation and shows the evidence error', async t => {
+  const { data, writes } = await openPublication(t)
+  data[book] = [apiRow(1)]
+  await resumeTab()
+  assert.ok(!dialog())
+  assert.ok(button('Publish score').matches(':disabled'))
+  assert.match(text(), /similarity evidence|comparison/i)
+  assert.equal(writes.length, 0)
+})
+
 test('confirmation closes and explains when tab resume changes the full submission count', async t => {
   const { data, writes } = await setup(t)
   await click('Grade Now')
   data[book] = data[book].slice(1)
+  const stale = button(confirmGrade)
   await resumeTab()
-  await click('Confirm and close submissions')
+  assert.ok(!dialog(), 'close immediately when the new count arrives')
+  await act(async () => stale.click())
   assert.equal(writes.length, 0)
   assert.ok(!dialog())
   assert.match(text(), /count or delivery changed/i)

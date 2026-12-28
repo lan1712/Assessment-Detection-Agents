@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
-import type { Classroom, Delivery, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
+import type { Classroom, Delivery, GradebookRow, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
 import { DeliveryDialog } from '../assignments/v2/DeliveryDialog.tsx'
 import { ClassPicker } from '../../classes/ClassPicker.tsx'
 import { ClassModal } from '../../classes/ClassModal.tsx'
 import { ApprovedAssignments, DeliverySchedule } from './DeliverySchedule.tsx'
-import { ApiError } from '../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { SubmissionList, initialFilter, type SubmissionFilter } from './SubmissionList.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
-import { useGradebook } from './useGradebook.ts'
+import { useGradebook, type GradebookGuard } from './useGradebook.ts'
 import { useSelectorList } from './useSelectorList.ts'
 import { useAction } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
 import { canEdit, canGrade, confirmBody, localDeadline } from './grading.ts'
 import { V2Jobs } from '../jobs/V2Jobs.tsx'
+import { reviewMessage, type ReviewReceipt } from './reviewModel.ts'
 import { V2Review } from './V2Review.tsx'
 import '../assignments/v2/author.css'
 
@@ -220,14 +221,35 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
   const [params] = useSearchParams()
   const { state } = useLocation()
   const navigate = useNavigate()
-  const { data, error, reload, activity } = useGradebook(api, row)
+  const { data, error, reload, activity, blocked, canWrite, paused, polling } = useGradebook(api, row)
   const backLink = useRef<HTMLAnchorElement>(null)
   const reviewing = params.get('submission')
+  const selected = reviewing ? data?.rows.find(item => item.submission_id === reviewing) : undefined
+  const [decision, setDecision] = useState<{ id: string; receipt?: ReviewReceipt }>()
+  const message = decision?.receipt && reviewMessage(decision.receipt, selected)
+  // A resumed GET can remount the review before the POST returns. Only the
+  // original pending action on this board may attach its acknowledgement.
+  function beginDecision(id: string) {
+    const pending = { id }
+    setDecision(pending)
+    return (receipt?: ReviewReceipt) => setDecision(current => {
+      if (current !== pending) return current
+      return receipt ? { id, receipt } : undefined
+    })
+  }
+  useEffect(() => {
+    if (decision && (reviewing !== decision.id || error || (decision.receipt && data && !blocked && !message)))
+      setDecision(undefined)
+  }, [decision, reviewing, error, data, blocked, message])
+
   // A failed acknowledgement must survive opening another review and coming back.
   // A deliberate schedule refresh remounts the board with a fresh server snapshot.
   const [failures, setFailures] = useState<Record<string, string>>({})
   const target = reviewing ?? 'grade-now'
+  const [confirming, setConfirming] = useState<string>()
+  useEffect(() => setConfirming(undefined), [reviewing])
   const guard = {
+    blocked, canWrite,
     warning: failures[target],
     fail: (message: string) => setFailures(previous => ({ ...previous, [target]: message })),
   }
@@ -239,38 +261,54 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
     }
   }, [reviewing, ready, state])
   if (!data && activity === 'offline') return <p role="status">Offline. The gradebook will refresh when you reconnect.</p>
-  if (error) return <FeedbackState kind="error" title="Gradebook unavailable" message={error}
+  if (error || (!data && paused)) return <FeedbackState kind="error" title="Gradebook unavailable" message={error || blocked}
     action={{ label: 'Try again', onClick: reload }} />
   if (!data) return <FeedbackState kind="loading" title="Loading submissions" message="Checking the latest grading status…" />
   const { rows, progress } = data
   const base = '?class=' + row.class_id + '&delivery=' + row.id
   if (params.has('submission')) {
-    const selected = rows.find(item => item.submission_id === params.get('submission'))
+    // The API decoder returns a stable projection of the selected submission.
+    const decisionKey = selected && JSON.stringify(selected)
     return <>
       <Link ref={backLink} className="text-link review-back" replace to={base} onClick={event => {
         if (state?.fromSubmissions !== base || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         navigate(-1)
       }}>Back to submissions</Link>
-      {selected ? <V2Review key={[selected.submission_id, selected.revision, selected.status].join(':')}
-        api={api} delivery={row.id} row={selected} rows={rows} refresh={refresh} guard={guard} />
+      {message && (!blocked || polling) && <p role="status">{message}</p>}
+      {confirming && confirming !== decisionKey && <p role="alert">
+        This submission changed. Review the latest evidence before confirming again.
+      </p>}
+      {selected ? <V2Review key={decisionKey}
+        api={api} delivery={row.id} row={selected} rows={rows} beginDecision={beginDecision}
+        guard={{ ...guard, confirming: open => setConfirming(open ? decisionKey : undefined) }} />
         : <p role="alert">Submission not found in this delivery.</p>}
     </>
   }
   return <>
     {progress ? <Panel title="Grading progress" action={<Link className="text-link" to={'/lecturer/jobs' + base}>View jobs</Link>} description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
       <p role="status"><strong>{progress.status.replaceAll('_', ' ')}</strong> · {progress.batch.accepted_count} accepted · {progress.published} published · {progress.blocked} blocked</p>
-      {data.paused && <p role="status">Automatic updates paused. Refresh the gradebook to check progress.</p>}
+      {paused && <p role="status">Automatic updates paused. Refresh the gradebook to check progress.</p>}
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&
         <p>Scores waiting for the deadline are not visible to students. Refresh after the deadline.</p>}
-    </Panel> : <Controls api={api} row={row} refresh={refresh} count={rows.length} guard={guard} />}
+    </Panel> : <Controls api={api} row={row} refresh={refresh} rows={rows} guard={guard} />}
     <SubmissionList rows={rows} base={base} filter={filter} setFilter={setFilter} />
   </>
 }
 
-function Controls({ api, row, refresh, count, title, action: sharedAction, guard }: BoardProps & {
-  guard?: { warning?: string; fail: (message: string) => void }
-  count?: number; title?: string; action?: ReturnType<typeof useAction>
+// Reordering the same submissions does not invalidate an open confirmation.
+function sameSubmissions(previous: GradebookRow[], current: GradebookRow[]) {
+  if (previous.length !== current.length) return false
+  const byId = new Map(previous.map(row => [row.submission_id, row]))
+  return current.every(row => {
+    const before = byId.get(row.submission_id)
+    return before?.student_id === row.student_id && before.revision === row.revision
+  })
+}
+
+function Controls({ api, row, refresh, rows, title, action: sharedAction, guard }: BoardProps & {
+  guard?: GradebookGuard
+  rows?: GradebookRow[]; title?: string; action?: ReturnType<typeof useAction>
 }) {
   const ownAction = useAction()
   const action = sharedAction ?? ownAction
@@ -281,20 +319,52 @@ function Controls({ api, row, refresh, count, title, action: sharedAction, guard
   }, [])
   const [deadline, setDeadline] = useState(() => localDeadline(row.deadline_at))
   const [mode, setMode] = useState<Schedule['mode']>(row.mode)
-  const previewRequest = useRef<AbortController | null>(null)
-  useEffect(() => () => previewRequest.current?.abort(), [])
-  const [preview, setPreview] = useState<GradePreview>()
+  const count = rows?.length
+  const [request, setRequest] = useState<{ preview?: GradePreview; rows?: GradebookRow[] }>()
+  const [previewError, setPreviewError] = useState('')
+  const preview = request?.preview
   const [writing, setWriting] = useState(false)
   const locked = writing || !!guard?.warning
   const changed = deadline !== localDeadline(row.deadline_at) || mode !== row.mode
 
-  function checkPreview(next: GradePreview, total: number) {
-    try { return confirmBody(row, next, total) }
-    catch {
-      setPreview(undefined)
-      throw new InputError('Submission count or delivery changed. Refresh the gradebook for a new preview.')
+  // Gradebook rows do not carry the delivery revision. Recheck just the open
+  // preview after a resume, even if the number of submissions stayed the same.
+  const checking = !!request && request.rows !== rows
+  const blocked = guard?.blocked || (checking ? 'Checking the grading preview…' : '')
+  useEffect(() => {
+    if (!request || !rows || locked) return
+    if (changed) {
+      setRequest(undefined)
+      return
     }
-  }
+    if (guard?.blocked) {
+      if (!preview) setRequest(undefined)
+      return
+    }
+    if (request.rows === rows) return
+    const controller = new AbortController()
+    const { signal } = controller
+    function rejectPreview(message: string) {
+      setRequest(undefined)
+      setPreviewError(message)
+    }
+    const mismatch = 'Submission list, count or delivery changed. Refresh the gradebook for a new preview.'
+    if (request.rows && !sameSubmissions(request.rows, rows)) {
+      rejectPreview(mismatch)
+      return
+    }
+    void api.previewGrade(row.id, signal).then(next => {
+      if (signal.aborted) return
+      try { confirmBody(row, next, rows.length) }
+      catch { return rejectPreview(mismatch) }
+      if (preview && (next.eligible !== preview.eligible || next.title !== preview.title ||
+          next.class_name !== preview.class_name)) return rejectPreview(mismatch)
+      setRequest({ preview: next, rows })
+    }).catch(cause => {
+      if (!signal.aborted) rejectPreview(readError(cause))
+    })
+    return () => controller.abort()
+  }, [api, row, rows, request, preview, changed, locked, guard?.blocked])
 
   async function mutate(write: () => Promise<void>, success: string, scheduleChange = false) {
     setWriting(true)
@@ -308,7 +378,7 @@ function Controls({ api, row, refresh, count, title, action: sharedAction, guard
           : 'Update not confirmed. Review the latest schedule before trying again.', true)
         return
       }
-      setPreview(undefined)
+      setRequest(undefined)
       guard?.fail(cause instanceof ApiError && cause.status === 409
         ? 'The delivery has changed. Refresh before trying again.'
         : 'Update not confirmed. Refresh to check the server before trying again.')
@@ -316,7 +386,7 @@ function Controls({ api, row, refresh, count, title, action: sharedAction, guard
   }
 
   return <Panel title={title ?? 'Grading schedule'} description={row.status + ' · ' + row.mode + ' · Due ' + formatDateTime(row.deadline_at)}>
-    <fieldset className="v2-author" disabled={(action.busy && !preview) || locked}>
+    <fieldset className="v2-author" disabled={((action.busy || checking) && !preview) || locked}>
       {canEdit(row) && !preview && <div className="v2-options">
         <label className="field">Deadline (local time)<input type="datetime-local" step="1" value={deadline}
           onChange={e => { action.clear(); setDeadline(e.target.value) }} /></label>
@@ -325,14 +395,16 @@ function Controls({ api, row, refresh, count, title, action: sharedAction, guard
           <option value="AUTO">Automatic at deadline</option><option value="MANUAL">Manual</option>
         </select></label>
       </div>}
-      {preview && !guard?.warning && count !== undefined ? <ClassModal title="Start grading?" busy={writing} close={() => setPreview(undefined)}>
+      {preview && !guard?.warning && count !== undefined ? <ClassModal title="Start grading?" busy={writing} close={() => setRequest(undefined)}>
         <div className="grade-confirm">
           <strong>{preview.title} · {preview.class_name}</strong>
           <p>{preview.received} of {preview.eligible} students submitted. Confirming closes submissions immediately for the entire class. This cannot be undone.</p>
+          {blocked && !writing && <p role="status">{blocked}</p>}
           <div className="class-dialog-actions">
-            <button type="button" data-initial className="button button-secondary" disabled={locked} onClick={() => setPreview(undefined)}>Cancel</button>
-            <button type="button" className="button button-primary" disabled={locked} onClick={() => action.run(async () => {
-              const body = checkPreview(preview, count)
+            <button type="button" data-initial className="button button-secondary" disabled={locked} onClick={() => setRequest(undefined)}>Cancel</button>
+            <button type="button" className="button button-primary" disabled={locked || changed || !!blocked} onClick={() => action.run(async () => {
+              if (changed || blocked || !guard?.canWrite()) return
+              const body = confirmBody(row, preview, count)
               await mutate(async () => {
                 await api.gradeNow(row.id, body, crypto.randomUUID(), row.class_id, preview.received)
               }, 'Grading batch accepted.')
@@ -348,18 +420,19 @@ function Controls({ api, row, refresh, count, title, action: sharedAction, guard
             if (updated.id !== row.id || updated.class_id !== row.class_id || updated.revision_id !== row.revision_id) throw new Error()
           }, 'Schedule updated.', true)
         })}>Save schedule</button>}
-        {count !== undefined && <button className="button button-primary" disabled={!canGrade(row, count) || changed} onClick={() => action.run(async () => {
-          const controller = new AbortController()
-          previewRequest.current = controller
-          const next = await api.previewGrade(row.id, controller.signal)
-          if (controller.signal.aborted) return
-          checkPreview(next, count)
-          setPreview(next)
-        })}>Grade Now</button>}
+        {count !== undefined && <button className="button button-primary" disabled={!!blocked || !canGrade(row, count) || changed}
+          onClick={() => {
+            if (changed || blocked || !guard?.canWrite()) return
+            action.clear()
+            setPreviewError('')
+            setRequest({})
+          }}>Grade Now</button>}
         {count === undefined && <button type="button" className="button button-secondary" onClick={() => refresh('')}>Cancel</button>}
         {count !== undefined && changed && <span>Save the schedule or refresh before grading.</span>}
       </div>}
     </fieldset>
+    {!preview && blocked && <p role="status">{blocked}</p>}
+    {previewError && <p role="alert" className="field-error">{previewError}</p>}
     {action.busy && <p role="status">Checking delivery…</p>}
     {(guard?.warning || action.error) && <p role="alert" className="field-error">{guard?.warning || action.error}</p>}
   </Panel>

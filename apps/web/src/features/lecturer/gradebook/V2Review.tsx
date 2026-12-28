@@ -6,16 +6,17 @@ import { Panel } from '../../../shared/components/Panel.tsx'
 import { ClassModal } from '../../classes/ClassModal.tsx'
 import { MatchedCodeViewer } from '../submissions/components/MatchedCodeViewer.tsx'
 import { validRange } from '../similarity.ts'
+import type { GradebookGuard } from './useGradebook.ts'
 import { useAction, useList } from '../assignments/v2/requests.ts'
 import { InputError } from '../assignments/v2/model.ts'
 import './review.css'
 import { publicationLabel, statusLabel } from './grading.ts'
-import { canHold, comparison, lineCount, publishBlock, reviewBody, revokeBody, type Draft } from './reviewModel.ts'
+import { canHold, comparison, lineCount, publishBlock, reviewBody, revokeBody, type Draft, type ReviewReceipt } from './reviewModel.ts'
 
 type Props = {
   api: V2Client; delivery: string; row: GradebookRow; rows: GradebookRow[]
-  refresh: (message: string) => void
-  guard?: { warning?: string; fail: (message: string) => void }
+  beginDecision: (submission: string) => (receipt?: ReviewReceipt) => void
+  guard?: GradebookGuard & { confirming: (open: boolean) => void }
 }
 
 function Code({ row, source, ranges, peer = false }: {
@@ -27,7 +28,7 @@ function Code({ row, source, ranges, peer = false }: {
     ranges={ranges.map(r => ({ start_line: r.from_line, end_line: r.to_line, reason: 'Similarity match' }))} />
 }
 
-export function V2Review({ api, delivery, row, rows, refresh, guard }: Props) {
+export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Props) {
   const sid = row.submission_id
   const high = row.risk === 'high' || row.status === 'MEET_LECTURER'
   const source = useList(useCallback((signal: AbortSignal) => api.source(delivery, sid, signal), [api, delivery, sid]))
@@ -93,7 +94,7 @@ export function V2Review({ api, delivery, row, rows, refresh, guard }: Props) {
           </div>
         </div>)}
     </Panel>
-    <Decision key={sid} api={api} guard={guard} delivery={delivery} row={row} refresh={refresh}
+    <Decision key={sid} api={api} guard={guard} delivery={delivery} row={row} beginDecision={beginDecision}
       draft={draft} change={change} blocked={blocked} high={high} />
   </>
 }
@@ -109,7 +110,7 @@ const revoked = new WeakMap<V2Client, Set<string>>()
 type Intent = 'hold' | 'publish' | 'revoke' | 'regrade'
 type Confirmation = { intent: Intent; body?: Review; title: string; message: string; submit: string }
 
-function Decision({ api, delivery, row, refresh, draft, change, blocked, high, guard }: DecisionProps) {
+function Decision({ api, delivery, row, beginDecision, draft, change, blocked, high, guard }: DecisionProps) {
   const action = useAction()
   const [writing, setWriting] = useState(false)
   const warning = guard?.warning
@@ -122,7 +123,19 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high, g
   const published = row.status === 'PUBLISHED'
   const [mode, setMode] = useState<'view' | 'adjust' | 'revoke'>('view')
   const revoking = published && mode === 'revoke'
-  const [confirmation, setConfirmation] = useState<Confirmation>()
+  const [confirmation, show] = useState<Confirmation>()
+  function setConfirmation(next?: Confirmation) {
+    guard?.confirming(!!next)
+    show(next)
+  }
+  // A refreshed roster can invalidate a comparison without changing this row.
+  const invalidPublication = confirmation?.intent === 'publish' && !!blocked
+  useEffect(() => {
+    if (invalidPublication && !writing) {
+      show(undefined)
+      guard?.confirming(false)
+    }
+  }, [invalidPublication, writing, guard])
   const holdAllowed = canHold(row, revoked.get(api)?.has(row.submission_id))
   const regradeAllowed = row.can_regrade && row.status === 'PENDING_REVIEW' && !row.held
   const editable = published ? mode === 'adjust' : !row.held && ['PENDING_REVIEW', 'MEET_LECTURER'].includes(row.status) && row.proposed_score !== undefined
@@ -134,6 +147,7 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high, g
   }
 
   async function prepare(intent: Intent) {
+    if (guard?.blocked || !guard?.canWrite()) return
     if (intent === 'regrade') {
       if (!locked && regradeAllowed) setConfirmation({
         intent, title: 'Regrade submission?', submit: 'Confirm regrade',
@@ -164,35 +178,44 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high, g
   }
 
   async function write({ intent, body }: Confirmation) {
-    if (!guard || locked || (intent === 'publish' && (blocked || !editable)) || (intent === 'hold' && !holdAllowed) ||
+    if (!guard || locked || guard.blocked || !guard.canWrite() || (intent === 'publish' && (blocked || !editable)) || (intent === 'hold' && !holdAllowed) ||
         (intent === 'regrade' && !regradeAllowed) || (intent === 'revoke' && !revoking)) return
+    guard.confirming(false)
+    const finish = beginDecision(row.submission_id)
     setWriting(true)
     try {
       const key = crypto.randomUUID()
+      const target = { submission_id: row.submission_id, student_id: row.student_id }
+      let receipt: ReviewReceipt
       if (intent === 'regrade') {
         const result = await api.regrade(delivery, row.submission_id, row.revision, key)
         if (result?.status !== 'PENDING_REVIEW' || !Number.isInteger(result.revision) || result.revision <= row.revision) throw new Error()
-        if (mounted.current) refresh('Regraded. The score is pending review.')
-        return
-      }
-      if (body) {
+        receipt = { ...target, action: 'regrade', revision: result.revision }
+      } else if (body) {
         const result = await api.publish(delivery, row.submission_id, body, key, row.proposed_score)
+        // The Worker stores the submitted revision on the decision. The next
+        // gradebook revision is one higher for both publication and revocation.
+        const revision = body.revision + 1
         if (body.decision === 'REVOKE') {
           if (result.status !== 'REVOKED') throw new Error()
           const ids = revoked.get(api) ?? new Set<string>()
           ids.add(row.submission_id)
           revoked.set(api, ids)
+          receipt = { ...target, action: 'revoke', revision }
         } else {
           if (result.status !== 'PUBLISHED') throw new Error()
           revoked.get(api)?.delete(row.submission_id)
+          receipt = { ...target, action: published ? 'correct' : 'publish', revision,
+            score: result.final_score, method: body.decision }
         }
       } else {
         const result = await api.hold(delivery, row.submission_id, { revision: row.revision, hold: !row.held }, key)
         if (result.held === row.held || result.revision <= row.revision) throw new Error()
+        receipt = { ...target, action: result.held ? 'hold' : 'release', revision: result.revision }
       }
-      if (mounted.current) refresh(revoking ? 'Score revoked. Returned to pending review.'
-        : published ? 'Published score updated.' : body ? 'Score published.' : row.held ? 'Hold released.' : 'Score held.')
+      finish(receipt)
     } catch (error) {
+      finish()
       guard.fail(error instanceof ApiError && error.status === 409
         ? 'Review blocked or changed. Refresh the gradebook and check the evidence.'
         : 'Decision not confirmed. Refresh the gradebook before trying again.')
@@ -234,27 +257,29 @@ function Decision({ api, delivery, row, refresh, draft, change, blocked, high, g
       </>}
       {blocked && !revoking && (!published || editable) && <p role="status">{blocked}</p>}
       <div className="v2-actions">
-        {regradeAllowed && <button className="button button-secondary" onClick={() => action.run(() => prepare('regrade'))}>
+        {regradeAllowed && <button className="button button-secondary" disabled={!!guard?.blocked} onClick={() => action.run(() => prepare('regrade'))}>
           Regrade submission
         </button>}
-        {holdAllowed && <button className="button button-secondary" onClick={() => action.run(() => prepare('hold'))}>
+        {holdAllowed && <button className="button button-secondary" disabled={!!guard?.blocked} onClick={() => action.run(() => prepare('hold'))}>
           {row.held ? 'Release hold' : 'Hold score'}
         </button>}
-        {(!published || editable) && <button className="button button-primary" disabled={!!blocked || !editable}
+        {(!published || editable) && <button className="button button-primary" disabled={!!guard?.blocked || !!blocked || !editable}
           onClick={() => action.run(() => prepare('publish'))}>{published ? 'Publish correction' : 'Publish score'}</button>}
-        {revoking && <button className="button button-danger" disabled={!draft.reason.trim()}
+        {revoking && <button className="button button-danger" disabled={!!guard?.blocked || !draft.reason.trim()}
           onClick={() => action.run(() => prepare('revoke'))}>Confirm revocation</button>}
         {published && mode !== 'view' && <button className="button button-secondary" onClick={() => choose('view')}>Cancel</button>}
       </div>
     </fieldset>
+    {!confirmation && guard?.blocked && <p role="status">{guard.blocked}</p>}
     {confirmation && !warning && <ClassModal title={confirmation.title} busy={writing} close={() => setConfirmation(undefined)}>
       <div className="grade-confirm">
         <p className="class-info">{confirmation.message}</p>
+        {guard?.blocked && !writing && <p role="status">{guard.blocked}</p>}
         <div className="class-dialog-actions">
           <button type="button" data-initial className="button button-secondary" disabled={locked}
             onClick={() => setConfirmation(undefined)}>Cancel</button>
           <button type="button" className={'button ' + (confirmation.intent === 'revoke' ? 'class-danger' : 'button-primary')}
-            disabled={locked} onClick={() => action.run(() => write(confirmation))}>
+            disabled={locked || invalidPublication || !!guard?.blocked} onClick={() => action.run(() => write(confirmation))}>
             {locked ? 'Saving…' : confirmation.submit}
           </button>
         </div>
