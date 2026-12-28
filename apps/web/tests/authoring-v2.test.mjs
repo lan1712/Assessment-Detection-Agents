@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draftBody, approvalIds, schedule } from '../src/features/lecturer/assignments/v2/model.ts'
+import { matchingRubricTemplate, rubricTemplates } from '../src/features/lecturer/assignments/v2/rubricTemplates.ts'
 
 const rubric = [{ key: ' correctness ', description: ' Sum ', points: '10.00' }]
 test('staging separates mock generation from delivery and never substitutes a custom problem', async () => {
@@ -42,6 +43,31 @@ test('Review requires a current verified selection, including a public case, aft
   assert.equal(canReview('DONE', [{...rows[0],verified:false}], ['a']), false)
 })
 const configs = [{ language: 'cpp', template: '', ranges: '' }, { language: 'python', template: '# sum\npass', ranges: '2' }]
+test('rubric templates produce valid drafts and edited criteria are saved as custom values', () => {
+  const expected = {
+    'test-only': { correctness: 10 },
+    'correctness-and-quality': { correctness: 5, style: 5 },
+    'algorithm-and-efficiency': { correctness: 5, time_complexity: 2, space_complexity: 1, style: 2 },
+  }
+  assert.equal(rubricTemplates.length, Object.keys(expected).length)
+  for (const template of rubricTemplates) {
+    const rows = template.rows.map(row => ({ ...row }))
+    const draft = draftBody('Sum', 'Add', configs, rows)
+    assert.deepEqual(Object.fromEntries(draft.rubric.map(row => [row.key, row.max_score])), expected[template.id])
+    assert.equal(matchingRubricTemplate(rows)?.id, template.id)
+  }
+  const template = rubricTemplates.find(item => item.id === 'correctness-and-quality')
+  const edited = template.rows.map(row => ({
+    ...row, points: row.key === 'correctness' ? '6' : '4',
+    description: row.key === 'style' ? 'Name loop indices clearly.' : row.description,
+  }))
+  assert.equal(matchingRubricTemplate(edited), undefined)
+  const result = draftBody('Sum', 'Add', configs, edited).rubric
+  assert.deepEqual(result.map(row => row.max_score), [6, 4])
+  assert.equal(result[1].description, 'Name loop indices clearly.')
+  assert.deepEqual(template.rows.map(row => row.points), ['5', '5'])
+})
+
 test('TV5 draft uses plain text and maps rubric and independent editable lines', () => {
   const draft = draftBody(' Sum ', ' Add ', configs, rubric)
   assert.equal(draft.format, 'TEXT')
