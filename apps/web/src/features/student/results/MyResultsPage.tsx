@@ -15,7 +15,8 @@ import { checkedSubmission, refreshKnownSubmission } from '../submissions/submis
 import { submissionDelay, submissionStatusLabel, submissionStatusTone } from '../submissions/submissionPresentation.ts'
 import { usePolling } from '../../../shared/usePolling.ts'
 import { RefreshStatus } from '../../../shared/components/RefreshStatus.tsx'
-import { Pages } from '../../../shared/assignmentSearch.tsx'
+import { AssignmentSearch } from '../../../shared/assignmentSearch.tsx'
+import { PagedResults } from '../../../shared/components/PagedResults.tsx'
 import { useStudentWork } from '../useStudentWork.ts'
 import type { StudentResultRow } from './studentResultsPresentation.ts'
 
@@ -123,7 +124,7 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
     <div className="metric-grid metric-grid-three"><MetricCard label="Assignments" value={work.items.length} detail="All joined assignments" /><MetricCard label="Processing" value={work.busy ? '—' : processingCount} detail="On this page" tone="accent" /><MetricCard label="Published" value={work.busy ? '—' : publishedCount} detail="On this page" /></div>
     <Panel title="My submissions and results" description="Results appear after the lecturer publishes them.">
       <div className="table-toolbar gradebook-filters">
-        <label className="search-field"><input type="search" aria-label="Search results" placeholder="Search assignments" value={search} onChange={event => setSearch(event.target.value)} /></label>
+        <AssignmentSearch label="Search results" value={search} onChange={setSearch} placeholder="Title or language" />
         <label className="gradebook-filter">Submission<select value={status} onChange={event => setStatus(event.target.value)}>
           {resultFilters.map(value => <option key={value}>{value}</option>)}
         </select></label>
@@ -132,10 +133,11 @@ function ResultsWorkspace({ assignmentId }: { assignmentId?: string }) {
       </div>
       {work.unavailable > 0 && <p role="status">{work.unavailable === 1 ? 'One status is unavailable.' : work.unavailable + ' statuses are unavailable.'} Refresh to retry.</p>}
       {work.busy ? <p role="status">Checking submission statuses: {work.missing.length} remaining…</p> : <>
-        <DataTable columns={columns} emptyTitle={work.items.length ? 'No matching results' : 'No joined assignments'}
-          emptyMessage={work.items.length ? 'Change the search or filters.' : 'Join an assignment to see its submission status and result here.'}
-          getRowKey={row => row.assignment.id} rows={rows} />
-        <Pages page={page.page} pages={page.pages} setPage={query.setPage} />
+        <PagedResults page={page.page} pages={page.pages} setPage={query.setPage}>
+          <DataTable columns={columns} emptyTitle={work.items.length ? 'No matching results' : 'No joined assignments'}
+            emptyMessage={work.items.length ? 'Change the search or filters.' : 'Join an assignment to see its submission status and result here.'}
+            getRowKey={row => row.assignment.id} rows={rows} />
+        </PagedResults>
       </>}
     </Panel>
     {!work.busy && selectedRow && <>

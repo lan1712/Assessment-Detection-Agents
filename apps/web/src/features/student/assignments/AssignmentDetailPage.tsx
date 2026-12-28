@@ -79,7 +79,8 @@ export function AssignmentDetailContent({ detail, status }: { detail: StudentAss
           <div className="detail-pair"><span>Due date</span><strong>{assignment.deadline_at ? formatDateTime(assignment.deadline_at) : 'No deadline'}</strong></div>
           <div className="detail-pair"><span>Language</span><strong>{assignment.language === 'cpp' ? 'C++' : 'Python'}</strong></div>
           {status}
-          <Link className="button button-secondary button-full" to={{ pathname: '/student/assignments', search: location.state?.listSearch ?? '' }}>Back to my assignments</Link>
+          <Link className="button button-secondary button-full" state={{ listKey: location.state?.listKey }}
+            to={{ pathname: '/student/assignments', search: location.state?.listSearch ?? '' }}>Back to my assignments</Link>
         </Panel>
         <Panel title="Rubric" description="Criteria configured by your lecturer">
           {detail.rubric.length ? <ul className="check-list">{detail.rubric.map(item => <li key={item.criterion_key}>{item.label} <strong>{item.max_score}</strong></li>)}</ul> : <p className="body-copy">No rubric details are available.</p>}

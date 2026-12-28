@@ -99,3 +99,17 @@ test('URL filters ignore unknown statuses and hidden language settings on My res
   }, h(Probe)))
   assert.match(html, /All:All:title:2/)
 })
+
+test('both assignment lists ignore repeated spaces, Vietnamese marks and letter case', async () => {
+  const { findAssignments, pageOf } = await load('shared/assignmentSearch.tsx')
+  const { selectRows } = await load('features/student/assignments/catalog.ts')
+  const list = [...Array(99).fill({ ...item, title: 'Other' }), { ...item, title: 'Đếm số' }]
+  const query = '  DEM   so  '
+  const teacher = findAssignments(list, query, '')
+  const student = selectRows(list, query, 'all', Date.now())
+  assert.deepEqual(teacher, [list[99]])
+  assert.deepEqual(student, teacher)
+  assert.equal(pageOf(teacher, 1, 20).range, '1 of 1')
+  assert.equal(pageOf(list, 13, 8).range, '97–100 of 100')
+  assert.equal(pageOf([], 1, 20).range, '')
+})

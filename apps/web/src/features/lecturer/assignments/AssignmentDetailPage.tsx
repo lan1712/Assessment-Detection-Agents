@@ -45,7 +45,7 @@ export function AssignmentDetailPage() {
 
   if (mode !== 'api' || !accessToken) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Lecturer account using the backend API." /></>
   if (loading || (!error && detail && detail.assignment.id !== assignmentId)) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="loading" title="Loading assignment" message="Fetching assignment details from the backend." /></>
-  if (error || !detail) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Assignment could not be loaded" message={error ?? 'Assignment data was empty.'} action={{ label: 'Back to assignments', onClick: () => navigate({ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }) }} /></>
+  if (error || !detail) return <><PageHeader eyebrow="Lecturer workspace" title="Assignment details" /><FeedbackState kind="error" title="Assignment could not be loaded" message={error ?? 'Assignment data was empty.'} action={{ label: 'Back to assignments', onClick: () => navigate({ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }, { state: { listKey: location.state?.listKey } }) }} /></>
 
   return <AssignmentDetailContent key={assignmentId} detail={detail} token={accessToken} onDetail={setDetail} />
 }
@@ -65,7 +65,8 @@ export function AssignmentDetailContent({ detail, token, onDetail }: {
         <Link className="button button-secondary" to={'/lecturer/jobs' + query}>Job monitoring</Link>
       </>}
       {assignment.status === 'DRAFT' && <Link className="button button-primary" to={`/lecturer/assignments/${assignment.id}/edit`}>Continue editing draft</Link>}
-      <Link className="button button-secondary" to={{ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }}>Back to assignments</Link>
+      <Link className="button button-secondary" state={{ listKey: location.state?.listKey }}
+        to={{ pathname: '/lecturer/assignments', search: location.state?.listSearch ?? '' }}>Back to assignments</Link>
     </div>
     {assignment.status !== 'DRAFT' && <AssessmentProgress assignment={assignment} token={token} onDetail={onDetail} />}
     <div className="assignment-detail-grid">
