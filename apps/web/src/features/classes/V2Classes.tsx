@@ -1,57 +1,67 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePhoneLayout } from '../../shared/usePhoneLayout.ts'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { UserRole } from '../../app/navigation.ts'
 import type { V2Client } from '../../app/workspace.ts'
-import type { Classroom, Member } from '../../shared/api/v2/types.ts'
+import type { Classroom } from '../../shared/api/v2/types.ts'
 import { PageHeader } from '../../shared/components/PageHeader.tsx'
 import { Panel } from '../../shared/components/Panel.tsx'
-import { className, classroomError, studentCodes } from './classroom.ts'
+import { AssignmentSearch, pageOf } from '../../shared/assignmentSearch.tsx'
+import { PagedResults } from '../../shared/components/PagedResults.tsx'
+import { ClassIcon, ClassLabel, DirectoryMessage, useDirectory } from './ClassDirectory.tsx'
+import { ClassDialog } from './ClassDialog.tsx'
+import { ClassRoster } from './ClassRoster.tsx'
+import { classroomError } from './classroom.ts'
 import '../../mocks/classes.css'
-import './classroom.css'
 
 type Props = { api: V2Client; role: UserRole }
 
-function useWrite(kind: 'join' | 'write') {
-  const lock = useRef(false)
+function JoinClass({ api }: Pick<Props, 'api'>) {
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  function clear() { setError(''); setMessage('') }
-  async function run(action: () => Promise<string>, operation: 'join' | 'write' | 'invite' = kind) {
-    if (lock.current) return
-    lock.current = true
-    clear()
-    setBusy(true)
-    try { setMessage(await action()) }
-    catch (cause) { setError(classroomError(cause, operation)) }
-    finally { lock.current = false; setBusy(false) }
-  }
-  const notice = error ? <p role="alert" className="field-error">{error}</p>
-    : message ? <p role="status" className="class-notice">{message}</p> : null
-  return { busy, run, clear, notice }
-}
+  const field = useRef<HTMLInputElement>(null)
+  const lock = useRef(false)
 
-function JoinClass({ api }: Pick<Props, 'api'>) {
-  const [code, setCode] = useState('')
-  const { busy, run, clear, notice } = useWrite('join')
+  useLayoutEffect(() => {
+    if (error) field.current?.focus()
+  }, [error])
+
+  async function join() {
+    if (lock.current || !code.trim()) return
+    lock.current = true
+    setBusy(true)
+    setMessage('')
+    setError('')
+    try {
+      const room = await api.joinClass({ join_code: code.trim() }, crypto.randomUUID())
+      setCode('')
+      setMessage('You joined ' + room.name + '.')
+    } catch (cause) {
+      setError(classroomError(cause, 'join'))
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
   return <>
     <PageHeader eyebrow="Student workspace" title="Join class"
       description="Use the latest code from your lecturer. Joining a class does not add past assignments." />
     <Panel title="Class invitation" className="v2-join">
-      <form className="class-form" onSubmit={event => {
-        event.preventDefault()
-        void run(async () => {
-          const room = await api.joinClass({ join_code: code.trim() }, crypto.randomUUID())
-          setCode('')
-          return 'You joined ' + room.name + '.'
-        })
-      }}>
+      <form className="class-form" aria-busy={busy} onSubmit={event => { event.preventDefault(); void join() }}>
         <label className="field">Class code
-          <input required autoComplete="off" spellCheck={false} disabled={busy} value={code}
-            placeholder="Paste the code from your lecturer" onChange={e => { clear(); setCode(e.target.value) }} />
+          <input ref={field} required autoComplete="off" spellCheck={false} disabled={busy} value={code}
+            aria-invalid={!!error} aria-describedby={error ? 'join-error' : undefined}
+            placeholder="Paste the code from your lecturer" onChange={e => {
+              setError('')
+              setMessage('')
+              setCode(e.target.value)
+            }} />
         </label>
+        {error && <p id="join-error" role="alert" className="field-error">{error}</p>}
         <button className="button button-primary" disabled={busy || !code.trim()}>{busy ? 'Joining…' : 'Join class'}</button>
-        {notice}
+        {message && <p role="status" className="class-notice">{message}</p>}
         <Link className="text-link" to="/student/assignments">View my assignments</Link>
       </form>
     </Panel>
@@ -59,156 +69,146 @@ function JoinClass({ api }: Pick<Props, 'api'>) {
 }
 
 function LecturerClasses({ api }: Pick<Props, 'api'>) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const phoneLayout = usePhoneLayout()
+  const [search, setSearch] = useState<string>(() => typeof location.state?.classFilter === 'string' ? location.state.classFilter : '')
   const [rooms, setRooms] = useState<Classroom[]>()
-  const [selected, select] = useState('')
-  const [name, setName] = useState('')
+  const [page, setPage] = useState<number>()
+  const [last, setLast] = useState(() => params.get('class'))
   const [attempt, refresh] = useState(0)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const write = useWrite('write')
+  const [creating, setCreating] = useState(false)
+  const [notice, setNotice] = useState('')
+  const list = useRef<HTMLElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const listScroll = useRef(0)
+  const { index, matches } = useDirectory(rooms, search)
+  const selected = params.get('class')
+  // Only preselect on initial desktop entry. Filtering must never start a roster read.
+  const activeId = selected ?? last ?? (phoneLayout ? undefined : matches[0]?.id)
+  const active = index.find(room => room.id === activeId)
+  const selectedPage = 1 + Math.floor(Math.max(0, matches.findIndex(room => room.id === activeId)) / 10)
+  const result = pageOf(matches, page ?? selectedPage, 10)
+  const visible = !!active && result.items.includes(active)
+  const detail = phoneLayout && selected !== null && visible
+  const wasDetail = useRef(false)
+
+  useEffect(() => api.onClassSaved(updated => {
+    setRooms(list => {
+      if (!list) return list
+      return list.some(r => r.id === updated.id)
+        ? list.map(r => r.id === updated.id ? updated : r)
+        : [updated, ...list]
+    })
+  }), [api])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    setRooms(undefined)
     setError('')
-    void api.listClasses(signal).then(list => {
-      if (!signal.aborted) setRooms(list)
-    }).catch(cause => { if (!signal.aborted) setError(classroomError(cause, 'read')) })
+    void api.listClasses(signal).then(next => {
+      if (!signal.aborted) setRooms(next)
+    }).catch(cause => {
+      if (signal.aborted) return
+      setRooms(undefined)
+      setError(classroomError(cause, 'read'))
+    }).finally(() => { if (!signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [api, attempt])
-  const active = rooms?.find(room => room.id === selected) ?? rooms?.[0]
-  return <>
-    <PageHeader eyebrow="Lecturer workspace" title="Classrooms"
-      description="Manage students and invite them before assigning work."
-      action={<button className="button button-secondary" disabled={write.busy || (!rooms && !error)}
-        onClick={() => { write.clear(); refresh(n => n + 1) }}>Refresh classes</button>} />
-    <fieldset className="v2-classes" disabled={write.busy} aria-busy={write.busy}>
-      {write.notice}
-      <div className="class-grid">
-        <div>
-          <Panel title="Create class">
-            <form className="class-form" onSubmit={event => {
-              event.preventDefault()
-              void write.run(async () => {
-                const room = await api.createClass({ name: className(name) }, crypto.randomUUID())
-                setRooms(list => [room, ...(list ?? [])])
-                select(room.id)
-                setName('')
-                return 'Class created.'
-              })
-            }}>
-              <label className="field">Class name
-                <input required aria-invalid={name.trim().length > 160} aria-describedby={name.trim().length > 160 ? 'create-name-error' : undefined} value={name} placeholder="e.g. Algorithms 01" onChange={e => setName(e.target.value)} />
-              </label>
-              {name.trim().length > 160 && <span id="create-name-error" role="alert" className="field-error">Class name cannot exceed 160 characters.</span>}
-              <button className="button button-primary" disabled={!rooms || !name.trim() || name.trim().length > 160}>Create class</button>
-            </form>
-          </Panel>
-          <Panel title={rooms ? 'Your classes (' + rooms.length + ')' : 'Your classes'}>
-            {error ? <p role="alert" className="field-error">{error}</p> : !rooms ? <p role="status">Loading classes…</p>
-              : !rooms.length ? <p className="class-hint">Create a class to invite students.</p>
-              : <div className="class-list">{rooms.map(room =>
-                <button key={room.id} aria-pressed={active?.id === room.id}
-                  onClick={() => { write.clear(); select(room.id) }}>{room.name}
-                  {rooms.some(other => other.name === room.name && other.id !== room.id) && ' · ' + room.id.slice(-6)}
-                </button>)}</div>}
-          </Panel>
-        </div>
-        {active && <Roster key={active.id} room={active} api={api} run={write.run}
-          rename={updated => setRooms(list => list?.map(r => r.id === active.id ? updated : r))} />}
-      </div>
-    </fieldset>
-  </>
-}
-
-function Roster({ room, api, run, rename }: {
-  room: Classroom; api: V2Client; run: ReturnType<typeof useWrite>['run']; rename: (room: Classroom) => void
-}) {
-  const [name, setName] = useState(room.name)
-  const [invite, setInvite] = useState('')
-  const [copy, setCopy] = useState('')
-  const [codes, setCodes] = useState('')
-  const [members, setMembers] = useState<Member[]>()
-  const [error, setError] = useState('')
-  const [revision, refresh] = useState(0)
   useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    setError('')
-    setMembers(undefined)
-    void api.listMembers(room.id, signal).then(list => {
-      if (!signal.aborted) setMembers(list)
-    }).catch(cause => { if (!signal.aborted) setError(classroomError(cause, 'read')) })
-    return () => controller.abort()
-  }, [api, room.id, revision])
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 3200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  useLayoutEffect(() => {
+    if (detail) back.current?.focus({ preventScroll: true })
+    else if (wasDetail.current) {
+      const scroll = list.current?.querySelector('.paged-results')
+      if (scroll) scroll.scrollTop = listScroll.current
+      list.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+    }
+    wasDetail.current = detail
+  }, [detail])
 
-  function change(action: 'ADD' | 'REMOVE', value: string) {
-    void run(async () => {
-      const student_codes = action === 'ADD' ? studentCodes(value) : [value]
-      await api.editMembers(room.id, { action, student_codes }, crypto.randomUUID())
-      if (action === 'ADD') setCodes('')
-      refresh(n => n + 1)
-      return action === 'ADD' ? 'Class membership updated.' : 'Student removed from this class.'
+  function reload() {
+    if (active) setLast(active.id)
+    setLoading(true)
+    setPage(undefined)
+    refresh(n => n + 1)
+  }
+  function filter(value: string) {
+    setLast(active?.id ?? '')
+    setSearch(value)
+    setPage(value ? 1 : undefined)
+    const scroll = list.current?.querySelector('.paged-results')
+    if (scroll) scroll.scrollTop = 0
+  }
+  function pick(id: string, classFilter = search) {
+    const fromList = phoneLayout && selected === null
+    if (!detail) listScroll.current = list.current?.querySelector('.paged-results')?.scrollTop ?? 0
+    setLast(id)
+    setPage(undefined)
+    navigate({ search: '?class=' + encodeURIComponent(id) }, {
+      replace: !fromList, state: { classFilter, fromList: fromList || (detail && location.state?.fromList) },
     })
   }
+  function done(message: string, saved?: Classroom) {
+    setNotice(message)
+    if (!saved) return
+    setCreating(false)
+    setSearch('')
+    pick(saved.id, '')
+  }
 
-  return <div>
-    <Panel title={room.name}>
-      <form className="class-form" onSubmit={event => {
-        event.preventDefault()
-        void run(async () => {
-          const updated = await api.editClass(room.id, { name: className(name) })
-          rename(updated)
-          setName(updated.name)
-          return 'Class renamed.'
-        })
-      }}>
-        <label className="field">Edit class name
-          <input required aria-invalid={name.trim().length > 160} aria-describedby={name.trim().length > 160 ? 'edit-name-error' : undefined} value={name} onChange={e => setName(e.target.value)} />
-        </label>
-        {name.trim().length > 160 && <span id="edit-name-error" role="alert" className="field-error">Class name cannot exceed 160 characters.</span>}
-        <button className="button button-secondary" disabled={!name.trim() || name.trim().length > 160 || name.trim() === room.name}>Rename class</button>
-      </form>
-      <div className="class-invite">
-        <div><strong>Class code</strong>
-          <p className="class-hint">Valid for 24 hours. A new code replaces the previous one. Copy it before leaving this class.</p>
-          {invite && <code>{invite}</code>}
+  const missing = !!rooms && (selected !== null || !!last) && !active
+  return <div className="class-workspace">
+    <PageHeader eyebrow="Lecturer workspace" title="Classrooms"
+      description="Manage students and invite them before assigning work."
+      action={detail ? <button type="button" ref={back} className="button button-secondary" onClick={() => {
+        if (location.state?.fromList) navigate(-1)
+        else navigate('/lecturer/classes', { replace: true })
+      }}><ClassIcon name="back" />All classes</button> :
+        <button type="button" className="button button-secondary" disabled={!rooms || loading} onClick={() => setCreating(true)}>
+          <ClassIcon name="add" />Create class
+        </button>} />
+    <div className="directory-layout">
+      <section className="panel directory-classes" ref={list} hidden={detail} aria-busy={loading}>
+        <div className="panel-heading">
+          <h2>Your classes{rooms && ' (' + matches.length + ')'}</h2>
+          <button type="button" aria-label="Refresh classes" title="Refresh classes" className="directory-icon"
+            disabled={loading} onClick={reload}><ClassIcon name="refresh" /></button>
         </div>
-        {invite && <button className="button button-secondary" onClick={async () => {
-          try { await navigator.clipboard.writeText(invite); setCopy('Copied') }
-          catch { setCopy('Select the code to copy it manually.') }
-        }}>Copy code</button>}
-        {copy && <span role="status">{copy}</span>}
-        <button className="button button-secondary" onClick={() => {
-          if (!window.confirm('Generate a code for ' + room.name + '? Any previous code will stop working.')) return
-          void run(async () => {
-            setInvite('')
-            setCopy('')
-            const result = await api.issueJoinCode(room.id, crypto.randomUUID())
-            setInvite(result.join_code)
-            return 'Class code generated.'
-          }, 'invite')
-        }}>Generate code</button>
-      </div>
-    </Panel>
-    <Panel title={members ? 'Students (' + members.length + ')' : 'Students'}
-      action={<button className="text-link" disabled={!members && !error} onClick={() => refresh(n => n + 1)}>Refresh roster</button>}>
-      <form className="class-form" onSubmit={e => { e.preventDefault(); change('ADD', codes) }}>
-        <label className="field">Student codes
-          <textarea required rows={2} placeholder="Up to 40 codes, 40 characters each. Separate with commas or new lines." value={codes}
-            onChange={e => setCodes(e.target.value)} />
-        </label>
-        <button className="button button-primary" disabled={!members || !codes.trim()}>Add students</button>
-      </form>
-      {error ? <p role="alert" className="field-error">{error}</p> : !members ? <p role="status">Loading students…</p>
-        : !members.length ? <p className="class-hint">No students yet.</p>
-        : <ul className="class-members">{members.map(member => <li key={member.student_id}>
-          <span><strong>{member.display_name}</strong> · {member.student_code}</span>
-          <button type="button" className="text-link" aria-label={'Remove ' + member.student_code} onClick={() => {
-            if (window.confirm('Remove ' + member.student_code + ' from ' + room.name + '? Existing deliveries will not change.'))
-              change('REMOVE', member.student_code)
-          }}>Remove</button>
-        </li>)}</ul>}
-    </Panel>
+        {missing && <p className="directory-warning" role="alert">Class no longer available.{!!rooms.length && ' Select a class.'}</p>}
+        {error ? <DirectoryMessage error title="Could not load classes"><p>{error}</p>
+          <button className="button button-secondary" onClick={reload}>Retry</button>
+        </DirectoryMessage> : !rooms ? <DirectoryMessage title="Loading classes…" /> :
+        !rooms.length ? <DirectoryMessage title="No classes yet"><p>Create a class to add students.</p></DirectoryMessage> :
+        <>
+          <AssignmentSearch label="Search classes" placeholder="Search classes" value={search} onChange={filter} />
+          {!matches.length ? <DirectoryMessage title="No matching classes">
+            <button className="text-link" onClick={() => filter('')}>Clear search</button>
+          </DirectoryMessage> :
+          <PagedResults page={result.page} pages={result.pages} setPage={setPage} compact={{ item: 'class', range: result.range }}>
+            <div role="group" aria-label="Class list">
+              {result.items.map(room => <button key={room.id} type="button" className="directory-row"
+                aria-pressed={room.id === activeId} onClick={() => pick(room.id)}>
+                <ClassLabel name={room.label} active={room.id === activeId} />
+              </button>)}
+            </div>
+          </PagedResults>}
+        </>}
+      </section>
+      {(!phoneLayout || detail) && <section className="panel directory-roster" aria-label="Class roster">
+        {!visible && <DirectoryMessage title="Select a class">Choose a class from the list to view its students.</DirectoryMessage>}
+        {active && <div className="roster-container" hidden={!visible} inert={loading}>
+          <ClassRoster key={active.id} room={active} api={api} done={done} />
+        </div>}
+      </section>}
+    </div>
+    {creating && <ClassDialog api={api} action={{ kind: 'create' }} close={() => setCreating(false)} refresh={reload} done={done} />}
+    <div className="class-toast" role="status">{notice}</div>
   </div>
 }
 

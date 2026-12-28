@@ -1,0 +1,262 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
+import { createServer } from 'vite'
+import { act, createElement as h } from 'react'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router'
+
+const dom = new JSDOM('<main></main>', { url: 'http://localhost/', pretendToBeVisual: true })
+const { window } = dom
+Object.assign(globalThis, { window, document: window.document, Element: window.Element,
+  HTMLAnchorElement: window.HTMLAnchorElement, IS_REACT_ACT_ENVIRONMENT: true })
+window.HTMLElement.prototype.scrollIntoView = () => {}
+window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+window.HTMLDialogElement.prototype.close = function () { this.open = false }
+const { createRoot } = await import('react-dom/client')
+const vite = await createServer({ configFile: false, envDir: false, server: { middlewareMode: true, hmr: false, watch: null } })
+after(async () => { await vite.close(); window.close() })
+const { V2Overview } = await vite.ssrLoadModule('/src/app/V2Overview.tsx')
+const { default: Classes } = await vite.ssrLoadModule('/src/features/classes/V2Classes.tsx')
+
+const all = selector => [...document.querySelectorAll(selector)]
+const text = () => document.body.textContent
+const rows = () => all('[aria-label="Class list"] button')
+const people = () => all('table[aria-label="Students"] tbody tr')
+const field = index => all('input[type=search]')[index]
+const button = name => all('button,a').find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === name)
+async function click(b) {
+  assert.ok(b, 'action must be available')
+  await act(async () => b.click())
+}
+async function input(el, value) {
+  assert.ok(el, 'input must be available')
+  const proto = el instanceof window.HTMLTextAreaElement ? window.HTMLTextAreaElement : window.HTMLInputElement
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, value)
+    el.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+}
+
+async function mount(t, { size = 100, count = 100, mobile = false, url = '/lecturer/classes', fail = false } = {}) {
+  window.matchMedia = query => ({ matches: query.includes('max-width') ? mobile : !mobile,
+    addEventListener() {}, removeEventListener() {} })
+  const rooms = Array.from({ length: size }, (_, i) => ({
+    id: '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'),
+    name: i === 10 ? 'X'.repeat(160) : i === 97 ? 'Điện tử 098' : i === 1 || i === 2 ? 'Duplicate' : 'Class ' + (i + 1),
+  }))
+  let members = Array.from({ length: count }, (_, i) => ({ student_id: 'id' + i,
+    student_code: String(i + 1).padStart(5, '0'), display_name: i === 97 ? 'Đinh Minh Châu' : 'Student ' + (i + 1) }))
+  const calls = [], writes = []
+  let changed, saved
+  const api = {
+    onClassesChange: () => () => {},
+    onClassSaved(fn) { saved = fn; return () => { saved = undefined } },
+    onMembersChange(id, fn) { changed = fn; return () => { changed = undefined } },
+    async listClasses() { calls.push('classes'); return rooms },
+    async listMembers(id) {
+      calls.push(id)
+      if (fail) { fail = false; throw new TypeError() }
+      return members
+    },
+    async createClass({ name }) {
+      const next = { id: crypto.randomUUID(), name }
+      saved(next)
+      return next
+    },
+    async editMembers(id, body) {
+      writes.push([id, body])
+      members = members.filter(m => !body.student_codes.includes(m.student_code))
+      changed()
+      return { affected: 1 }
+    },
+  }
+  const root = createRoot(document.querySelector('main'))
+  t.after(async () => { await act(async () => root.unmount()) })
+  const props = { api, role: 'lecturer' }
+  let location
+  function ReadLocation() {
+    location = useLocation()
+    return null
+  }
+  await act(async () => root.render(h(MemoryRouter, { initialEntries: [url] }, h(ReadLocation), h(Routes, null,
+    h(Route, { path: '/lecturer', element: h(V2Overview, props) }),
+    h(Route, { path: '/lecturer/classes', element: h(Classes, props) })))))
+  return { calls, rooms, writes, location: () => location }
+}
+
+test('overview searches every room, shows at most five and passes the filter to Manage classes', async t => {
+  await mount(t, { url: '/lecturer' })
+  assert.equal(all('a[href*="?class="]').length, 5)
+  await input(field(0), 'dien tu')
+  assert.equal(all('a[href*="?class="]').length, 1)
+  await click(button('Manage classes (1)'))
+  assert.equal(field(0).value, 'dien tu')
+  assert.equal(rows().length, 1)
+  assert.match(rows()[0].textContent, /098/)
+})
+
+test('two pagers are independent and searching every student or class costs no additional GET', async t => {
+  const { calls, rooms } = await mount(t)
+  assert.equal(rows().length, 10)
+  assert.equal(people().length, 20)
+  assert.match(rows()[1].textContent, /Duplicate · ID 000002/)
+  await click(button('Next student page'))
+  assert.match(people()[0].textContent, /00021/)
+  await input(field(1), 'dinh  minh chau')
+  assert.equal(people().length, 1)
+  assert.match(people()[0].textContent, /00098/)
+  await input(field(1), '00002')
+  assert.equal(people().length, 1)
+  await input(field(0), 'dien tu')
+  assert.equal(rows().length, 1)
+  assert.ok(!button('Add students') || button('Add students').closest('[hidden]'))
+  assert.deepEqual(calls, ['classes', rooms[0].id])
+  await click(rows()[0])
+  assert.equal(field(1).value, '')
+  assert.equal(calls.at(-1), rooms[97].id)
+  await input(field(0), '')
+  assert.equal(rows()[7].getAttribute('aria-pressed'), 'true')
+  assert.equal(calls.length, 3)
+})
+
+test('mobile opens only the list, returns to the same page and keeps focus on the class', async t => {
+  const { calls, rooms } = await mount(t, { mobile: true, size: 11 })
+  assert.deepEqual(calls, ['classes'])
+  assert.equal(rows().some(b => b.getAttribute('aria-pressed') === 'true'), false)
+  await click(button('Next class page'))
+  assert.equal(rows().length, 1)
+  await click(rows()[0])
+  assert.deepEqual(calls, ['classes', rooms[10].id])
+  await click(button('All classes'))
+  assert.equal(rows().length, 1)
+  assert.equal(document.activeElement, rows()[0])
+})
+
+test('an inaccessible class ID never silently loads the first roster', async t => {
+  const { calls } = await mount(t, { url: '/lecturer/classes?class=missing' })
+  assert.deepEqual(calls, ['classes'])
+  assert.match(text(), /class.*unavailable|class.*no longer available/i)
+  assert.equal(button('Add students'), undefined)
+})
+
+test('roster retry is isolated from the classes list, including empty rosters', async t => {
+  const { calls, rooms } = await mount(t, { size: 1, count: 0, fail: true })
+  assert.match(text(), /Could not load students/)
+  await click(button('Retry'))
+  assert.deepEqual(calls, ['classes', rooms[0].id, rooms[0].id])
+  assert.match(text(), /No students yet/)
+})
+
+test('creating the first class opens its roster', async t => {
+  const { calls } = await mount(t, { size: 0 })
+  assert.deepEqual(calls, ['classes'])
+  await click(button('Create class'))
+  await input(document.querySelector('dialog input'), 'Algorithms')
+  await click(document.querySelector('dialog button[type=submit]'))
+  assert.equal(rows().length, 1)
+  assert.match(rows()[0].textContent, /Algorithms/)
+  assert.equal(calls.length, 2)
+})
+
+test('rejects 41 codes without posting and removes the correct last student of page two', async t => {
+  const { rooms, calls, writes } = await mount(t, { count: 21, size: 10 })
+  await click(button('Add students'))
+  await input(document.querySelector('dialog textarea'), Array.from({ length: 41 }, (_, i) => i).join(','))
+  await click(document.querySelector('dialog button[type=submit]'))
+  assert.equal(writes.length, 0)
+  assert.match(document.querySelector('dialog [role=alert]').textContent, /40/)
+  await click(button('Cancel'))
+  await click(button('Next student page'))
+  await click(people()[0].querySelector('button'))
+  await click(document.querySelector('dialog button[type=submit]'))
+  assert.deepEqual(writes, [[rooms[0].id, { action: 'REMOVE', student_codes: ['00021'] }]])
+  assert.equal(people().length, 20)
+  assert.equal(calls.length, 3)
+  assert.equal(document.activeElement, people().at(-1).querySelector('button'))
+})
+
+test('a mobile deep link returns to the originating class even on the last page', async t => {
+  const id = '00000000-0000-4000-8000-000000000011'
+  const { calls } = await mount(t, { size: 11, mobile: true, url: '/lecturer/classes?class=' + id })
+  assert.equal(document.querySelector('.directory-title h2').textContent.length, 160)
+  await click(button('All classes'))
+  assert.deepEqual(calls, ['classes', id])
+  assert.equal(rows().length, 1)
+  assert.equal(document.activeElement, rows()[0])
+})
+
+test('creating while filtered clears stale history state for the new class', async t => {
+  const { location } = await mount(t)
+  await input(field(0), 'no matches')
+  await click(button('Create class'))
+  await input(document.querySelector('dialog input'), 'New class')
+  await click(document.querySelector('dialog button[type=submit]'))
+  assert.equal(field(0).value, '')
+  assert.equal(location().state.classFilter, '')
+  assert.equal(rows()[0].textContent, 'New class')
+})
+
+for (const count of [19, 20, 21]) {
+  test('student page boundary at ' + count, async t => {
+    const { calls } = await mount(t, { size: 10, count })
+    assert.equal(rows().length, 10)
+    assert.equal(button('Next class page'), undefined)
+    assert.equal(people().length, Math.min(20, count))
+    assert.equal(!!button('Next student page'), count > 20)
+    if (count > 20) {
+      await click(button('Next student page'))
+      assert.equal(people().length, 1)
+    }
+    assert.equal(calls.length, 2)
+  })
+}
+
+
+test('mobile list starts unselected and replacing an invalid link does not restore it on Back', async t => {
+  const { calls, rooms } = await mount(t, { mobile: true, url: '/lecturer/classes?class=missing' })
+  await click(rows()[1])
+  await click(button('All classes'))
+  assert.doesNotMatch(text(), /no longer available/i)
+  assert.equal(document.activeElement, rows()[1])
+  assert.deepEqual(calls, ['classes', rooms[1].id])
+})
+
+test('missing links also report the error when there are no available classes', async t => {
+  await mount(t, { size: 0, url: '/lecturer/classes?class=missing' })
+  assert.match(text(), /no longer available/i)
+  assert.match(text(), /No classes yet/)
+})
+
+test('editing an initially empty filter does not open a roster on every change', async t => {
+  const { calls } = await mount(t, { url: { pathname: '/lecturer/classes', state: { classFilter: 'no matches' } } })
+  await input(field(0), 'class')
+  await input(field(0), 'class 4')
+  assert.deepEqual(calls, ['classes'])
+})
+
+
+test('an expired invitation reports the error at the class code field and allows a retry', async t => {
+  const { ApiError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
+  const root = createRoot(document.querySelector('main'))
+  t.after(async () => { await act(async () => root.unmount()) })
+  let attempts = 0
+  const api = {
+    async joinClass() {
+      if (++attempts === 1) throw new ApiError('private', 404)
+      return { name: 'Test class' }
+    },
+  }
+  await act(async () => root.render(h(MemoryRouter, null, h(Classes, { api, role: 'student' }))))
+  const code = document.querySelector('input')
+  await input(code, 'expired')
+  await click(button('Join class'))
+  assert.match(document.getElementById(code.getAttribute('aria-describedby'))?.textContent ?? '', /invalid or expired/)
+  assert.equal(code.getAttribute('aria-invalid'), 'true')
+  assert.equal(document.activeElement, code)
+  await input(code, 'second')
+  await click(button('Join class'))
+  assert.equal(code.value, '')
+  assert.equal(attempts, 2)
+  assert.match(text(), /You joined Test class/)
+  assert.equal(document.querySelector('[role=alert]'), null)
+})
