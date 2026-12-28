@@ -1,153 +1,189 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
-import type { BatchProgress, Classroom, Delivery, GradebookRow, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
-import { NewDelivery } from '../assignments/v2/DeliveryForm.tsx'
-import { ApiError, readError } from '../../../shared/api/errors.ts'
+import type { Classroom, Delivery, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
+import { DeliveryDialog } from '../assignments/v2/DeliveryDialog.tsx'
+import { ClassPicker } from '../../classes/ClassPicker.tsx'
+import { ClassModal } from '../../classes/ClassModal.tsx'
+import { ApprovedAssignments, DeliverySchedule } from './DeliverySchedule.tsx'
+import { ApiError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
-import { DataTable } from '../../../shared/components/DataTable.tsx'
+import { SubmissionList, initialFilter, type SubmissionFilter } from './SubmissionList.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
-import { usePageActivity } from '../../../shared/usePageActivity.ts'
-import { useAction, useList } from '../assignments/v2/requests.ts'
+import { useGradebook } from './useGradebook.ts'
+import { useSelectorList } from './useSelectorList.ts'
+import { useAction } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
-import { canEdit, canGrade, confirmBody, localDeadline, needsPoll, publicationLabel, statusLabel } from './grading.ts'
+import { canEdit, canGrade, confirmBody, localDeadline } from './grading.ts'
 import { V2Jobs } from '../jobs/V2Jobs.tsx'
 import { V2Review } from './V2Review.tsx'
 import '../assignments/v2/author.css'
 
 type Props = { api: V2Client }
+type ReviewHistory = { history: Map<string, SubmissionFilter> }
 
 export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props & { evidence: boolean; jobs: boolean; deliveries: boolean }) {
   const [params, navigate] = useSearchParams()
-  const { value, error, reload } = useList(api.listClasses)
-  const room = params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
+  const view = deliveries ? 'deliveries' : jobs ? 'jobs' : evidence ? 'similarity-viva' : 'gradebook'
+  const { value, error, reload } = useSelectorList(api.listClasses, view)
+  useEffect(() => api.onClassesChange(reload), [api, reload])
+  // Keep student searches in this workspace only, out of URLs and browser history.
+  const [history] = useState(() => new Map<string, SubmissionFilter>())
+  const missingClass = params.has('submission') && !params.get('class')
+  const room = missingClass ? undefined : params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
   return <>
     <PageHeader eyebrow="Lecturer workspace" title={deliveries ? 'Class deliveries' : jobs ? 'Job monitoring' : evidence ? 'Similarity & Viva' : 'Gradebook'}
       description={deliveries ? 'Schedule approved assignments and manage deadlines in your local time.'
         : jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review sample questions.' : 'Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.'}
       action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
     <Panel title="Select class">
+      {missingClass && <p role="alert">Incomplete review link. Select a class and assignment.</p>}
       {error ? <FeedbackState kind="error" title="Classes unavailable" message={error} action={{ label: 'Retry', onClick: reload }} />
         : !value ? <FeedbackState kind="loading" title="Loading classes" message="Checking your class list…" />
         : !value.length ? <Link className="text-link" to="/lecturer/classes">Create a class first</Link>
-        : <label className="field"><select aria-label="Class" value={room ? room.id : ''}
-            onChange={e => navigate({ class: e.target.value })}>
-            {!room && <option value="" disabled>Select an available class</option>}
-            {value.map(c => <option key={c.id} value={c.id}>{c.name} · {c.id.slice(-6)}</option>)}
-          </select></label>}
+        : <ClassPicker rooms={value} current={params.get('class') ?? room?.id}
+            onSelect={id => navigate({ class: id })} />}
     </Panel>
-    {room && (deliveries ? <ClassSchedule key={room.id} api={api} room={room} />
-      : <Deliveries jobs={jobs} key={room.id} api={api} room={room.id} />)}
+    {room && <ScheduleSelector api={api} room={room} view={view} history={history} />}
   </>
 }
 
-function useSchedule(api: V2Client, room: string) {
-  const read = useCallback(async (signal: AbortSignal) => {
-    const [rows, revisions] = await Promise.all([api.listDeliveries(room, signal), api.listRevisions(signal)])
-    const titles = new Map(revisions.map(r => [r.revision_id, r.title + ' · v' + r.version]))
-    return {
-      rows: rows.filter(d => d.class_id === room).map(d => ({ ...d, title: titles.get(d.revision_id) ?? d.revision_id })),
-      approved: revisions.filter(r => r.approved),
+function scheduleExpiry(rows: Delivery[], started: number) {
+  let until = started + 15_000
+  for (const row of rows) {
+    for (const at of [Date.parse(row.opens_at), Date.parse(row.deadline_at)]) {
+      if (at > started && at < until) until = at
     }
-  }, [api, room])
-  return useList(read)
+  }
+  return until
 }
 
-function ClassSchedule({ api, room }: Props & { room: Classroom }) {
-  const { value, error, reload } = useSchedule(api, room.id)
-  const [query, setQuery] = useState('')
+function useSchedule(api: V2Client, room: string, view: string) {
+  const read = useCallback((signal: AbortSignal) => api.listDeliveries(room, signal), [api, room])
+  const schedule = useSelectorList(read, view, scheduleExpiry)
+  const revisions = useSelectorList(api.listRevisions, view + room)
+  useEffect(() => api.onRevisionsChange(revisions.reload), [api, revisions.reload])
+  useEffect(() => api.onScheduleChange(room, schedule.reload), [api, room, schedule.reload])
+  const value = useMemo(() => {
+    if (!schedule.value) return
+    const titles = new Map(revisions.value?.map(r => [r.revision_id, r.title + ' · v' + r.version]))
+    return {
+      rows: schedule.value.filter(d => d.class_id === room).map(d => ({ ...d, title: titles.get(d.revision_id) ?? d.revision_id })),
+      approved: revisions.value?.filter(r => r.approved),
+    }
+  }, [schedule.value, revisions.value, room])
+  return { value, error: schedule.error, reload: schedule.reload, revisions }
+}
+
+type Selector = ReturnType<typeof useSchedule>
+
+function ScheduleSelector({ api, room, view, history }: Props & ReviewHistory & { room: Classroom; view: string }) {
+  const selection = useSchedule(api, room.id, view)
+  const { revisions } = selection
+  return <>
+    {revisions.error && <p role="alert">Assignment titles unavailable. {revisions.error}{' '}
+      <button type="button" className="text-link" onClick={revisions.reload}>Retry titles</button></p>}
+    {view === 'deliveries' ? <ClassSchedule key={room.id} api={api} room={room} selection={selection} />
+      : <Deliveries history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
+  </>
+}
+
+function ClassSchedule({ api, room, selection }: Props & { room: Classroom; selection: Selector }) {
+  const { value, error, reload, revisions } = selection
+  const [filter, setFilter] = useState({ query: '', page: 1 })
   const [revision, setRevision] = useState('')
   const [editing, setEditing] = useState('')
   const [notice, setNotice] = useState('')
   const action = useAction()
-  function refresh(message = '') {
+  function reset(message = '', recover = false) {
     setNotice(message)
     setEditing('')
     setRevision('')
     action.clear()
-    reload()
+    if (recover) reload()
   }
-  if (error) return <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
-  if (!value) return <p role="status">Loading deliveries…</p>
+  const selected = value?.approved?.find(r => r.revision_id === revision)
+  const current = value?.rows.find(d => d.id === editing)
+  // A late change can invalidate a draft while the confirmation dialog is open.
+  useEffect(() => {
+    if ((revision && !selected) || (editing && !current)) {
+      setRevision('')
+      setEditing('')
+      setNotice('The schedule or assignment list changed. Review it before continuing.')
+    }
+  }, [revision, selected, editing, current])
+  const receipt = notice && <p className="delivery-notice" role="status">{notice}</p>
+  if (error) return <>{receipt}<FeedbackState kind="error" title="Could not load the delivery schedule"
+    message={error} action={{ label: 'Retry', onClick: reload }} /></>
+  if (!value) return <>{receipt}<p role="status">Loading deliveries…</p></>
   const { rows, approved } = value
-  const current = rows.find(d => d.id === editing)
   return <>
-    {notice && <p role="status">{notice}</p>}
-    <Panel title="Delivery schedule" action={<button className="button button-secondary" disabled={action.busy}
-      onClick={() => refresh()}>Refresh deliveries</button>}>
-      <label className="field">Search assignments
-        <input type="search" placeholder="Title or delivery ID" value={query} onChange={e => setQuery(e.target.value)} />
-      </label>
-      <DataTable rows={filterDeliveries(rows, query)} getRowKey={d => d.id}
-        emptyTitle={rows.length ? 'No matching deliveries' : 'No deliveries yet'}
-        emptyMessage={rows.length ? 'Try another title or delivery ID.' : 'Select an approved assignment below.'}
-        columns={[
-          { key: 'title', label: 'Assignment', render: d => <><strong>{d.title}</strong><span className="table-subtext">{deliveryCode(d.id)}</span></> },
-          { key: 'opens', label: 'Opens', render: d => formatDateTime(d.opens_at) },
-          { key: 'deadline', label: 'Deadline', render: d => formatDateTime(d.deadline_at) },
-          { key: 'mode', label: 'Mode', render: d => d.mode },
-          { key: 'status', label: 'Status', render: d => d.status },
-          { key: 'actions', label: 'Actions', render: d => <div className="v2-actions">
-            <Link className="text-link" to={'/lecturer/gradebook?class=' + room.id + '&delivery=' + d.id}>Gradebook</Link>
-            {canEdit(d) && <button className="text-link" disabled={action.busy} onClick={() => {
-              action.clear()
-              setNotice('')
-              setRevision('')
-              setEditing(d.id)
-            }}>Edit schedule</button>}
-          </div> },
-        ]} />
-    </Panel>
-    {current ? <>
-      <Controls key={current.id} api={api} row={current} refresh={refresh} action={action}
+    {receipt}
+    <DeliverySchedule rows={rows} filter={filter} setFilter={setFilter} reload={() => { reset(); reload(); revisions.reload() }}
+      edit={id => { reset(); setEditing(id) }} />
+    <ApprovedAssignments room={room} approved={approved} failed={!!revisions.error}
+      choose={id => { reset(); setRevision(id) }} />
+    {selected && <DeliveryDialog api={api} room={room} revision={selected.revision_id}
+      title={selected.title + ' · v' + selected.version} repeat={rows.some(d => d.revision_id === selected.revision_id)}
+      close={() => reset()} check={() => reset('', true)} saved={() => {
+        setFilter({ query: '', page: 1 })
+        reset('Assigned to ' + room.name + '.')
+      }} />}
+    {current && <ClassModal title="Edit schedule" busy={action.busy} close={() => reset()}>
+      <Controls key={current.id} api={api} row={current} refresh={reset} action={action}
         title={current.title + ' · ' + deliveryCode(current.id)} />
-      <button className="button button-secondary" disabled={action.busy} onClick={() => {
-        action.clear()
-        setEditing('')
-      }}>Cancel</button>
-    </> : <Panel title="Assign to class" description={'Only current members of ' + room.name + ' will receive this assignment.'}>
-      {!approved.length ? <Link className="text-link" to="/lecturer/assignments">Approve tests for an assignment first</Link>
-        : <label className="field">Approved assignment<select value={revision} disabled={action.busy}
-            onChange={e => { action.clear(); setNotice(''); setRevision(e.target.value) }}>
-            <option value="">Select an assignment</option>
-            {approved.map(r => <option key={r.revision_id} value={r.revision_id}>{r.title} · v{r.version} · {r.revision_id.slice(-6)}</option>)}
-          </select></label>}
-      {revision && <NewDelivery key={revision} api={api} room={room} action={action} revision={revision}
-        repeat={rows.some(d => d.revision_id === revision)} onSaved={() => { setQuery(''); refresh('Assigned to ' + room.name + '.') }} />}
-    </Panel>}
+    </ClassModal>}
   </>
 }
 
-function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }) {
+function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHistory & { room: string; jobs: boolean; selection: Selector }) {
   const [params, navigate] = useSearchParams()
-  const { value: scheduleData, error, reload } = useSchedule(api, room)
+  const { value: scheduleData, error, reload } = selection
   const value = scheduleData?.rows
   const [query, setQuery] = useState('')
-  const row = params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
+  const missingDelivery = params.has('submission') && !params.get('delivery')
+  const row = missingDelivery ? undefined : params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
   const submission = params.get('submission')
+  const selectedId = params.get('delivery')
+  const { state, key } = useLocation()
+  const [filter, setFilter] = useState(initialFilter)
+  useLayoutEffect(() => {
+    if (!submission) return
+    const base = '?class=' + room + '&delivery=' + selectedId
+    const saved = history.get(key) ?? (state?.fromSubmissions === base ? filter : initialFilter)
+    history.set(key, saved)
+    setFilter({ ...saved, review: { id: submission, index: state?.rowIndex ?? saved.offset } })
+  }, [submission, selectedId, room, state, key, history])
+  useLayoutEffect(() => {
+    if (!submission) setFilter(initialFilter)
+  }, [selectedId])
   const [notice, setNotice] = useState<{ id: string; submission: string | null; message: string }>()
   useEffect(() => {
     if (row && !params.has('delivery')) navigate({ class: room, delivery: row.id }, { replace: true })
   }, [row, room, params, navigate])
-  if (error) return <p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p>
-  if (!value) return <p role="status">Loading deliveries…</p>
+  const receipt = notice && notice.id === params.get('delivery') && notice.submission === submission &&
+    <p role="status">{notice.message}</p>
+  if (error) return <>{receipt}<p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p></>
+  if (!value) return <>{receipt}<p role="status">Loading deliveries…</p></>
   const matches = filterDeliveries(value, query)
   const selectedOutsideFilter = row && !matches.includes(row)
   return <>
     <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
     }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
+      {missingDelivery && <p role="alert" className="field-error">Incomplete review link. Select an assignment.</p>}
+      {!missingDelivery && params.has('delivery') && !row && <p role="alert" className="field-error">Delivery no longer available. Select another assignment.</p>}
       {!value.length ? <p>No assignments have been delivered to this class.{' '}
         <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>Assign to this class</Link></p>
         : <>
           <div className="v2-options">
-            {!jobs && <label className="field">Search assignments
+            <label className="field">Search assignments
               <input type="search" placeholder="Title or delivery ID" value={query}
                 onChange={e => setQuery(e.target.value)} />
-            </label>}
+            </label>
             <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
               onChange={e => {
                 setNotice(undefined)
@@ -168,88 +204,72 @@ function Deliveries({ api, room, jobs }: Props & { room: string; jobs: boolean }
       {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{notice.message}</p>}
     </Panel>
     {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
-    {row && !jobs && <Board api={api} key={row.id} row={row} refresh={message => { setNotice({ id: row.id, submission, message }); reload() }} />}
+    {row && !jobs && <Board api={api} key={row.id} row={row} filter={filter} setFilter={setFilter}
+      refresh={(message, recover) => {
+        setNotice({ id: row.id, submission, message })
+        if (recover) reload()
+      }} />}
   </>
 }
 
-type BoardProps = Props & { row: Delivery; refresh: (message: string) => void }
-type Snapshot = { rows: GradebookRow[]; progress?: BatchProgress }
+type BoardProps = Props & { row: Delivery; refresh: (message: string, recover?: boolean) => void }
 
-function Board({ api, row, refresh }: BoardProps) {
-  const activity = usePageActivity()
+function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
+  filter: SubmissionFilter; setFilter: (next: SubmissionFilter) => void
+}) {
   const [params] = useSearchParams()
-  const [data, setData] = useState<Snapshot>()
-  const [error, setError] = useState('')
-  const [search, setSearch] = useState('')
-  useEffect(() => {
-    if (activity !== 'active') return
-    const controller = new AbortController()
-    const { signal } = controller
-    let timer: number | undefined
-    async function read(remaining: number) {
-      try {
-        const frozen = row.status === 'GRADING' || row.status === 'COMPLETED'
-        const [rows, progress] = await Promise.all([api.gradebook(row.id, signal),
-          frozen ? api.getBatch(row.id, signal) : undefined])
-        if (signal.aborted) return
-        if (progress && progress.batch.delivery_id !== row.id) throw new Error()
-        setError('')
-        setData({ rows, progress })
-        if (progress && remaining && needsPoll(progress.status, rows))
-          timer = window.setTimeout(() => void read(remaining - 1), 3000)
-      } catch (cause) {
-        if (!signal.aborted) setError(readError(cause))
-      }
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  const { data, error, reload, activity } = useGradebook(api, row)
+  const backLink = useRef<HTMLAnchorElement>(null)
+  const reviewing = params.get('submission')
+  // A failed acknowledgement must survive opening another review and coming back.
+  // A deliberate schedule refresh remounts the board with a fresh server snapshot.
+  const [failures, setFailures] = useState<Record<string, string>>({})
+  const target = reviewing ?? 'grade-now'
+  const guard = {
+    warning: failures[target],
+    fail: (message: string) => setFailures(previous => ({ ...previous, [target]: message })),
+  }
+  const ready = !!data
+  useLayoutEffect(() => {
+    if (reviewing && ready && state?.fromSubmissions) {
+      backLink.current?.focus({ preventScroll: true })
+      backLink.current?.scrollIntoView({ block: 'start' })
     }
-    void read(20)
-    return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [api, row, activity])
+  }, [reviewing, ready, state])
   if (!data && activity === 'offline') return <p role="status">Offline. The gradebook will refresh when you reconnect.</p>
   if (error) return <FeedbackState kind="error" title="Gradebook unavailable" message={error}
-    action={{ label: 'Try again', onClick: () => refresh('') }} />
+    action={{ label: 'Try again', onClick: reload }} />
   if (!data) return <FeedbackState kind="loading" title="Loading submissions" message="Checking the latest grading status…" />
   const { rows, progress } = data
   const base = '?class=' + row.class_id + '&delivery=' + row.id
   if (params.has('submission')) {
     const selected = rows.find(item => item.submission_id === params.get('submission'))
     return <>
-      <Link className="text-link" to={base}>Back to submissions</Link>
+      <Link ref={backLink} className="text-link review-back" replace to={base} onClick={event => {
+        if (state?.fromSubmissions !== base || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        navigate(-1)
+      }}>Back to submissions</Link>
       {selected ? <V2Review key={[selected.submission_id, selected.revision, selected.status].join(':')}
-        api={api} delivery={row.id} row={selected} rows={rows} refresh={refresh} />
+        api={api} delivery={row.id} row={selected} rows={rows} refresh={refresh} guard={guard} />
         : <p role="alert">Submission not found in this delivery.</p>}
     </>
   }
-  const filtered = rows.filter(r => r.student_code.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
     {progress ? <Panel title="Grading progress" action={<Link className="text-link" to={'/lecturer/jobs' + base}>View jobs</Link>} description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
       <p role="status"><strong>{progress.status.replaceAll('_', ' ')}</strong> · {progress.batch.accepted_count} accepted · {progress.published} published · {progress.blocked} blocked</p>
+      {data.paused && <p role="status">Automatic updates paused. Refresh the gradebook to check progress.</p>}
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&
         <p>Scores waiting for the deadline are not visible to students. Refresh after the deadline.</p>}
-    </Panel> : <Controls api={api} row={row} refresh={refresh} count={rows.length} />}
-    <Panel title={'Submissions (' + rows.length + ')'} description="Risk, proposed scores and similarity percentages are simulated."
-      action={<label className="field">Student code
-      <input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>}>
-      <DataTable rows={filtered} getRowKey={r => r.submission_id}
-        emptyTitle={rows.length ? 'No matching students' : 'No submissions yet'}
-        emptyMessage={rows.length ? 'Check the student code.' : 'Refresh after a student submits.'}
-        columns={[
-          { key: 'student', label: 'Student code', render: r => r.student_code },
-          { key: 'language', label: 'Language', render: r => r.language === 'cpp' ? 'C++' : 'Python' },
-          { key: 'status', label: 'Status', render: r => <>{statusLabel[r.status]}{r.blocker_code && <div>{r.blocker_code}</div>}</> },
-          { key: 'risk', label: 'Risk', render: r => r.risk ?? (r.reason === 'NO_PEER' ? 'No peer' : '—') },
-          { key: 'proposed', label: 'Proposed', render: r => r.proposed_score ?? '—' },
-          { key: 'review', label: 'Similarity & Viva', render: r =>
-            <Link className="text-link" to={base + '&submission=' + r.submission_id}>
-              {r.max_similarity !== undefined ? r.max_similarity + '% · ' : ''}Review
-            </Link> },
-          { key: 'final', label: 'Published score', render: r => r.status === 'PUBLISHED'
-            ? <>{r.final_score ?? '—'}<span className="table-subtext">{publicationLabel(r)}</span></> : '—' },
-        ]} />
-    </Panel>
+    </Panel> : <Controls api={api} row={row} refresh={refresh} count={rows.length} guard={guard} />}
+    <SubmissionList rows={rows} base={base} filter={filter} setFilter={setFilter} />
   </>
 }
 
-function Controls({ api, row, refresh, count, title, action: sharedAction }: BoardProps & {
+function Controls({ api, row, refresh, count, title, action: sharedAction, guard }: BoardProps & {
+  guard?: { warning?: string; fail: (message: string) => void }
   count?: number; title?: string; action?: ReturnType<typeof useAction>
 }) {
   const ownAction = useAction()
@@ -261,25 +281,42 @@ function Controls({ api, row, refresh, count, title, action: sharedAction }: Boa
   }, [])
   const [deadline, setDeadline] = useState(() => localDeadline(row.deadline_at))
   const [mode, setMode] = useState<Schedule['mode']>(row.mode)
+  const previewRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => previewRequest.current?.abort(), [])
   const [preview, setPreview] = useState<GradePreview>()
-  const [locked, setLocked] = useState(false)
+  const [writing, setWriting] = useState(false)
+  const locked = writing || !!guard?.warning
   const changed = deadline !== localDeadline(row.deadline_at) || mode !== row.mode
 
-  async function mutate(write: () => Promise<void>, success: string) {
-    setLocked(true)
+  function checkPreview(next: GradePreview, total: number) {
+    try { return confirmBody(row, next, total) }
+    catch {
+      setPreview(undefined)
+      throw new InputError('Submission count or delivery changed. Refresh the gradebook for a new preview.')
+    }
+  }
+
+  async function mutate(write: () => Promise<void>, success: string, scheduleChange = false) {
+    setWriting(true)
     try {
       await write()
       if (mounted.current) refresh(success)
     } catch (cause) {
+      if (scheduleChange) {
+        if (mounted.current) refresh(cause instanceof ApiError && cause.status === 409
+          ? 'The schedule changed. Review the latest schedule before editing again.'
+          : 'Update not confirmed. Review the latest schedule before trying again.', true)
+        return
+      }
       setPreview(undefined)
-      throw new InputError(cause instanceof ApiError && cause.status === 409
+      guard?.fail(cause instanceof ApiError && cause.status === 409
         ? 'The delivery has changed. Refresh before trying again.'
         : 'Update not confirmed. Refresh to check the server before trying again.')
     }
   }
 
   return <Panel title={title ?? 'Grading schedule'} description={row.status + ' · ' + row.mode + ' · Due ' + formatDateTime(row.deadline_at)}>
-    <fieldset className="v2-author" disabled={action.busy || locked}>
+    <fieldset className="v2-author" disabled={(action.busy && !preview) || locked}>
       {canEdit(row) && !preview && <div className="v2-options">
         <label className="field">Deadline (local time)<input type="datetime-local" step="1" value={deadline}
           onChange={e => { action.clear(); setDeadline(e.target.value) }} /></label>
@@ -288,38 +325,42 @@ function Controls({ api, row, refresh, count, title, action: sharedAction }: Boa
           <option value="AUTO">Automatic at deadline</option><option value="MANUAL">Manual</option>
         </select></label>
       </div>}
-      {preview && count !== undefined ? <>
-        <strong>{preview.title} · {preview.class_name}</strong>
-        <p>{preview.received} of {preview.eligible} students submitted. Confirming closes submissions immediately for the entire class. This cannot be undone.</p>
-        <div className="v2-actions">
-          <button className="button button-primary" onClick={() => action.run(async () => {
-            const body = confirmBody(row, preview, count)
-            await mutate(async () => {
-              const batch = await api.gradeNow(row.id, body, crypto.randomUUID())
-              if (batch.delivery_id !== row.id) throw new Error()
-            }, 'Grading batch accepted.')
-          })}>Confirm and close submissions</button>
-          <button className="button button-secondary" onClick={() => setPreview(undefined)}>Cancel</button>
+      {preview && !guard?.warning && count !== undefined ? <ClassModal title="Start grading?" busy={writing} close={() => setPreview(undefined)}>
+        <div className="grade-confirm">
+          <strong>{preview.title} · {preview.class_name}</strong>
+          <p>{preview.received} of {preview.eligible} students submitted. Confirming closes submissions immediately for the entire class. This cannot be undone.</p>
+          <div className="class-dialog-actions">
+            <button type="button" data-initial className="button button-secondary" disabled={locked} onClick={() => setPreview(undefined)}>Cancel</button>
+            <button type="button" className="button button-primary" disabled={locked} onClick={() => action.run(async () => {
+              const body = checkPreview(preview, count)
+              await mutate(async () => {
+                await api.gradeNow(row.id, body, crypto.randomUUID(), row.class_id, preview.received)
+              }, 'Grading batch accepted.')
+            })}>Confirm and close submissions</button>
+          </div>
         </div>
-      </> : <div className="v2-actions">
-        {canEdit(row) && <button className="button button-secondary" disabled={!changed} onClick={() => action.run(async () => {
+      </ClassModal> : <div className="v2-actions">
+        {canEdit(row) && <button className={'button ' + (count === undefined ? 'button-primary' : 'button-secondary')} disabled={!changed} onClick={() => action.run(async () => {
           if (!canEdit(row)) throw new InputError('This schedule has closed. Refresh to see the latest status.')
           const { deadline_at } = schedule(row.opens_at, deadline)
           await mutate(async () => {
             const updated = await api.changeSchedule(row.id, { revision: row.revision, deadline_at, mode })
-            if (updated.id !== row.id) throw new Error()
-          }, 'Schedule updated.')
+            if (updated.id !== row.id || updated.class_id !== row.class_id || updated.revision_id !== row.revision_id) throw new Error()
+          }, 'Schedule updated.', true)
         })}>Save schedule</button>}
         {count !== undefined && <button className="button button-primary" disabled={!canGrade(row, count) || changed} onClick={() => action.run(async () => {
-          const next = await api.previewGrade(row.id)
-          try { confirmBody(row, next, count) }
-          catch { throw new InputError('Submission count or delivery changed. Refresh the gradebook for a new preview.') }
+          const controller = new AbortController()
+          previewRequest.current = controller
+          const next = await api.previewGrade(row.id, controller.signal)
+          if (controller.signal.aborted) return
+          checkPreview(next, count)
           setPreview(next)
         })}>Grade Now</button>}
+        {count === undefined && <button type="button" className="button button-secondary" onClick={() => refresh('')}>Cancel</button>}
         {count !== undefined && changed && <span>Save the schedule or refresh before grading.</span>}
       </div>}
     </fieldset>
     {action.busy && <p role="status">Checking delivery…</p>}
-    {action.error && <p role="alert" className="field-error">{action.error}</p>}
+    {(guard?.warning || action.error) && <p role="alert" className="field-error">{guard?.warning || action.error}</p>}
   </Panel>
 }

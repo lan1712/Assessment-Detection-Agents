@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, readError } from '../../../../shared/api/errors.ts'
 import { InputError } from './model.ts'
 
@@ -32,7 +32,8 @@ export function useList<T>(read: (signal: AbortSignal) => Promise<T>, describeEr
     }).catch(cause => { if (!signal.aborted) setError(describeError(cause)) })
     return () => controller.abort()
   }, [read, version, describeError])
-  return { value, setValue, error, reload: () => bump(n => n + 1) }
+  const reload = useCallback(() => bump(n => n + 1), [])
+  return { value, setValue, error, reload }
 }
 
 function message(error: unknown) {

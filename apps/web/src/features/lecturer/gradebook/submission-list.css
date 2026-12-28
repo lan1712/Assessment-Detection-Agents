@@ -1,0 +1,43 @@
+.submission-list .panel { min-width: 0; overflow-wrap: anywhere; }
+.submission-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 23%);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.submission-tools .search-field { margin: 0; width: 100%; }
+.submission-status {
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 10px;
+  font-size: 14px;
+}
+.submission-count {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+.submission-list .paged-results { scroll-margin-top: 88px; }
+.submission-list .directory-pagination { padding: 14px 0 0; border: 0; }
+.submission-list .data-table td { font-variant-numeric: tabular-nums; }
+.submission-list .text-link { scroll-margin-top: 92px; }
+.submission-list .data-table tbody tr:is(:hover,:focus-within) { background: var(--surface-muted); }
+.grade-confirm { display: grid; gap: 14px; }
+.grade-confirm .button { height: auto; white-space: normal; }
+@media (max-width: 760px) {
+  .submission-tools { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .submission-tools .search-field input, .submission-status { font-size: 16px; min-height: 44px; }
+  .submission-tools input::placeholder { font-size: 14px; }
+  .submission-list .text-link { display: inline-flex; min-height: 40px; align-items: center; }
+  .grade-confirm .class-dialog-actions .button { width: 100%; }
+}
+
+.review-back { display: inline-block; scroll-margin-top: 88px; margin-bottom: 14px; }

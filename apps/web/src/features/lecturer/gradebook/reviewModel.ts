@@ -15,7 +15,7 @@ export function comparison(row: GradebookRow, pair: Pair, rows: GradebookRow[]) 
 export const lineCount = (source: Source) => source.source_code.replace(/\n$/, '').split(/\r?\n/).length
 
 export function canHold(row: GradebookRow, previouslyPublished = false) {
-  return !previouslyPublished && row.proposed_score !== undefined && !row.publication_method &&
+  return !previouslyPublished && !row.can_regrade && row.proposed_score !== undefined && !row.publication_method &&
     ['PENDING_REVIEW', 'MEET_LECTURER', 'WAITING_DEADLINE', 'HELD'].includes(row.status)
 }
 

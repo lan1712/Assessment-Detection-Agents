@@ -29,6 +29,7 @@ function Library({ api, userId }: Props & { userId: string }) {
   const [params] = useSearchParams()
   const [search, setSearch] = useState('')
   const { value, error, reload } = useList(api.listRevisions)
+  useEffect(() => api.onRevisionsChange(reload), [api, reload])
   const id = params.get('revision')
   const match = value?.find(row => row.revision_id === id)
   const rows = value?.filter(r => normalize(r.title).includes(normalize(search)))
@@ -267,7 +268,6 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                   throw cause
                 }
                 lock(true)
-                reload()
               })
             }}>Approve selected ({selected.length})</button>}
           </>}
@@ -288,6 +288,6 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
         edit(next.verified ? undefined : next)
         notify(next.verified ? 'Answer verified. Select the test to include it in Review.' : 'Changes saved. Review the answer before verifying.')
       }} />}
-    {review && row.approved && <DeliveryForm api={api} revision={id} />}
+    {review && row.approved && <DeliveryForm api={api} revision={id} title={row.title + ' · v' + row.version} />}
   </>
 }
