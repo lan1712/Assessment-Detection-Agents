@@ -37,7 +37,11 @@
 
 .manual-tests { padding: 16px; border: 1px solid var(--border, #a1a1aa); border-radius: 10px; gap: 10px; }
 .manual-tests textarea { font-family: monospace; resize: vertical; min-height: 5rem; }
-.manual-tests .field { min-width: 0; }
+.test-field { align-content: start; }
+.test-field-hint { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .875rem; font-weight: 500; }
+.test-field-hint > :last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.test-field textarea[aria-invalid="true"] { border-color: var(--red); }
+.test-field textarea[aria-invalid="true"] + .test-field-hint { color: var(--red); }
 
 .test-editor {
   width: min(680px, 94vw);

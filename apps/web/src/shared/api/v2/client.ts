@@ -59,7 +59,7 @@ export function createV2Client(token: string) {
       token, method, body, signal, cache: 'no-store',
       headers: method === 'POST' ? { 'Idempotency-Key': uuid(key ?? '') } : undefined,
     })
-  const { get, invalidate, recheck, cancelReads, watch } = pendingReads((path, signal) => request(path, 'GET', undefined, signal))
+  const { get, invalidate, recheck, replacePending, cancelReads, watch } = pendingReads((path, signal) => request(path, 'GET', undefined, signal))
   const history = submissionHistory()
   const waits = retryAfter()
   const studentGet = <T>(path: string, signal?: AbortSignal) =>
@@ -83,6 +83,14 @@ export function createV2Client(token: string) {
     throw cause
   }
 
+  // The editor may have closed while the user reopened setup or details.
+  const testUpdates = new Set<(revisionId: string, test: V.TestDraft) => void>()
+  const testSaved = (id: string) => (result: V.TestWriteResponse) => {
+    replacePending(revision(id) + '/tests')
+    testUpdates.forEach(update => update(id, result.test))
+    return result
+  }
+
   // Classroom screens can apply the validated write response without reloading the roster.
   const submissions = new Set<(delivery: string) => void>()
   const classUpdates = new Set<(room: V.Classroom) => void>()
@@ -99,6 +107,7 @@ export function createV2Client(token: string) {
     cancelReads() {
       history.reset()
       waits.clear()
+      testUpdates.clear()
       classUpdates.clear()
       submissions.clear()
       cancelReads()
@@ -114,6 +123,14 @@ export function createV2Client(token: string) {
     onStudentCatalogChange: (reload: () => void) => watch('/deliveries/me', reload),
     onClassesChange: (reload: () => void, mode: 'both' | 'unconfirmed' = 'both') =>
       watch('/classes', reload, mode),
+    onTestsChange: (id: string, reload: () => void, update: (test: V.TestDraft) => void) => {
+      const stop = watch(revision(id) + '/tests', reload)
+      const listener = (revisionId: string, test: V.TestDraft) => {
+        if (revisionId === id) update(test)
+      }
+      testUpdates.add(listener)
+      return () => { stop(); testUpdates.delete(listener) }
+    },
     onRevisionsChange: (reload: () => void) => watch('/revisions', reload),
     onMembersChange: (room: string, reload: () => void) => watch(classroom(room) + '/members', reload),
     onGradebookChange: (id: string, reload: () => void) => watch(delivery(id) + '/gradebook', reload),
@@ -162,19 +179,23 @@ export function createV2Client(token: string) {
       const path = revision(id) + '/tests/' + uuid(testId)
       return exclusiveWrite(token, path, () => request(path, 'PATCH', { version, input, expected_output, visibility })
         .then(data => decode.testWrite(data, testId, version, false)))
-        .then(changed(revision(id) + '/tests'))
+        .then(testSaved(id))
     },
     verifyTest: (id: string, testId: string, { version }: V.VerifyTestRequest, key: string) => {
       const path = revision(id) + '/tests/' + uuid(testId)
       return exclusiveWrite(token, path, () => post(path + '/verify', key, { version })
         .then(data => decode.testWrite(data, testId, version, true)))
-        .then(changed(revision(id) + '/tests'))
+        .then(testSaved(id))
     },
     dropTest: (id: string, testId: string) =>
       write(revision(id) + '/tests/' + uuid(testId), 'DELETE', {}).then(decode.removal).then(changed(revision(id) + '/tests')),
     approveTests: (id: string, body: { test_ids: string[] }, key: string) =>
       write(revision(id) + '/approve', 'POST', body, key).then(decode.approval)
-        .then(changed('/revisions', revision(id), revision(id) + '/tests')),
+        // Reloading the revision remounts the test list. Don't start a second list refresh here.
+        .then(result => {
+          replacePending(revision(id) + '/tests')
+          return result
+        }).then(changed('/revisions', revision(id))),
 
     listDeliveries: (id: string, signal?: AbortSignal) => get<V.Delivery[]>(classroom(id) + '/deliveries', signal).then(decode.deliveries),
     createDelivery: (body: V.CreateDelivery, key: string) => {

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { RevisionDetail, RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { ApiError, readbackError } from '../../../../shared/api/errors.ts'
+import { useConfirmation } from '../../../../shared/components/Confirmation.tsx'
 import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
@@ -14,7 +15,7 @@ import { DeliveryForm } from './DeliveryForm.tsx'
 import { approvalIds, canEditTest, canReview, problemSupport, reviewHint, sourceLabel } from './model.ts'
 import { revisionProgress } from './tabDraft.ts'
 import { SavedDetails, SetupSteps } from './SetupSteps.tsx'
-import { TestEditor } from './TestEditor.tsx'
+import { TestEditor, TestRecovery, type TestChanges } from './TestEditor.tsx'
 import { ManualTests } from './ManualTests.tsx'
 import { useAction, useList } from './requests.ts'
 import './author.css'
@@ -74,16 +75,36 @@ const testColumns: DataColumn<TestDraft>[] = [
 ]
 
 function useRevisionTests(api: V2Client, id: string) {
-  const read = useCallback((signal: AbortSignal) => api.listTests(id, signal), [api, id])
+  // A write can finish after the GET settles but before React receives the list.
+  // Keep only writes since this read started, scoped to this revision view.
+  const [updates, setUpdates] = useState<Map<string, TestDraft>>()
+  const read = useCallback((signal: AbortSignal) => {
+    setUpdates(undefined)
+    return api.listTests(id, signal)
+  }, [api, id])
   const tests = useList(read)
   const activity = usePageActivity()
   const refresh = tests.reload
+  useEffect(() => api.onTestsChange(id, refresh, next => {
+    setUpdates(current => {
+      if ((current?.get(next.id)?.version ?? 0) >= (next.version ?? 0)) return current
+      return new Map(current).set(next.id, next)
+    })
+  }), [api, id, refresh])
+  const value = useMemo(() => {
+    if (!tests.value || !updates) return tests.value
+    const rows = tests.value.tests.map(test => {
+      const next = updates.get(test.id)
+      return next && (next.version ?? 0) > (test.version ?? 0) ? next : test
+    })
+    return { ...tests.value, tests: rows }
+  }, [tests.value, updates])
   useEffect(() => {
     if (tests.value?.state !== 'PROCESSING' || activity !== 'active') return
     const timer = window.setTimeout(refresh, 2500)
     return () => clearTimeout(timer)
   }, [tests.value, refresh, activity])
-  return tests
+  return { ...tests, value }
 }
 
 type RevisionProps = Props & { row: RevisionDetail }
@@ -135,8 +156,10 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
   const [step, setStep] = useState(saved?.step ?? (row.approved ? 3 : 2))
   const [storageFailed, setStorageFailed] = useState(false)
   const tests = useRevisionTests(api, id)
+  const { ask, dialog } = useConfirmation(tests.value)
   const [ids, select] = useState<string[]>(row.approved ? [] : saved?.ids ?? [])
   const [editing, edit] = useState<TestDraft>()
+  const [recovery, recover] = useState<TestChanges>()
   const [locked, lock] = useState(!latest)
   const [notice, notify] = useState('')
   const [count, setCount] = useState(4)
@@ -152,28 +175,37 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
   const verified = rows.filter(test => test.verified)
   function generate(provider: 'Gemini' | 'Mock') {
     if (!Number.isInteger(quantity) || quantity < 1 || busy) return
-    if (provider === 'Gemini' && (!statement || !window.confirm(
-      'Confirm this synthetic statement contains no personal data, solutions or hidden tests. ' +
-      'Send it to Gemini for unverified proposals using free quota?\n\n' + statement
-    ))) return
-    void run(async () => {
+    const start = () => void run(async () => {
       setGenerating(provider)
       try {
         await api.generateTests(id, { count: quantity }, crypto.randomUUID(), provider === 'Gemini' ? statement : undefined)
-        refresh()
       } finally {
         setGenerating(undefined)
       }
+    })
+    if (provider === 'Mock') return start()
+    if (statement) ask({
+      title: 'Send statement to Gemini?',
+      message: 'Confirm this synthetic statement contains no personal data, solutions or hidden tests. Gemini will use free quota to propose unverified tests.',
+      preview: statement, action: 'Send to Gemini', accept: start,
     })
   }
   const selected = row.approved ? rows : rows.filter(t => ids.includes(t.id))
   const ready = row.approved || (!locked && canReview(state, rows, ids))
   const editable = !locked && !row.approved && state === 'DONE'
+  const checking = !tests.error && (!state || state === 'PROCESSING')
+  const target = editing && rows.find(test => test.id === editing.id)
+  const unavailable = !editing || checking ? ''
+    : !editable ? 'Cannot check this test. Refresh the test list before editing.'
+    : !target ? 'This test was removed from the draft.'
+    : target.version !== editing.version || !canEditTest(target, false) ? 'This test changed. Review the latest version.'
+    : ''
   const verificationAvailable = editable && rows.some(t => canEditTest(t, false))
-  function conflict(immutable: boolean) {
+  function conflict(immutable: boolean, changes?: TestChanges) {
     edit(undefined)
     lock(immutable)
-    notify(immutable ? '' : 'A test changed in another session. Review the refreshed answers before verifying.')
+    recover(changes)
+    notify(immutable || changes ? '' : 'A test changed in another session. Review the refreshed answers before verifying.')
     resetTests()
   }
   const review = step === 3
@@ -189,6 +221,7 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
   }
   function resetTests() { select([]); setStep(2); refresh() }
   return <>
+    {dialog}
     <SetupSteps step={step} limit={ready ? 3 : 2} busy={busy} go={go} />
     {storageFailed && <p role="status">This tab cannot store your progress. After reloading, recheck the test selection.</p>}
     {review && <h2 className="setup-review">Review</h2>}
@@ -208,7 +241,6 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
               const result = await api.createManualTest(id, data, key)
               if (result.verified) select(current => [...new Set([...current, result.id])])
               reset()
-              refresh()
             })
           }} />}
         {error && <p className="field-error" role="alert">{error} <button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>}
@@ -242,13 +274,13 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                     <button type="button" className="text-link" onClick={() => { clear(); notify(''); edit(t) }}>
                       {t.verified ? 'Edit' : 'Edit / Verify'}
                     </button>}
-                  <button type="button" className="text-link" onClick={() => {
-                    if (window.confirm('Delete this draft test?')) void run(async () => {
+                  <button type="button" className="text-link" onClick={() => ask({
+                    title: 'Delete draft test?', message: 'This test will be removed from the draft and its selection.',
+                    preview: t.input, action: 'Delete test', danger: true, accept: () => void run(async () => {
                       await api.dropTest(id, t.id)
                       select(current => current.filter(value => value !== t.id))
-                      refresh()
-                    })
-                  }}>Delete</button>
+                    }),
+                  })}>Delete</button>
                 </div> },
               ]} />
             {!review && !row.approved && state === 'DONE' && (support !== 'draft' || verificationAvailable || verified.length > 0) && !stale && <div className="v2-actions">
@@ -257,9 +289,9 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                 onClick={() => select(verified.map(t => t.id))}>Select all verified tests</button>}
               <p role="status">{selected.length} / 10 selected · {reviewHint(rows, ids, verificationAvailable)}</p>
             </div>}
-            {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => {
-              if (!window.confirm('Approve the selected tests and lock this revision?')) return
-              void run(async () => {
+            {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => ask({
+              title: 'Approve tests?', message: 'Approving the selection locks revision v' + row.version + '. You will no longer be able to edit its tests.',
+              action: 'Approve tests', accept: () => void run(async () => {
                 try {
                   await api.approveTests(id, { test_ids: approvalIds(rows, ids) }, crypto.randomUUID())
                 } catch (cause) {
@@ -268,8 +300,8 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                   throw cause
                 }
                 lock(true)
-              })
-            }}>Approve selected ({selected.length})</button>}
+              }),
+            })}>Approve selected ({selected.length})</button>}
           </>}
       </fieldset>
     </Panel>}
@@ -278,12 +310,16 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
       {!review && <button type="button" className="button button-primary" disabled={busy || (step === 2 && !ready)}
         onClick={() => go(step + 1)}>Next: {['Rubric', 'Test cases', 'Review'][step]}</button>}
     </div>
-    {editing && editable && !review && <TestEditor key={editing.id + '-' + editing.version}
+    {recovery && <TestRecovery changes={recovery} close={() => recover(undefined)} />}
+    {editing && !review && <TestEditor key={editing.id + '-' + editing.version}
       revision={id} test={editing} api={api} conflict={conflict}
+      checking={checking} unavailable={unavailable} stale={changes => {
+        edit(undefined)
+        select(current => current.filter(value => value !== editing.id))
+        if (changes) recover(changes)
+        else notify(unavailable)
+      }}
       close={() => edit(undefined)} changed={next => {
-        tests.setValue(current => current && ({
-          ...current, tests: current.tests.map(t => t.id === next.id ? next : t),
-        }))
         select(current => current.filter(value => value !== next.id))
         edit(next.verified ? undefined : next)
         notify(next.verified ? 'Answer verified. Select the test to include it in Review.' : 'Changes saved. Review the answer before verifying.')
