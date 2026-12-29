@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
@@ -37,6 +38,7 @@ function deliveryError(cause: unknown) {
 }
 
 export function DeliveryDialog({ api, room, revision, title, repeat, close, check, unconfirmed, saved }: Props) {
+  const { ui, language } = useLanguage()
   const read = useCallback(async (signal: AbortSignal) => (await api.listMembers(room.id, signal)).length, [api, room.id])
   const { value: count, error, reload } = useList(read)
   const action = useAction()
@@ -86,60 +88,60 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
   const heading = failure ? 'Check delivery' : error ? 'Recipients unavailable'
     : count === undefined ? 'Checking recipients' : count === 0 ? 'No recipients'
     : review ? 'Review delivery' : 'Assign to class'
-  return <ClassModal title={heading} busy={action.busy} close={failure ? () => check() : close}>
+  return <ClassModal title={ui(heading)} busy={action.busy} close={failure ? () => check() : close}>
     {failure ? <div className="delivery-feedback">
-      <p role="alert">{failure}</p>
+      <p role="alert">{ui(failure)}</p>
       <div className="class-dialog-actions">
-        <Link className="text-link" to={classroom}>View students</Link>
-        <button type="button" data-initial className="button button-primary" onClick={() => check()}>Check deliveries</button>
+        <Link className="text-link" to={classroom}>{ui('View students')}</Link>
+        <button type="button" data-initial className="button button-primary" onClick={() => check()}>{ui('Check deliveries')}</button>
       </div>
     </div> : error ? <div className="delivery-feedback">
-      <p role="alert">Could not check recipients. {error}</p>
-      <button type="button" data-initial className="button button-secondary" onClick={reload}>Retry</button>
-    </div> : count === undefined ? <p role="status">Checking class members…</p>
+      <p role="alert">{ui('Could not check recipients.')} {ui(error)}</p>
+      <button type="button" data-initial className="button button-secondary" onClick={reload}>{ui('Retry')}</button>
+    </div> : count === undefined ? <p role="status">{ui('Checking class members…')}</p>
     : count === 0 ? <div className="delivery-feedback">
-      <p className="class-info">Add students to <strong>{room.name}</strong> before assigning work.</p>
-      <Link data-initial className="button button-primary" to={classroom}>Open classrooms</Link>
+      <p className="class-info">{ui('Add students to')} <strong>{room.name}</strong> {ui('before assigning work.')}</p>
+      <Link data-initial className="button button-primary" to={classroom}>{ui('Open classrooms')}</Link>
     </div> :
     <form onSubmit={submit} noValidate aria-busy={action.busy}>
       <div className="class-info delivery-summary">
         <strong>{room.name} · ID {room.id.slice(-6)}</strong>
         <span>{title} · {revision.slice(-6)}</span>
-        <span>{count} {count === 1 ? 'student' : 'students'} at last check</span>
+        <span>{count} {ui(count === 1 ? 'student' : 'students')} {ui('at last check')}</span>
       </div>
       {review ? <>
         <dl className="delivery-dates">
-          <dt>Opens</dt><dd>{formatDateTime(start)}</dd>
-          <dt>Deadline</dt><dd>{formatDateTime(end)}</dd>
-          <dt>Time zone</dt><dd>{zone}</dd>
-          <dt>Grading</dt><dd>{mode === 'AUTO' ? 'Automatic at deadline' : 'Manual'}</dd>
+          <dt>{ui('Opens')}</dt><dd>{formatDateTime(start)}</dd>
+          <dt>{ui('Deadline')}</dt><dd>{formatDateTime(end)}</dd>
+          <dt>{ui('Time zone')}</dt><dd>{zone}</dd>
+          <dt>{language === 'vi' ? ui('Grading mode') : 'Grading'}</dt><dd>{mode === 'AUTO' ? ui('Automatic at deadline') : ui('Manual')}</dd>
         </dl>
-        {repeat && <p className="class-info warning">This revision was already assigned to this class. Confirming creates another delivery.</p>}
-        <p>Only students in the class when you confirm will receive this assignment. Students who join later will not receive it.</p>
+        {repeat && <p className="class-info warning">{ui('This revision was already assigned to this class. Confirming creates another delivery.')}</p>}
+        <p>{ui('Only students in the class when you confirm will receive this assignment. Students who join later will not receive it.')}</p>
       </> : <>
-        <label className="field">Opens
+        <label className="field">{ui('Opens')}
           <input type="datetime-local" required value={start} onChange={e => { setInvalid(''); setStart(e.target.value) }} />
         </label>
-        <label className="field">Deadline
+        <label className="field">{ui('Deadline')}
           <input type="datetime-local" required value={end} aria-invalid={!!invalid}
             aria-describedby={invalid ? 'delivery-date-error' : undefined}
             onChange={e => { setInvalid(''); setEnd(e.target.value) }} />
         </label>
-        {invalid && <p id="delivery-date-error" role="alert">{invalid}</p>}
-        <label className="field">Grading mode
-          <select aria-label="Grading mode" value={mode} onChange={e => setMode(e.target.value === 'AUTO' ? 'AUTO' : 'MANUAL')}>
-            <option value="MANUAL">Manual · start grading yourself</option>
-            <option value="AUTO">Automatic · start at deadline</option>
+        {invalid && <p id="delivery-date-error" role="alert">{ui(invalid)}</p>}
+        <label className="field">{ui('Grading mode')}
+          <select aria-label={ui('Grading mode')} value={mode} onChange={e => setMode(e.target.value === 'AUTO' ? 'AUTO' : 'MANUAL')}>
+            <option value="MANUAL">{ui('Manual · start grading yourself')}</option>
+            <option value="AUTO">{ui('Automatic · start at deadline')}</option>
           </select>
         </label>
-        <p>Times use your local clock ({zone}).</p>
+        <p>{ui('Times use your local clock (')}{zone}).</p>
       </>}
       <div className="class-dialog-actions">
         <button type="button" data-initial={review || undefined} className="button button-secondary" disabled={action.busy}
-          onClick={review ? () => setReview(false) : close}>{review ? 'Edit' : 'Cancel'}</button>
+          onClick={review ? () => setReview(false) : close}>{review ? ui('Edit') : ui('Cancel')}</button>
         <button key={review ? 'confirm' : 'review'} type="submit" className="button button-primary"
           onClick={event => { if (review && event.detail > 1) event.preventDefault() }} disabled={action.busy}>
-          {action.busy ? 'Assigning…' : review ? 'Confirm delivery' : 'Review'}
+          {action.busy ? ui('Assigning…') : review ? ui('Confirm delivery') : ui('Review')}
         </button>
       </div>
     </form>}

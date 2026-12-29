@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { V2Client } from '../../../app/workspace.ts'
 import type { GradebookRow, LineRange, Review, Source } from '../../../shared/api/v2/types.ts'
@@ -22,13 +23,15 @@ type Props = {
 function Code({ row, source, ranges, peer = false }: {
   row: GradebookRow; source: Source; ranges: LineRange[]; peer?: boolean
 }) {
-  return <MatchedCodeViewer title={(peer ? 'Compared with ' : 'Source · ') + row.student_code}
+  const { ui } = useLanguage()
+  return <MatchedCodeViewer title={(peer ? ui('Compared with') + ' ' : ui('Source ·') + ' ') + row.student_code}
     codeId={peer ? 'peer-code' : 'matched-code'}
     detail={{ filename: row.student_code, source: source.source_code, language: source.language }}
     ranges={ranges.map(r => ({ start_line: r.from_line, end_line: r.to_line, reason: 'Similarity match' }))} />
 }
 
 export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Props) {
+  const { ui } = useLanguage()
   const sid = row.submission_id
   const high = row.risk === 'high' || row.status === 'MEET_LECTURER'
   const source = useList(useCallback((signal: AbortSignal) => api.source(delivery, sid, signal), [api, delivery, sid]))
@@ -54,43 +57,43 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
       : invalidPeer ? 'Check the comparison source and line references.' : '')
 
   return <>
-    <Panel title={'Review · ' + row.student_code} description={statusLabel[row.status] + ' · Simulated risk: ' + (row.risk ?? 'Not assessed')}>
-      <p>Simulated proposal: <strong>{row.proposed_score ?? '—'}</strong> · Published score: <strong>{published ? row.final_score ?? '—' : '—'}</strong></p>
-      {published && <span className="table-subtext">{publicationLabel(row)}</span>}
+    <Panel title={ui('Review ·') + ' ' + row.student_code} description={ui(statusLabel[row.status]) + ' ' + ui('· Simulated risk:') + ' ' + (ui(row.risk ?? 'Not assessed'))}>
+      <p>{ui('Simulated proposal:')} <strong>{row.proposed_score ?? '—'}</strong> {ui('· Published score:')} <strong>{published ? row.final_score ?? '—' : '—'}</strong></p>
+      {published && <span className="table-subtext">{ui(publicationLabel(row) ?? '')}</span>}
     </Panel>
-    <Panel title="Similarity" description="Percentages and highlighted lines are simulated. They do not establish misconduct.">
-      {scan.error ? <p role="alert">Similarity unavailable. Refresh the gradebook.</p>
-        : !scan.value ? <p role="status">Checking similarity…</p>
+    <Panel title={ui('Similarity')} description={ui('Percentages and highlighted lines are simulated. They do not establish misconduct.')}>
+      {scan.error ? <p role="alert">{ui('Similarity unavailable. Refresh the gradebook.')}</p>
+        : !scan.value ? <p role="status">{ui('Checking similarity…')}</p>
         : scan.value.availability === 'UNAVAILABLE' ? <p>{scan.value.reason === 'NO_PEER'
-          ? 'No other submission in this language.' : 'Similarity provider failed.'}</p>
-        : scan.value.availability === 'WAITING' ? <p>Waiting for the scan.</p>
-        : scan.value.availability === 'PARTIAL' ? <p>Partial scan. Some comparisons are missing.</p>
-        : !pairs.length ? <p>No comparison pairs returned.</p> : null}
-      {!!pairs.length && <label className="field">Compare with
-        <select aria-label="Compare with" value={index} onChange={e => select(Number(e.target.value))}>
-          <option value={-1} disabled>Select a comparison</option>
+          ? ui('No other submission in this language.') : ui('Similarity provider failed.')}</p>
+        : scan.value.availability === 'WAITING' ? <p>{ui('Waiting for the scan.')}</p>
+        : scan.value.availability === 'PARTIAL' ? <p>{ui('Partial scan. Some comparisons are missing.')}</p>
+        : !pairs.length ? <p>{ui('No comparison pairs returned.')}</p> : null}
+      {!!pairs.length && <label className="field">{ui('Compare with')}
+        <select aria-label={ui('Compare with')} value={index} onChange={e => select(Number(e.target.value))}>
+          <option value={-1} disabled>{ui('Select a comparison')}</option>
           {matches.map((item, i) => <option key={i} value={i}>
-            {item ? item.peer.student_code + ' · ' + pairs[i].percent + '%' : 'Invalid comparison'}
+            {item ? item.peer.student_code + ' · ' + pairs[i].percent + '%' : ui('Invalid comparison')}
           </option>)}
         </select>
       </label>}
-      {match && <p>{row.student_code} ↔ {match.peer.student_code} · {pairs[index].percent}% similarity</p>}
+      {match && <p>{row.student_code} ↔ {match.peer.student_code} · {pairs[index].percent}{ui('% similarity')}</p>}
     </Panel>
     <div className="v2-options v2-comparison">
       {source.value && source.value.language === row.language
         ? <Code row={row} source={source.value} ranges={match?.own ?? []} />
-        : <p role="status">{source.error || source.value ? 'Source unavailable.' : 'Loading source…'}</p>}
+        : <p role="status">{source.error || source.value ? ui('Source unavailable.') : ui('Loading source…')}</p>}
       {match && (other && !invalidPeer ? <Code row={match.peer} source={other} ranges={match.other} peer />
-        : <p role="status">{peer.error || other ? 'Comparison evidence unavailable.' : 'Loading comparison…'}</p>)}
+        : <p role="status">{peer.error || other ? ui('Comparison evidence unavailable.') : ui('Loading comparison…')}</p>)}
     </div>
-    <Panel title="Viva questions" description="Lecturer only · Sample questions and expected answers for the oral review.">
-      {!high ? <p>{row.risk || row.reason === 'NO_PEER' ? 'Viva is not required.' : 'Waiting for risk assessment.'}</p>
-        : viva.error ? <p role="alert">Viva evidence is incomplete or unavailable. Refresh the gradebook.</p>
-        : !viva.value ? <p role="status">Loading questions…</p>
+    <Panel title={ui('Viva questions')} description={ui('Lecturer only · Sample questions and expected answers for the oral review.')}>
+      {!high ? <p>{row.risk || row.reason === 'NO_PEER' ? ui('Viva is not required.') : ui('Waiting for risk assessment.')}</p>
+        : viva.error ? <p role="alert">{ui('Viva evidence is incomplete or unavailable. Refresh the gradebook.')}</p>
+        : !viva.value ? <p role="status">{ui('Loading questions…')}</p>
         : viva.value.map((q, i) => <div key={i} className="v2-question">
           <div><strong>{i + 1}. {q.question}</strong>
-            <p>Expected answer: {q.expected_answer}</p>
-            <p>Source lines: {q.evidence_lines.map(r => r.from_line === r.to_line ? r.from_line : r.from_line + '–' + r.to_line).join(', ')}</p>
+            <p>{ui('Expected answer:')} {q.expected_answer}</p>
+            <p>{ui('Source lines:')} {q.evidence_lines.map(r => r.from_line === r.to_line ? r.from_line : r.from_line + '–' + r.to_line).join(', ')}</p>
           </div>
         </div>)}
     </Panel>
@@ -108,9 +111,10 @@ type DecisionProps = Omit<Props, 'rows'> & {
 const revoked = new WeakMap<V2Client, Set<string>>()
 
 type Intent = 'hold' | 'publish' | 'revoke' | 'regrade'
-type Confirmation = { intent: Intent; body?: Review; title: string; message: string; submit: string }
+type Confirmation = { intent: Intent; body?: Review; title: string; message: (translate: (text: string) => string) => string; submit: string }
 
 function Decision({ api, delivery, row, beginDecision, draft, change, blocked, high, guard }: DecisionProps) {
+  const { ui } = useLanguage()
   const action = useAction()
   const [writing, setWriting] = useState(false)
   const warning = guard?.warning
@@ -151,7 +155,7 @@ function Decision({ api, delivery, row, beginDecision, draft, change, blocked, h
     if (intent === 'regrade') {
       if (!locked && regradeAllowed) setConfirmation({
         intent, title: 'Regrade submission?', submit: 'Confirm regrade',
-        message: 'Regrade ' + row.student_code + '? The score will stay unpublished until review.',
+        message: translate => translate('Regrade') + ' ' + row.student_code + translate('? The score will stay unpublished until review.'),
       })
       return
     }
@@ -162,15 +166,18 @@ function Decision({ api, delivery, row, beginDecision, draft, change, blocked, h
       try { body = intent === 'revoke' ? revokeBody(row, draft.reason) : reviewBody(row, draft) }
       catch (error) { throw new InputError(error instanceof Error ? error.message : 'Check the score.') }
     }
-    const label = revoking ? 'Revoke the published score for '
-      : body ? (published ? 'Change ' + (row.final_score ?? 'the published score') + ' to ' : 'Publish ') +
-        (body.final_score ?? row.proposed_score) + '/10 for '
-      : row.held ? 'Release the hold for ' : 'Hold the score for '
-    const warning = revoking ? ' The student will no longer see the score or feedback.'
-      : published && !draft.feedback.trim() ? ' This will remove any previous lecturer feedback.'
-      : row.held && row.risk === 'low' ? ' Eligible scores may publish automatically at or after the deadline.' : ''
+    function message(translate: (text: string) => string) {
+      const label = revoking ? translate('Revoke the published score for') + ' '
+        : body ? (published ? translate('Change') + ' ' + (row.final_score ?? translate('the published score')) + ' ' + translate('to') + ' ' : translate('Publish') + ' ') +
+          (body.final_score ?? row.proposed_score) + translate('/10 for') + ' '
+        : row.held ? translate('Release the hold for') + ' ' : translate('Hold the score for') + ' '
+      const warning = revoking ? ' ' + translate('The student will no longer see the score or feedback.')
+        : published && !draft.feedback.trim() ? ' ' + translate('This will remove any previous lecturer feedback.')
+        : row.held && row.risk === 'low' ? ' ' + translate('Eligible scores may publish automatically at or after the deadline.') : ''
+      return label + row.student_code + '?' + warning
+    }
     setConfirmation({
-      intent, body, message: label + row.student_code + '?' + warning,
+      intent, body, message,
       title: revoking ? 'Revoke score?' : body ? (published ? 'Publish correction?' : 'Publish score?')
         : row.held ? 'Release hold?' : 'Hold score?',
       submit: revoking ? 'Revoke now' : body ? 'Confirm publication' : row.held ? 'Confirm release' : 'Confirm hold',
@@ -224,67 +231,67 @@ function Decision({ api, delivery, row, beginDecision, draft, change, blocked, h
     }
   }
 
-  return <Panel title={published ? 'Published score' : 'Confirm score'} description="Only a published score and student feedback are shared with the student.">
+  return <Panel title={published ? ui('Published score') : ui('Confirm score')} description={ui('Only a published score and student feedback are shared with the student.')}>
     <fieldset className="v2-author" disabled={action.busy || locked}>
       {published && mode === 'view' && <>
-        <p>This score is already published.</p>
+        <p>{ui('This score is already published.')}</p>
         <div className="v2-actions">
-          <button className="button button-secondary" onClick={() => choose('adjust')}>Edit published score</button>
-          <button className="button button-secondary" onClick={() => choose('revoke')}>Revoke score</button>
+          <button className="button button-secondary" onClick={() => choose('adjust')}>{ui('Edit published score')}</button>
+          <button className="button button-secondary" onClick={() => choose('revoke')}>{ui('Revoke score')}</button>
         </div>
       </>}
       {revoking && <>
-        <p>The student will no longer see this score or its feedback. You can review and publish again.</p>
-        <label className="field">Private reason for revocation<textarea maxLength={1500} value={draft.reason}
+        <p>{ui('The student will no longer see this score or its feedback. You can review and publish again.')}</p>
+        <label className="field">{ui('Private reason for revocation')}<textarea maxLength={1500} value={draft.reason}
           onChange={e => update({ reason: e.target.value })} /></label>
       </>}
       {editable && <>
         {high && <label><input type="checkbox" checked={draft.confirmed}
-          onChange={e => update({ confirmed: e.target.checked })} /> I completed the oral Viva with this student</label>}
-        {!published && <label className="field">Decision<select aria-label="Decision" value={draft.adjust ? 'ADJUST' : 'KEEP'}
+          onChange={e => update({ confirmed: e.target.checked })} /> {ui('I completed the oral Viva with this student')}</label>}
+        {!published && <label className="field">{ui('Decision')}<select aria-label={ui('Decision')} value={draft.adjust ? 'ADJUST' : 'KEEP'}
           onChange={e => update({ adjust: e.target.value === 'ADJUST' })}>
-          <option value="KEEP">Keep proposed score</option><option value="ADJUST">Adjust score</option>
+          <option value="KEEP">{ui('Keep proposed score')}</option><option value="ADJUST">{ui('Adjust score')}</option>
         </select></label>}
         {draft.adjust && <>
-          <label className="field">Final score (0–10)<input inputMode="decimal" value={draft.score}
+          <label className="field">{ui('Final score (0–10)')}<input inputMode="decimal" value={draft.score}
             onChange={e => update({ score: e.target.value })} /></label>
-          <label className="field">Private reason (lecturer only)<textarea maxLength={1500} value={draft.reason}
+          <label className="field">{ui('Private reason (lecturer only)')}<textarea maxLength={1500} value={draft.reason}
             onChange={e => update({ reason: e.target.value })} /></label>
         </>}
-        {published && <p>New feedback replaces the previous comment. Leave blank to remove it.</p>}
-        <label className="field">Feedback for student (optional)<textarea maxLength={1500} value={draft.feedback}
+        {published && <p>{ui('New feedback replaces the previous comment. Leave blank to remove it.')}</p>}
+        <label className="field">{ui('Feedback for student (optional)')}<textarea maxLength={1500} value={draft.feedback}
           onChange={e => update({ feedback: e.target.value })} /></label>
       </>}
-      {blocked && !revoking && (!published || editable) && <p role="status">{blocked}</p>}
+      {blocked && !revoking && (!published || editable) && <p role="status">{ui(blocked)}</p>}
       <div className="v2-actions">
         {regradeAllowed && <button className="button button-secondary" disabled={!!guard?.blocked} onClick={() => action.run(() => prepare('regrade'))}>
-          Regrade submission
+          {ui('Regrade submission')}
         </button>}
         {holdAllowed && <button className="button button-secondary" disabled={!!guard?.blocked} onClick={() => action.run(() => prepare('hold'))}>
-          {row.held ? 'Release hold' : 'Hold score'}
+          {row.held ? ui('Release hold') : ui('Hold score')}
         </button>}
         {(!published || editable) && <button className="button button-primary" disabled={!!guard?.blocked || !!blocked || !editable}
-          onClick={() => action.run(() => prepare('publish'))}>{published ? 'Publish correction' : 'Publish score'}</button>}
+          onClick={() => action.run(() => prepare('publish'))}>{published ? ui('Publish correction') : ui('Publish score')}</button>}
         {revoking && <button className="button button-danger" disabled={!!guard?.blocked || !draft.reason.trim()}
-          onClick={() => action.run(() => prepare('revoke'))}>Confirm revocation</button>}
-        {published && mode !== 'view' && <button className="button button-secondary" onClick={() => choose('view')}>Cancel</button>}
+          onClick={() => action.run(() => prepare('revoke'))}>{ui('Confirm revocation')}</button>}
+        {published && mode !== 'view' && <button className="button button-secondary" onClick={() => choose('view')}>{ui('Cancel')}</button>}
       </div>
     </fieldset>
-    {!confirmation && guard?.blocked && <p role="status">{guard.blocked}</p>}
-    {confirmation && !warning && <ClassModal title={confirmation.title} busy={writing} close={() => setConfirmation(undefined)}>
+    {!confirmation && guard?.blocked && <p role="status">{ui(guard.blocked)}</p>}
+    {confirmation && !warning && <ClassModal title={ui(confirmation.title)} busy={writing} close={() => setConfirmation(undefined)}>
       <div className="grade-confirm">
-        <p className="class-info">{confirmation.message}</p>
-        {guard?.blocked && !writing && <p role="status">{guard.blocked}</p>}
+        <p className="class-info">{confirmation.message(ui)}</p>
+        {guard?.blocked && !writing && <p role="status">{ui(guard.blocked)}</p>}
         <div className="class-dialog-actions">
           <button type="button" data-initial className="button button-secondary" disabled={locked}
-            onClick={() => setConfirmation(undefined)}>Cancel</button>
+            onClick={() => setConfirmation(undefined)}>{ui('Cancel')}</button>
           <button type="button" className={'button ' + (confirmation.intent === 'revoke' ? 'class-danger' : 'button-primary')}
             disabled={locked || invalidPublication || !!guard?.blocked} onClick={() => action.run(() => write(confirmation))}>
-            {locked ? 'Saving…' : confirmation.submit}
+            {locked ? ui('Saving…') : ui(confirmation.submit)}
           </button>
         </div>
       </div>
     </ClassModal>}
-    {(warning || action.error) && <p role="alert" className="field-error">{warning || action.error}</p>}
+    {(warning || action.error) && <p role="alert" className="field-error">{ui(warning || action.error)}</p>}
   </Panel>
 }

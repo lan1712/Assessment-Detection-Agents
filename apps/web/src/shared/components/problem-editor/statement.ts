@@ -3,6 +3,15 @@ import DOMPurify from 'dompurify'
 import type { Format } from '../../api/v2/types.ts'
 export type { Format }
 
+export const vietnameseOutline = [
+  '<h2>Mô tả</h2><p>Mô tả yêu cầu của bài tập.</p>',
+  '<h2>Đầu vào</h2><p>Nêu định dạng dữ liệu đầu vào.</p>',
+  '<h2>Đầu ra</h2><p>Nêu kết quả mong đợi.</p>',
+  '<h2>Giới hạn</h2><ul><li>Liệt kê các giới hạn.</li></ul>',
+  '<h2>Ví dụ</h2><figure class="table"><table><thead><tr><th>Đầu vào</th><th>Đầu ra</th></tr></thead>',
+  '<tbody><tr><td>2 3</td><td>5</td></tr></tbody></table></figure>',
+].join('')
+
 export const outline = [
   '<h2>Description</h2><p>Describe the task here.</p>',
   '<h2>Input</h2><p>Specify the input format.</p>',

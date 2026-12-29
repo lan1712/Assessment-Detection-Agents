@@ -16,10 +16,10 @@ export function problemSupport(statement: string) {
   return text === maximumStatement ? 'tests' : 'draft'
 }
 
-export function sourceLabel(test: TestDraft) {
+export function sourceLabel(test: TestDraft, translate: (text: string) => string = text => text) {
   const sources = { GEMINI: 'Gemini', MOCK: 'Mock', MANUAL: 'Manual' }
-  const status = test.verified ? 'Verified' : 'Unverified'
-  return test.origin ? sources[test.origin] + ' \u00b7 ' + status : status
+  const status = translate(test.verified ? 'Verified' : 'Unverified')
+  return test.origin ? translate(sources[test.origin]) + ' \u00b7 ' + status : status
 }
 
 export function canEditTest(test: TestDraft, approved: boolean) {

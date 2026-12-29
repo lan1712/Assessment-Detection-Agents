@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClassModal } from '../../../classes/ClassModal.tsx'
 import type { ManualCase, TestDraft } from '../../../../shared/api/v2/types.ts'
@@ -19,18 +20,19 @@ function unsavedChanges(test: TestDraft, draft: ManualCase, message: string): Te
 }
 
 export function TestRecovery({ changes, close }: { changes: TestChanges; close: () => void }) {
-  return <ClassModal title="Unsaved changes" close={close}>
+  const { ui } = useLanguage()
+  return <ClassModal title={ui('Unsaved changes')} close={close}>
     <div className="v2-author">
-      <p role="alert">{changes.message} Copy your changes before closing this window.</p>
-      {changes.input !== undefined && <label className="field">Input
+      <p role="alert">{ui(changes.message)} {ui('Copy your changes before closing this window.')}</p>
+      {changes.input !== undefined && <label className="field">{ui('Input')}
         <textarea data-initial readOnly rows={3} value={changes.input} />
       </label>}
-      {changes.expected_output !== undefined && <label className="field">Expected output
+      {changes.expected_output !== undefined && <label className="field">{ui('Expected output')}
         <textarea data-initial readOnly rows={3} value={changes.expected_output} />
       </label>}
-      {changes.visibility && <p data-initial tabIndex={-1}>Visibility: {changes.visibility === 'PUBLIC' ? 'Visible' : 'Hidden'}</p>}
+      {changes.visibility && <p data-initial tabIndex={-1}>{ui('Visibility:')} {changes.visibility === 'PUBLIC' ? ui('Visible') : ui('Hidden')}</p>}
       <div className="v2-actions">
-        <button type="button" className="button button-secondary" onClick={close}>Dismiss</button>
+        <button type="button" className="button button-secondary" onClick={close}>{ui('Dismiss')}</button>
       </div>
     </div>
   </ClassModal>
@@ -49,6 +51,7 @@ type Props = {
 }
 
 export function TestEditor({ revision, test, api, close, changed, conflict, checking, unavailable, stale }: Props) {
+  const { ui } = useLanguage()
   const [intent] = useState(() => crypto.randomUUID())
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<ManualCase>(() => ({
@@ -91,22 +94,22 @@ export function TestEditor({ revision, test, api, close, changed, conflict, chec
   return <><dialog className="test-editor" ref={dialog} aria-labelledby="test-editor-title"
     onCancel={e => { e.preventDefault(); if (!busy) close() }}>
     <fieldset className="v2-author" disabled={busy} aria-busy={busy}>
-      <h2 id="test-editor-title">Edit test case</h2>
-      <strong>{sourceLabel(test)}</strong>
-      {test.verified && <p>Saving changes clears verification and removes this test from the selection.</p>}
+      <h2 id="test-editor-title">{ui('Edit test case')}</h2>
+      <strong>{sourceLabel(test, ui)}</strong>
+      {test.verified && <p>{ui('Saving changes clears verification and removes this test from the selection.')}</p>}
       <TestFields draft={draft} limit={testFieldLimit.gemini} update={value => { clear(); setDraft(value) }} />
-      {checking && <p role="status">Checking the latest test version…</p>}
-      {save && !blocked && <p>Save your changes, then review the saved test before verifying it.</p>}
-      {error && <p className="field-error" role="alert">{error}</p>}
+      {checking && <p role="status">{ui('Checking the latest test version…')}</p>}
+      {save && !blocked && <p>{ui('Save your changes, then review the saved test before verifying it.')}</p>}
+      {error && <p className="field-error" role="alert">{ui(error)}</p>}
       <div className="v2-actions">
-        <button type="button" className="text-link" onClick={close}>Cancel</button>
+        <button type="button" className="text-link" onClick={close}>{ui('Cancel')}</button>
         <button type="button" className="button button-secondary" disabled={blocked || !save}
-          onClick={() => submit('save')}>Save changes</button>
+          onClick={() => submit('save')}>{ui('Save changes')}</button>
         <button type="button" className="button button-primary" disabled={blocked || !verify}
           onClick={() => ask({
             title: 'Verify test?', message: 'Confirm that the saved answer and visibility are correct.',
             action: 'Verify test', accept: () => submit('verify'),
-          })}>Verify</button>
+          })}>{ui('Verify')}</button>
       </div>
     </fieldset>
   </dialog>{confirmation}</>

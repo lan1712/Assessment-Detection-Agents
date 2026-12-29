@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
@@ -12,6 +13,7 @@ import './job-monitor.css'
 type Props = { api: V2Client; delivery: string; room: string }
 
 export function V2Jobs({ api, delivery, room }: Props) {
+  const { ui } = useLanguage()
   const [query, dispatch] = useReducer(nextJobQuery, { filters: {}, cursors: [] })
   const { filters, cursors } = query
   const [page, setPage] = useState<JobPage>()
@@ -41,40 +43,40 @@ export function V2Jobs({ api, delivery, room }: Props) {
     dispatch(action)
   }
   function filter(key: keyof ServerFilters, label: string, options: Record<string, string>) {
-    return <label className="field">{label}
-      <select aria-label={label} value={filters[key] ?? ''} onChange={e =>
+    return <label className="field">{ui(label)}
+      <select aria-label={ui(label)} value={filters[key] ?? ''} onChange={e =>
         move({ filters: jobFilters({ ...filters, [key]: e.target.value }) })}>
-        <option value="">All</option>
+        <option value="">{ui('All')}</option>
         {Object.entries(options).filter(([value]) => value !== 'AUTO_RETRY').map(([value, name]) =>
-          <option key={value} value={value}>{value === 'QUEUED' ? 'Queued (includes auto-retry)' : name}</option>)}
+          <option key={value} value={value}>{ui(value === 'QUEUED' ? 'Queued (includes auto-retry)' : name)}</option>)}
       </select>
     </label>
   }
   const next = page?.next_cursor
-  return <Panel title="Processing jobs" className="v2-jobs"
-    description="Read-only job records from the demo server. Grading and similarity checks are simulated."
-    action={<Link className="text-link" to={'/lecturer/gradebook?class=' + room + '&delivery=' + delivery}>Open gradebook</Link>}>
+  return <Panel title={ui('Processing jobs')} className="v2-jobs"
+    description={ui('Read-only job records from the demo server. Grading and similarity checks are simulated.')}
+    action={<Link className="text-link" to={'/lecturer/gradebook?class=' + room + '&delivery=' + delivery}>{ui('Open gradebook')}</Link>}>
     <div className="v2-options">
       {filter('stage', 'Stage', stages)}
       {filter('state', 'Status', states)}
       {filter('language', 'Language', languages)}
     </div>
     <div className="job-filters">
-      <button className="button button-secondary" disabled={!page && !error} onClick={() => move({ filters })}>Refresh jobs</button>
+      <button className="button button-secondary" disabled={!page && !error} onClick={() => move({ filters })}>{ui('Refresh jobs')}</button>
       {Object.keys(filters).length > 0 &&
-        <button className="text-link" onClick={() => move({ filters: {} })}>Clear filters</button>}
-      {page && <span ref={summary} tabIndex={-1} role="status">Page {cursors.length + 1} · {page.items.length} {page.items.length === 1 ? 'job' : 'jobs'} on this page</span>}
+        <button className="text-link" onClick={() => move({ filters: {} })}>{ui('Clear filters')}</button>}
+      {page && <span ref={summary} tabIndex={-1} role="status">{ui('Page')} {cursors.length + 1} · {page.items.length} {ui(page.items.length === 1 ? 'job' : 'jobs')} {ui('on this page')}</span>}
     </div>
-    {error ? <FeedbackState kind="error" title="Jobs unavailable" message={error}
-      action={{ label: 'Retry', onClick: () => { setError(''); focusSummary.current = true; retry() } }} />
-      : !page ? <FeedbackState kind="loading" title="Loading jobs" message="Checking processing status." />
+    {error ? <FeedbackState kind="error" title={ui('Jobs unavailable')} message={ui(error)}
+      action={{ label: ui('Retry'), onClick: () => { setError(''); focusSummary.current = true; retry() } }} />
+      : !page ? <FeedbackState kind="loading" title={ui('Loading jobs')} message={ui('Checking processing status.')} />
       : !page.items.length && !Object.keys(filters).length && !cursors.length
-        ? <FeedbackState kind="empty" title="No jobs yet" message="Refresh after the worker starts grading." />
+        ? <FeedbackState kind="empty" title={ui('No jobs yet')} message={ui('Refresh after the worker starts grading.')} />
         : <JobStatusTable rows={page.items} />}
-    {page && (next || cursors.length > 0) && <nav className="job-filters" aria-label="Job pages">
-      <button className="button button-secondary" disabled={!cursors.length} onClick={() => move({ previous: true })}>Previous</button>
+    {page && (next || cursors.length > 0) && <nav className="job-filters" aria-label={ui('Job pages')}>
+      <button className="button button-secondary" disabled={!cursors.length} onClick={() => move({ previous: true })}>{ui('Previous')}</button>
       <button className="button button-secondary" disabled={!next || cursors.includes(next)}
-        onClick={() => next && move({ next })}>Next</button>
+        onClick={() => next && move({ next })}>{ui('Next')}</button>
     </nav>}
   </Panel>
 }
