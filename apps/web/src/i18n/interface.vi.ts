@@ -848,6 +848,7 @@ const translations = {
   "· Published score:": "· Điểm đã công bố:",
   "Similarity": "Độ tương đồng",
   "Percentages and highlighted lines are simulated. They do not establish misconduct.": "Tỉ lệ và các dòng được đánh dấu là dữ liệu mô phỏng. Không dùng chúng để kết luận vi phạm.",
+  "Source: Group 1.1 Similarity API. These results do not establish misconduct.": "Nguồn: API Similarity nhóm 1.1. Kết quả này không đủ để kết luận vi phạm.",
   "Similarity unavailable. Refresh the gradebook.": "Không tải được độ tương đồng. Hãy làm mới bảng điểm.",
   "Checking similarity…": "Đang kiểm tra độ tương đồng…",
   "No other submission in this language.": "Không có bài khác cùng ngôn ngữ.",

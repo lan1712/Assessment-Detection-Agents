@@ -46,7 +46,7 @@ export type Pair = { left_id: string; right_id: string; percent: number; left_li
 export type UnavailableReason = 'NO_PEER' | 'PROVIDER_ERROR'
 export type Similarity =
   | { availability: 'UNAVAILABLE'; reason: UnavailableReason; pairs: [] }
-  | { availability: 'AVAILABLE' | 'PARTIAL' | 'WAITING'; pairs: Pair[]; reason?: never }
+  | { availability: 'AVAILABLE' | 'PARTIAL' | 'WAITING'; pairs: Pair[]; reason?: never; provider?: 'GROUP11' }
 export type VivaQuestion = { question: string; expected_answer: string; evidence_lines: LineRange[] }
 
 export type Published = { status: 'PUBLISHED'; final_score: number; ai_feedback: string; teacher_feedback?: string }
