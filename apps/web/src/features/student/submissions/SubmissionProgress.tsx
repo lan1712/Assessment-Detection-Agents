@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useBeforeDeadline } from '../../../shared/useBeforeDeadline.ts'
 import type { SubmissionProcessingStatus } from './submission.types.ts'
 
@@ -13,14 +14,15 @@ const descriptions: Record<SubmissionProcessingStatus, [number, string]> = {
 }
 
 export function SubmissionProgress({ status, deadline }: { status: SubmissionProcessingStatus; deadline?: string | null }) {
+  const { ui } = useLanguage()
   const before = useBeforeDeadline(deadline)
   const [current, message] = descriptions[status] ?? [-1, 'Status unavailable. Refresh to check again.']
   return <div className="submission-progress">
-    {current >= 0 && <ol aria-label="Submission progress">
-      {phases.map((phase, index) => <li key={phase} aria-current={index === current ? 'step' : undefined}>{phase}</li>)}
+    {current >= 0 && <ol aria-label={ui('Submission progress')}>
+      {phases.map((phase, index) => <li key={phase} aria-current={index === current ? 'step' : undefined}>{ui(phase)}</li>)}
     </ol>}
     <p role="status" className={current < 0 ? 'field-error' : 'body-copy'}>
-      {message}{status === 'WAITING_EVIDENCE' && before && ' Some checks run in a batch after the submission deadline.'}
+      {ui(message)}{status === 'WAITING_EVIDENCE' && before && ' ' + ui('Some checks run in a batch after the submission deadline.')}
     </p>
   </div>
 }

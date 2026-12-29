@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { Link } from 'react-router'
 import { filters } from './assignments/catalog.ts'
 
@@ -30,7 +31,8 @@ export function studentList(state: unknown): StudentList | undefined {
 }
 
 export function StudentListBack({ origin }: { origin?: StudentList }) {
+  const { ui } = useLanguage()
   const pathname = origin?.listPath ?? '/student/assignments'
   return <Link className="text-link" state={{ listKey: origin?.listKey }}
-    to={{ pathname, search: origin?.listSearch }}>{labels[pathname]}</Link>
+    to={{ pathname, search: origin?.listSearch }}>{ui(labels[pathname])}</Link>
 }

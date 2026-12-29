@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { formatDateTime, formatScore } from '../../../shared/display.ts'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -47,6 +48,7 @@ export function SubmitSolutionPage() {
 }
 
 function SubmissionWorkspace({ assignmentId }: { assignmentId?: string }) {
+  const { ui } = useLanguage()
   const { mode, accessToken, user } = useAuth()
   const navigate = useNavigate()
   const [assignments, setAssignments] = useState<StudentAssignmentSummary[]>([])
@@ -225,24 +227,24 @@ function SubmissionWorkspace({ assignmentId }: { assignmentId?: string }) {
     }
   }
 
-  if (mode !== 'api' || !accessToken || !user) return <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API." />
-  if (loading) return <><PageHeader eyebrow="Student workspace" title="Submit solution" /><FeedbackState kind="loading" title="Loading assignments" message="Fetching your assignment from the backend." /></>
-  if (error) return <><PageHeader eyebrow="Student workspace" title="Submit solution" /><FeedbackState kind="error" title="Could not load assignment" message={error} action={{ label: 'Back to my assignments', onClick: () => navigate('/student/assignments') }} /></>
+  if (mode !== 'api' || !accessToken || !user) return <FeedbackState kind="error" title={ui('Backend sign-in required')} message={ui('Sign in with a Student account using the backend API.')} />
+  if (loading) return <><PageHeader eyebrow={ui('Student workspace')} title={ui('Submit solution')} /><FeedbackState kind="loading" title={ui('Loading assignments')} message={ui('Fetching your assignment from the backend.')} /></>
+  if (error) return <><PageHeader eyebrow={ui('Student workspace')} title={ui('Submit solution')} /><FeedbackState kind="error" title={ui('Could not load assignment')} message={ui(error)} action={{ label: ui('Back to my assignments'), onClick: () => navigate('/student/assignments') }} /></>
 
   if (!assignmentId) {
     const available = assignments.filter(item => canSubmit(item, now))
     return <>
-      <PageHeader eyebrow="Student workspace" title="Submit solution" description="Choose an open assignment to submit your source file." />
-      <Panel title="Open assignments" description="Only assignments joined to your Student account are listed.">
-        {available.length ? <div className="student-submit-list">{available.map(item => <article className="student-submit-item" key={item.id}><div><strong>{item.title}</strong><span>{item.language === 'cpp' ? 'C++' : 'Python'} · {item.deadline_at ? formatDateTime(item.deadline_at) : 'No deadline'}</span></div><Link className="button button-primary button-small" to={`/student/submit/${item.id}`}>Choose assignment <span aria-hidden="true">→</span></Link></article>)}</div> : <FeedbackState kind="empty" title="No open assignments" message="Join an assignment or check back when a joined assignment is open." />}
+      <PageHeader eyebrow={ui('Student workspace')} title={ui('Submit solution')} description={ui('Choose an open assignment to submit your source file.')} />
+      <Panel title={ui('Open assignments')} description={ui('Only assignments joined to your Student account are listed.')}>
+        {available.length ? <div className="student-submit-list">{available.map(item => <article className="student-submit-item" key={item.id}><div><strong>{item.title}</strong><span>{item.language === 'cpp' ? 'C++' : 'Python'} · {item.deadline_at ? formatDateTime(item.deadline_at) : ui('No deadline')}</span></div><Link className="button button-primary button-small" to={`/student/submit/${item.id}`}>{ui('Choose assignment')} <span aria-hidden="true">→</span></Link></article>)}</div> : <FeedbackState kind="empty" title={ui('No open assignments')} message={ui('Join an assignment or check back when a joined assignment is open.')} />}
       </Panel>
     </>
   }
 
-  if (!detail) return <FeedbackState kind="empty" title="Assignment not found" message="Return to your assignment list and choose an assignment you have joined." action={{ label: 'My assignments', onClick: () => navigate('/student/assignments') }} />
+  if (!detail) return <FeedbackState kind="empty" title={ui('Assignment not found')} message={ui('Return to your assignment list and choose an assignment you have joined.')} action={{ label: ui('My assignments'), onClick: () => navigate('/student/assignments') }} />
 
   const { assignment } = detail
-  if (!canSubmit(assignment, now) && !submitting && !submission && !statusLoading && !statusError && !submissionUncertain) return <><PageHeader eyebrow="Student workspace" title="Submit your solution" description={assignment.title} /><FeedbackState kind="empty" title="Submission is unavailable" message="This assignment is not open for submissions." action={{ label: 'Back to assignment', onClick: () => navigate(`/student/assignments/${assignment.id}`) }} /></>
+  if (!canSubmit(assignment, now) && !submitting && !submission && !statusLoading && !statusError && !submissionUncertain) return <><PageHeader eyebrow={ui('Student workspace')} title={ui('Submit your solution')} description={assignment.title} /><FeedbackState kind="empty" title={ui('Submission is unavailable')} message={ui('This assignment is not open for submissions.')} action={{ label: ui('Back to assignment'), onClick: () => navigate(`/student/assignments/${assignment.id}`) }} /></>
   const extension = sourceExtension(assignment.language)
   function selectFiles(files: File[]) {
     const [candidate] = files
@@ -270,48 +272,48 @@ function SubmissionWorkspace({ assignmentId }: { assignmentId?: string }) {
   }
 
   return <>
-    <PageHeader eyebrow={`${assignment.language === 'cpp' ? 'C++' : 'Python'} assignment`} title="Submit your solution" description={assignment.title} />
-    <div className="risk-banner risk-banner-neutral"><strong>Submission rules</strong><span>One file only · {extension} · maximum 256 KiB. The backend validates UTF-8 source content and assignment eligibility.</span></div>
-    {statusLoading && !submission && <FeedbackState kind="loading" title="Checking submission status" message="Checking whether you have already submitted this assignment." />}
-    {statusError && <FeedbackState kind="error" title="Could not confirm status" message={statusError} action={submission ? undefined : { label: 'Check again', onClick: () => void refreshSubmission() }} />}
-    {submissionUncertain && <div className="risk-banner"><strong>Submission status needs reconciliation</strong><span>Do not upload the file again until the backend confirms whether it was accepted.</span></div>}
-    {submission && <Panel title="Submission received" description={submission.submission.original_filename}>
-      <div className="submission-status-heading"><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{submissionStatusLabel(submission.processing_status)}</StatusBadge><span>Received {formatDateTime(submission.submission.accepted_at)}</span></div>
-      <p className="body-copy">Submission ID: <code>{submission.submission.id}</code></p>
+    <PageHeader eyebrow={`${assignment.language === 'cpp' ? 'C++' : 'Python'} assignment`} title={ui('Submit your solution')} description={assignment.title} />
+    <div className="risk-banner risk-banner-neutral"><strong>{ui('Submission rules')}</strong><span>{ui('One file only ·')} {extension} {ui('· maximum 256 KiB. The backend validates UTF-8 source content and assignment eligibility.')}</span></div>
+    {statusLoading && !submission && <FeedbackState kind="loading" title={ui('Checking submission status')} message={ui('Checking whether you have already submitted this assignment.')} />}
+    {statusError && <FeedbackState kind="error" title={ui('Could not confirm status')} message={ui(statusError)} action={submission ? undefined : { label: ui('Check again'), onClick: () => void refreshSubmission() }} />}
+    {submissionUncertain && <div className="risk-banner"><strong>{ui('Submission status needs reconciliation')}</strong><span>{ui('Do not upload the file again until the backend confirms whether it was accepted.')}</span></div>}
+    {submission && <Panel title={ui('Submission received')} description={submission.submission.original_filename}>
+      <div className="submission-status-heading"><StatusBadge tone={submissionStatusTone(submission.processing_status)}>{ui(submissionStatusLabel(submission.processing_status))}</StatusBadge><span>{ui('Received')} {formatDateTime(submission.submission.accepted_at)}</span></div>
+      <p className="body-copy">{ui('Submission ID:')} <code>{submission.submission.id}</code></p>
       <SubmissionProgress status={submission.processing_status} deadline={assignment.deadline_at} />
       <SubmittedSource key={submission.submission.id} assignment={assignment.id} submission={submission.submission.id} />
-      {submission.processing_status === 'PUBLISHED' && submission.result && <div className="student-published-result"><span>Published final score</span><strong>{formatScore(submission.result.final_score)} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">The lecturer adjusted the final score; criterion-level scores are not available.</p>}<Link className="text-link" to={`/student/assignments/${encodeURIComponent(assignment.id)}/result`}>Open My Result <span aria-hidden="true">→</span></Link></div>}
-      {submission.processing_status === 'PUBLISHED' && submission.sandbox && <div className="detail-pair"><span>Test summary</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} passed · {submission.sandbox.verdict}</strong></div>}
-      <div className="form-actions">{known && <RefreshStatus {...polling} label="Refresh status" />}<Link className="button button-secondary" to={`/student/assignments/${encodeURIComponent(assignment.id)}/result`}>My Result</Link></div>
+      {submission.processing_status === 'PUBLISHED' && submission.result && <div className="student-published-result"><span>{ui('Published final score')}</span><strong>{formatScore(submission.result.final_score)} <small>/ 10</small></strong><p>{submission.result.feedback_for_student}</p>{submission.result.criterion_scores && <ul className="check-list">{submission.result.criterion_scores.map(item => <li key={item.criterion_key}>{item.criterion_key} <strong>{item.score}</strong></li>)}</ul>}{submission.result.criterion_scores === null && <p className="body-copy">{ui('The lecturer adjusted the final score; criterion-level scores are not available.')}</p>}<Link className="text-link" to={`/student/assignments/${encodeURIComponent(assignment.id)}/result`}>{ui('Open My Result')} <span aria-hidden="true">→</span></Link></div>}
+      {submission.processing_status === 'PUBLISHED' && submission.sandbox && <div className="detail-pair"><span>{ui('Test summary')}</span><strong>{submission.sandbox.passed_count}/{submission.sandbox.total_count} {ui('passed ·')} {submission.sandbox.verdict}</strong></div>}
+      <div className="form-actions">{known && <RefreshStatus {...polling} label={ui('Refresh status')} />}<Link className="button button-secondary" to={`/student/assignments/${encodeURIComponent(assignment.id)}/result`}>{ui('My Result')}</Link></div>
     </Panel>}
-    {!submission && !statusLoading && !statusError && !submissionUncertain && <Panel title="Source file" description={`Choose one UTF-8 ${extension} file, up to 256 KiB. Only one submission is allowed.`} className="submit-panel">
-      <p className="body-copy">{assignment.deadline_at && 'Deadline: ' + formatDateTime(assignment.deadline_at) + ' · '}{remaining(assignment.deadline_at, now)}</p>
-      {fileReady && file && <p role="status" className="inline-note">File type, size and UTF-8 encoding checked.</p>}
+    {!submission && !statusLoading && !statusError && !submissionUncertain && <Panel title={ui('Source file')} description={`Choose one UTF-8 ${extension} file, up to 256 KiB. Only one submission is allowed.`} className="submit-panel">
+      <p className="body-copy">{assignment.deadline_at && ui('Deadline:') + ' ' + formatDateTime(assignment.deadline_at) + ' · '}{ui(remaining(assignment.deadline_at, now))}</p>
+      {fileReady && file && <p role="status" className="inline-note">{ui('File type, size and UTF-8 encoding checked.')}</p>}
       <SourceDrop
         id="source-file" accept={extension} disabled={submitting} onFiles={selectFiles}
-        title={file?.name ?? 'Drop your source file here or click to select'}
-        hint={file ? 'Drop or select another file to replace it' : 'One file only, up to 256 KiB'}
+        title={file?.name ?? ui('Drop your source file here or click to select')}
+        hint={file ? ui('Drop or select another file to replace it') : ui('One file only, up to 256 KiB')}
       />
-      {fileError && <p className="field-error" role="alert">{fileError}</p>}
+      {fileError && <p className="field-error" role="alert">{ui(fileError)}</p>}
       {file && (
         <>
           <div className="file-row">
-            <span className="file-type">FILE</span>
+            <span className="file-type">{ui('FILE')}</span>
             <span>{file.name} ({fileSize(file.size)})</span>
-            <button aria-label="Remove selected file" className="icon-button" disabled={submitting}
+            <button aria-label={ui('Remove selected file')} className="icon-button" disabled={submitting}
               onClick={() => selectFiles([])} type="button">&times;</button>
           </div>
           <SourcePreview text={preview} />
         </>
       )}
-      {submitError && <p className="field-error" role="alert">{submitError}</p>}
-      {submitMessage && <p className="inline-note" role="status">{submitMessage}</p>}
-      <div className="form-actions"><button className="button button-secondary" onClick={() => navigate(`/student/assignments/${assignment.id}`)} type="button">Cancel</button><button className="button button-primary" disabled={!fileReady || statusLoading || submitting} onClick={() => setReviewed(true)} type="button">Review submission <span aria-hidden="true">→</span></button></div>
+      {submitError && <p className="field-error" role="alert">{ui(submitError)}</p>}
+      {submitMessage && <p className="inline-note" role="status">{ui(submitMessage)}</p>}
+      <div className="form-actions"><button className="button button-secondary" onClick={() => navigate(`/student/assignments/${assignment.id}`)} type="button">{ui('Cancel')}</button><button className="button button-primary" disabled={!fileReady || statusLoading || submitting} onClick={() => setReviewed(true)} type="button">{ui('Review submission')} <span aria-hidden="true">→</span></button></div>
       {reviewed && fileReady && file && <div className="student-submit-review">
-        <strong>Review: {assignment.title}</strong><span>{file.name} · {fileSize(file.size)}</span>
+        <strong>{ui('Review:')} {assignment.title}</strong><span>{file.name} · {fileSize(file.size)}</span>
         <label className="assignment-checkbox"><input type="checkbox" checked={confirmed} disabled={submitting}
-          onChange={event => setConfirmed(event.target.checked)} /> I checked this file and understand I cannot submit again.</label>
-        <button className="button button-primary" disabled={submitting || !confirmed} onClick={() => void confirmSubmission()} type="button">{submitting ? 'Submitting…' : 'Submit file'}</button>
+          onChange={event => setConfirmed(event.target.checked)} /> {ui('I checked this file and understand I cannot submit again.')}</label>
+        <button className="button button-primary" disabled={submitting || !confirmed} onClick={() => void confirmSubmission()} type="button">{submitting ? ui('Submitting…') : ui('Submit file')}</button>
       </div>}
     </Panel>}
   </>

@@ -828,7 +828,7 @@ export function Stage() {
     <div className="stage14">
       <header>
         <p className="eyebrow">Codentity · Staging v1.4</p>
-        <h1>{teacher ? (setup ? 'Lớp và đề bài' : 'Chấm và công bố') : 'Bài tập của tôi'}</h1>
+        <h1>{teacher ? (setup ? 'Lớp và đề bài' : 'Chấm và công bố') : 'Bài tập'}</h1>
       </header>
       <aside>
         <b>MOCK · Chỉ dùng dữ liệu synthetic</b>

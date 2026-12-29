@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/LanguageProvider.tsx'
 import { memo } from 'react'
 import type { LanguageConfig } from '../shared/api/v2/types.ts'
 import { labels } from './languages.ts'
@@ -17,16 +18,17 @@ type Props = {
 }
 
 export function SourceEditor({ config, edits, onEdit, preview = false }: Props) {
+  const { ui } = useLanguage()
   let blocks: Block[]
   try { blocks = sections(config) }
-  catch { return <p role="alert" className="field-error">No valid editable lines. Ask your lecturer for a template with editable lines.</p> }
+  catch { return <p role="alert" className="field-error">{ui('No valid editable lines. Ask your lecturer for a template with editable lines.')}</p> }
   let next = 1
   return <div className="mock-ide">
     <div className="ide-heading">
-      <strong>{labels[config.language]} {preview ? 'preview' : 'editor'}</strong>
-      <span>{config.template ? 'Editable lines are marked in green.' : 'Free editing'}</span>
+      <strong>{labels[config.language]} {ui(preview ? 'preview' : 'editor')}</strong>
+      <span>{config.template ? ui('Editable lines are marked in green.') : ui('Free editing')}</span>
     </div>
-    <div className="ide-scroll" tabIndex={0} role="region" aria-label="Source code">
+    <div className="ide-scroll" tabIndex={0} role="region" aria-label={ui('Source code')}>
       <div className="ide-document">
         {blocks.map((block, i) => {
           const text = block.editable ? edits[i] ?? block.text : block.text
@@ -35,7 +37,7 @@ export function SourceEditor({ config, edits, onEdit, preview = false }: Props) 
           next += count
           const numbers = Array.from({ length: count }, (_, j) => j + first).join('\n')
           return <div className={'ide-block ' + (block.editable ? 'ide-open' : 'ide-locked')} key={i}>
-            <span className="ide-label">{block.editable ? 'Edit' : 'Locked'}</span>
+            <span className="ide-label">{ui(block.editable ? 'Edit' : 'Locked')}</span>
             <span className="ide-numbers" aria-hidden="true">{numbers}</span>
             <div className="ide-content">
               <pre aria-hidden={block.editable && !preview}>

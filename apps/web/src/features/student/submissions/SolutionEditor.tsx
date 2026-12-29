@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createCodeEditor, Range, type CodeEditor } from '../../../shared/components/codeEditor.ts'
 import type { LanguageConfig } from '../../../shared/api/v2/types.ts'
@@ -8,6 +9,7 @@ type Edits = Record<number, string>
 type Props = { config: LanguageConfig; edits: Edits; onChange: (edits: Edits) => void; busy: boolean }
 
 export default function SolutionEditor({ config, edits, onChange, busy }: Props) {
+  const { ui } = useLanguage()
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<CodeEditor | null>(null)
   const latest = useRef({ onChange, edits, busy })
@@ -75,15 +77,15 @@ export default function SolutionEditor({ config, edits, onChange, busy }: Props)
 
   useLayoutEffect(() => {
     const view = instance.current!
-    view.updateOptions({ readOnly: busy })
+    view.updateOptions({ readOnly: busy, ariaLabel: ui('Solution code') })
     const source = assemble(sections(config), edits)
     if (source !== view.getValue()) view.setValue(source)
-  }, [config, edits, busy])
+  }, [config, edits, busy, ui])
 
   return <div className="solution-source">
     <div className="solution-canvas" ref={host} />
-    <div className="solution-caption" role="status">{warning ||
-      (config.template ? 'Editable lines: ' + formatRanges(config.editable_lines) + ' | Shaded lines are locked' : 'Free editing')}
+    <div className="solution-caption" role="status">{ui(warning) ||
+      (config.template ? ui('Editable lines:') + ' ' + formatRanges(config.editable_lines) + ' ' + ui('| Shaded lines are locked') : ui('Free editing'))}
     </div>
   </div>
 }

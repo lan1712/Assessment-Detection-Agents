@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
@@ -18,6 +19,7 @@ type Props = { api: V2Client; id?: string }
 type Page = Awaited<ReturnType<typeof readPage>>
 
 export default function V2Results({ api, id }: Props) {
+  const { ui } = useLanguage()
   const { state } = useLocation()
   const [params, navigate] = useSearchParams()
   const number = Number(params.get('page'))
@@ -37,11 +39,11 @@ export default function V2Results({ api, id }: Props) {
     listKey: typeof state?.listKey === 'string' ? state.listKey : undefined,
   }
   return <>
-    <PageHeader eyebrow="Student workspace" title={id ? 'Assignment result' : 'My results'}
-      description={id ? 'Pending results update every 10 seconds. Refresh to check for grade changes.' : 'Only published scores are visible. Pending results update every 30 seconds.'}
-      action={<button type="button" className="button button-secondary" disabled={activity !== 'active'} onClick={refresh}>Refresh results</button>} />
+    <PageHeader eyebrow={ui('Student workspace')} title={id ? ui('Assignment result') : ui('My results')}
+      description={id ? ui('Pending results update every 10 seconds. Refresh to check for grade changes.') : ui('Only published scores are visible. Pending results update every 30 seconds.')}
+      action={<button type="button" className="button button-secondary" disabled={activity !== 'active'} onClick={refresh}>{ui('Refresh results')}</button>} />
     {id && <StudentListBack origin={origin} />}
-    {activity === 'offline' && <p role="status">Offline. Results will refresh when you reconnect.</p>}
+    {activity === 'offline' && <p role="status">{ui('Offline. Results will refresh when you reconnect.')}</p>}
     {activity === 'active' && <Results key={page + ':' + version} api={api} id={id} page={page} origin={origin} retry={refresh}
       setPage={n => navigate({ page: String(n) })} />}
   </>
@@ -50,6 +52,7 @@ export default function V2Results({ api, id }: Props) {
 function Results({ api, id, page, origin, retry, setPage }: Props & {
   page: number; origin: StudentList; retry: () => void; setPage: (n: number) => void
 }) {
+  const { ui } = useLanguage()
   const location = useLocation()
   const [data, setData] = useState<Page>()
   const [error, setError] = useState('')
@@ -80,41 +83,42 @@ function Results({ api, id, page, origin, retry, setPage }: Props & {
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [api, id, page])
 
-  if (error) return <FeedbackState kind="error" title="Results unavailable"
-    message={error} action={{ label: 'Try again', onClick: retry }} />
-  if (!data) return <FeedbackState kind="loading" title="Loading your results" message="Checking the latest publication status." />
+  if (error) return <FeedbackState kind="error" title={ui('Results unavailable')}
+    message={ui(error)} action={{ label: ui('Try again'), onClick: retry }} />
+  if (!data) return <FeedbackState kind="loading" title={ui('Loading your results')} message={ui('Checking the latest publication status.')} />
   const { rows, pages } = data
+  const displayTitle = (row: typeof rows[number]) => row.fallbackTitle ? ui('Delivery') + ' ' + row.id.slice(-8) : row.title
   if (id) {
-    const { title, deadline_at, view, error: resultError, restricted } = rows[0]
-    if (restricted && resultError) return <FeedbackState kind="error" title={view.label} message={resultError} />
+    const { deadline_at, view, error: resultError, restricted } = rows[0]
+    if (restricted && resultError) return <FeedbackState kind="error" title={ui(view.label)} message={ui(resultError)} />
     return <div className="student-result-v2">
-      <Panel title={title} description={'Delivery ID · ' + deliveryCode(id) + ' · Due ' + formatDateTime(deadline_at)}
-        action={<Link className="text-link" state={origin} to={'/student/assignments/' + id}>Open assignment</Link>}>
+      <Panel title={displayTitle(rows[0])} description={ui('Delivery ID ·') + ' ' + deliveryCode(id) + ' ' + ui('· Due') + ' ' + formatDateTime(deadline_at)}
+        action={<Link className="text-link" state={origin} to={'/student/assignments/' + id}>{ui('Open assignment')}</Link>}>
         {resultError
-          ? <FeedbackState kind="error" title={view.label} message={resultError} />
-          : <p role="status">{view.label}</p>}
+          ? <FeedbackState kind="error" title={ui(view.label)} message={ui(resultError)} />
+          : <p role="status">{ui(view.label)}</p>}
         {view.score !== undefined && <p className="published-score">{view.score} / 10</p>}
       </Panel>
       {view.score !== undefined && <>
-        <Panel title="Lecturer feedback"><p>{view.teacher?.trim() || 'No comment from your lecturer.'}</p></Panel>
-        <Panel title="Simulated AI feedback"><p>{view.ai}</p></Panel>
+        <Panel title={ui('Lecturer feedback')}><p>{view.teacher?.trim() || ui('No comment from your lecturer.')}</p></Panel>
+        <Panel title={ui('Simulated AI feedback')}><p>{view.ai}</p></Panel>
       </>}
     </div>
   }
-  return <Panel title="Assignment results" action={<Link className="text-link" to="/student/assignments">My assignments</Link>}>
+  return <Panel title={ui('Assignment results')} action={<Link className="text-link" to="/student/assignments">{ui('My assignments')}</Link>}>
     {rows.some(row => row.error) &&
-      <p role="alert">Some results could not be loaded. Refresh results to try again.</p>}
+      <p role="alert">{ui('Some results could not be loaded. Refresh results to try again.')}</p>}
     <PagedResults page={data.page} pages={pages} setPage={setPage}>
       <DataTable rows={rows} getRowKey={row => row.id}
-        emptyTitle="No assignments yet" emptyMessage="Results will appear here when your lecturer assigns work."
+        emptyTitle={ui('No assignments yet')} emptyMessage={ui('Results will appear here when your lecturer assigns work.')}
         columns={[
-          { key: 'title', label: 'Assignment', render: row => row.restricted ? 'Unavailable' :
-            <><Link className="text-link" aria-label={row.title + ', delivery ' + deliveryCode(row.id)}
-              state={{ listKey: location.key }} to={'/student/assignments/' + row.id + '/result?page=' + data.page}>{row.title}</Link>
-              <span className="table-subtext">Delivery ID · {deliveryCode(row.id)}</span></> },
-          { key: 'due', label: 'Due date', render: row => row.restricted ? '—' : formatDateTime(row.deadline_at) },
-          { key: 'status', label: 'Status', render: row => row.view.label },
-          { key: 'score', label: 'Published score', render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
+          { key: 'title', label: ui('Assignment'), render: row => row.restricted ? ui('Unavailable') :
+            <><Link className="text-link" aria-label={displayTitle(row) + ui(', delivery') + ' ' + deliveryCode(row.id)}
+              state={{ listKey: location.key }} to={'/student/assignments/' + row.id + '/result?page=' + data.page}>{displayTitle(row)}</Link>
+              <span className="table-subtext">{ui('Delivery ID ·')} {deliveryCode(row.id)}</span></> },
+          { key: 'due', label: ui('Due date'), render: row => row.restricted ? '—' : formatDateTime(row.deadline_at) },
+          { key: 'status', label: ui('Status'), render: row => ui(row.view.label) },
+          { key: 'score', label: ui('Published score'), render: row => row.view.score === undefined ? '—' : row.view.score + ' / 10' },
         ]} />
     </PagedResults>
   </Panel>

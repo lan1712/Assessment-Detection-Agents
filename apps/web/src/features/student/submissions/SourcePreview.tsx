@@ -1,12 +1,14 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 ﻿import { useEffect, useState } from 'react'
 
 import { readSource } from './readSource.ts'
 
 export function SourceText({ text }: { text: string }) {
+  const { ui } = useLanguage()
   const lines = text.split(/\r\n?|\n/)
   const numbers = lines.map((_, index) => index + 1).join('\n')
   return (
-    <pre className="source-preview" tabIndex={0} aria-label="Source preview">
+    <pre className="source-preview" tabIndex={0} aria-label={ui('Source preview')}>
       <span aria-hidden="true">{numbers}</span>
       <code>{text}</code>
     </pre>
@@ -31,11 +33,12 @@ export function useSourcePreview(file: File | null) {
 }
 
 export function SourcePreview({ text }: { text: string | null | undefined }) {
+  const { ui } = useLanguage()
   return (
     <section className="preview-section">
-      <h3>Source preview</h3>
-      {text === undefined ? <p role="status">Reading file…</p>
-        : text === null ? <p role="alert" className="field-error">Cannot submit this file. Save it as UTF-8 text and select it again.</p>
+      <h3>{ui('Source preview')}</h3>
+      {text === undefined ? <p role="status">{ui('Reading file…')}</p>
+        : text === null ? <p role="alert" className="field-error">{ui('Cannot submit this file. Save it as UTF-8 text and select it again.')}</p>
           : <SourceText text={text} />}
     </section>
   )

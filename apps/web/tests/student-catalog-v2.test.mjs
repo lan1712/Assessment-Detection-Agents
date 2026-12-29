@@ -59,7 +59,7 @@ const status = 'select[aria-label="Status"]'
 const viewFor = { dashboard: 'overview', assignments: 'assignments', submit: 'submit' }
 const waitSearch = async () => act(async () => { await new Promise(resolve => setTimeout(resolve, 285)) })
 
-async function setup(t, { size = 100, start = 'assignments', custom = {}, transform = row => row } = {}) {
+async function setup(t, { size = 100, start = 'assignments', custom = {}, transform = row => row, localize = false } = {}) {
   const requests = [], signals = [], calls = []
   const data = { [list]: Array.from({ length: size }, (_, i) => transform(delivery(i+1), i+1)).reverse(), ...custom }
   let active = 0, high = 0, navigate
@@ -86,11 +86,40 @@ async function setup(t, { size = 100, start = 'assignments', custom = {}, transf
     const view = viewFor[useLocation().pathname.split('/').pop()]
     return view ? h(StudentCatalog, { api: client, view }) : null
   }
-  const render = client => act(async () => root.render(h(MemoryRouter, { initialEntries: ['/student/' + start] }, h(Screen, { client }))))
+  const { LanguageProvider, LanguagePicker } = await vite.ssrLoadModule('/src/i18n/LanguageProvider.tsx')
+  const render = client => act(async () => root.render(h(MemoryRouter, { initialEntries: ['/student/' + start] },
+    localize ? h(LanguageProvider, null, h(LanguagePicker), h(Screen, { client })) : h(Screen, { client }))))
   await render(api)
   return { data, api, calls, requests, signals, high: () => high, render,
     visit: name => act(async () => { navigate('/student/' + name) }) }
 }
+
+test('receipt and result links identify the delivery without repeating a generic accessible name', async t => {
+  await setup(t, { size: 1, custom: { [receipt(1)]: accepted } })
+  const links = rows()[0].querySelectorAll('.student-receipt-links a')
+  assert.equal(links.length, 2)
+  for (const link of links) {
+    const label = link.getAttribute('aria-label') ?? ''
+    assert.ok(label.startsWith(link.textContent))
+    assert.match(label, /Task 1/)
+    assert.ok(label.includes(rows()[0].querySelector('.table-subtext').textContent.split(' · ').at(-1)))
+  }
+})
+
+test('switch catalog language without translating a lecturer title or sending another request', async t => {
+  t.after(() => window.localStorage.removeItem('codentity:language'))
+  const { calls } = await setup(t, { size: 1, localize: true, custom: {
+    [detail(1)]: { ...problem(1), title: 'My assignments' },
+  } })
+  const before = [...calls]
+  await change('.language-picker select', 'vi')
+  assert.equal(one('h1').textContent, 'Bài tập')
+  assert.equal(rows()[0].querySelector('a').textContent, 'My assignments')
+  assert.doesNotMatch(document.body.textContent, /của tôi/i)
+  await change('.language-picker select', 'en')
+  assert.equal(one('h1').textContent, 'My assignments')
+  assert.deepEqual(calls, before)
+})
 
 test('only hydrate the first eight sorted deliveries and retrieve an unseen page once', async t => {
   const { requests, high } = await setup(t)
