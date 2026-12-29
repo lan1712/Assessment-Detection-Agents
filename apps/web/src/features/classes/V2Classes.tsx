@@ -97,18 +97,27 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
   const detail = phoneLayout && selected !== null && visible
   const wasDetail = useRef(false)
 
-  useEffect(() => api.onClassSaved(updated => {
-    focusedControl.current = list.current?.querySelector(':focus') ?? null
-    // Preserve the desktop selection, including an empty search result, when
-    // another dialog's save changes the first matching class.
-    if (selected === null && !phoneLayout) setLast(current => current ?? activeId ?? '')
-    setRooms(list => {
-      if (!list) return list
-      return list.some(r => r.id === updated.id)
-        ? list.map(r => r.id === updated.id ? updated : r)
-        : [updated, ...list]
+  useEffect(() => {
+    // Neither a validated save nor a readback should select a different roster.
+    function preserveSelection() {
+      focusedControl.current = list.current?.querySelector(':focus') ?? null
+      if (selected === null && !phoneLayout) setLast(current => current ?? activeId ?? '')
+    }
+    const stopRecheck = api.onClassesChange(() => {
+      preserveSelection()
+      refresh(n => n + 1)
+    }, 'unconfirmed')
+    const stopSaved = api.onClassSaved(updated => {
+      preserveSelection()
+      setRooms(list => {
+        if (!list) return list
+        return list.some(r => r.id === updated.id)
+          ? list.map(r => r.id === updated.id ? updated : r)
+          : [updated, ...list]
+      })
     })
-  }), [api, selected, activeId, phoneLayout])
+    return () => { stopRecheck(); stopSaved() }
+  }, [api, selected, activeId, phoneLayout])
   useLayoutEffect(() => {
     // A late save can remove a filtered row or the empty-state button.
     const previous = focusedControl.current
@@ -144,11 +153,13 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
     wasDetail.current = detail
   }, [detail])
 
+  // A response may arrive after navigation. Recheck data without restoring old UI state.
+  function recheckClasses() { refresh(n => n + 1) }
   function reload() {
     if (active) setLast(active.id)
     setLoading(true)
     setPage(undefined)
-    refresh(n => n + 1)
+    recheckClasses()
   }
   function filter(value: string) {
     setLast(active?.id ?? '')
@@ -219,7 +230,7 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
         </div>}
       </section>}
     </div>
-    {creating && <ClassDialog api={api} action={{ kind: 'create' }} close={() => setCreating(false)} refresh={reload} done={done} />}
+    {creating && <ClassDialog api={api} action={{ kind: 'create' }} close={() => setCreating(false)} refresh={recheckClasses} done={done} />}
     <div className="class-toast" role="status">{notice}</div>
   </div>
 }

@@ -1,17 +1,20 @@
 type Reader = (result: Promise<unknown>) => void
+type WatchMode = 'confirmed' | 'unconfirmed' | 'both'
+type Watcher = { reload: () => void; mode: WatchMode }
 type Flight = { controller: AbortController; readers: Set<Reader> }
 
 // One instance per authenticated client. Only unfinished GETs are shared.
 export function pendingReads(load: (path: string, signal: AbortSignal) => Promise<unknown>) {
   const active = new Map<string, Flight>()
-  const watchers = new Map<string, Set<() => void>>()
+  const watchers = new Map<string, Set<Watcher>>()
 
-  function watch(path: string, reload: () => void) {
-    const listeners = watchers.get(path) ?? new Set()
-    listeners.add(reload)
+  function watch(path: string, reload: () => void, mode: WatchMode = 'confirmed') {
+    const listeners = watchers.get(path) ?? new Set<Watcher>()
+    const listener = { reload, mode }
+    listeners.add(listener)
     watchers.set(path, listeners)
     return () => {
-      listeners.delete(reload)
+      listeners.delete(listener)
       if (!listeners.size && watchers.get(path) === listeners) watchers.delete(path)
     }
   }
@@ -53,16 +56,27 @@ export function pendingReads(load: (path: string, signal: AbortSignal) => Promis
   }
 
   // An overlapping write made the old read obsolete. Keep its live subscribers.
+  function replacePending(path: string) {
+    const current = active.get(path)
+    if (!current) return false
+    current.controller.abort()
+    start(path, current.readers)
+    return true
+  }
+
+  function refresh(path: string, reason: 'confirmed' | 'unconfirmed') {
+    if (replacePending(path)) return
+    watchers.get(path)?.forEach(({ reload, mode }) => {
+      if (mode === 'both' || mode === reason) reload()
+    })
+  }
+
   function invalidate(...paths: string[]) {
-    for (const path of paths) {
-      const current = active.get(path)
-      if (current) {
-        current.controller.abort()
-        start(path, current.readers)
-      } else {
-        watchers.get(path)?.forEach(reload => reload())
-      }
-    }
+    for (const path of paths) refresh(path, 'confirmed')
+  }
+
+  function recheck(path: string) {
+    refresh(path, 'unconfirmed')
   }
 
   function cancelReads() {
@@ -74,5 +88,5 @@ export function pendingReads(load: (path: string, signal: AbortSignal) => Promis
     watchers.clear()
   }
 
-  return { get, invalidate, cancelReads, watch }
+  return { get, invalidate, recheck, replacePending, cancelReads, watch }
 }

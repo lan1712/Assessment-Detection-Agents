@@ -67,7 +67,7 @@ function useSchedule(api: V2Client, room: string, view: string) {
   const schedule = useSelectorList(read, view, scheduleExpiry)
   const revisions = useSelectorList(api.listRevisions, view + room)
   useEffect(() => api.onRevisionsChange(revisions.reload), [api, revisions.reload])
-  useEffect(() => api.onScheduleChange(room, schedule.reload), [api, room, schedule.reload])
+  useEffect(() => api.onScheduleChange(room, schedule.reload, 'both'), [api, room, schedule.reload])
   const value = useMemo(() => {
     if (!schedule.value) return
     const titles = new Map(revisions.value?.map(r => [r.revision_id, r.title + ' · v' + r.version]))
@@ -129,7 +129,7 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
       choose={id => { reset(); setRevision(id) }} />
     {selected && <DeliveryDialog api={api} room={room} revision={selected.revision_id}
       title={selected.title + ' · v' + selected.version} repeat={rows.some(d => d.revision_id === selected.revision_id)}
-      close={() => reset()} check={() => reset('', true)} saved={() => {
+      close={() => reset()} check={() => reset('', true)} unconfirmed={message => reset(message)} saved={() => {
         setFilter({ query: '', page: 1 })
         reset('Assigned to ' + room.name + '.')
       }} />}
@@ -373,9 +373,10 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
       if (mounted.current) refresh(success)
     } catch (cause) {
       if (scheduleChange) {
+        const rechecking = cause instanceof ApiError && cause.code === 'INVALID_RESPONSE'
         if (mounted.current) refresh(cause instanceof ApiError && cause.status === 409
           ? 'The schedule changed. Review the latest schedule before editing again.'
-          : 'Update not confirmed. Review the latest schedule before trying again.', true)
+          : 'Update not confirmed. Review the latest schedule before trying again.', !rechecking)
         return
       }
       setRequest(undefined)
@@ -416,8 +417,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
           if (!canEdit(row)) throw new InputError('This schedule has closed. Refresh to see the latest status.')
           const { deadline_at } = schedule(row.opens_at, deadline)
           await mutate(async () => {
-            const updated = await api.changeSchedule(row.id, { revision: row.revision, deadline_at, mode })
-            if (updated.id !== row.id || updated.class_id !== row.class_id || updated.revision_id !== row.revision_id) throw new Error()
+            await api.changeSchedule(row.id, { revision: row.revision, deadline_at, mode }, row)
           }, 'Schedule updated.', true)
         })}>Save schedule</button>}
         {count !== undefined && <button className="button button-primary" disabled={!!blocked || !canGrade(row, count) || changed}

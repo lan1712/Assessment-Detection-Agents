@@ -122,7 +122,12 @@ for (const [name, write] of Object.entries({
   createRevision: api => api.createRevision({}, key),
   approveTests: api => api.approveTests(other, { test_ids: [] }, key),
   createDelivery: api => api.createDelivery({ class_id: room.id, revision_id: other }, key),
-  changeSchedule: api => api.changeSchedule(other, { revision: 1 }),
+  changeSchedule: api => api.changeSchedule(other, {
+    revision: 1, deadline_at: '2099-02-01T00:00:00Z', mode: 'AUTO',
+  }, {
+    id: other, class_id: room.id, revision_id: key, revision: 1, status: 'OPEN',
+    opens_at: '2026-01-01T00:00:00Z', deadline_at: '2099-01-01T00:00:00Z', mode: 'MANUAL',
+  }),
   gradeNow: api => api.gradeNow(other, { revision: 1, confirm_close: true }, key),
   hold: api => api.hold(room.id, other, { revision: 1, hold: true }, key),
 })) {

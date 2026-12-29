@@ -97,17 +97,21 @@ const second = { id: crypto.randomUUID(), name: 'Databases' }
 const openClass = room => directory + '?class=' + room.id
 
 // Hold only the write response. The v2 client owns invalidation and saved-class events.
-async function pendingClassSave(t, method, { mobile = false, entries = ['/lecturer', directory] } = {}) {
+async function pendingClassSave(t, method, { mobile = false, extra = 0, entries = ['/lecturer', directory] } = {}) {
   window.matchMedia = () => ({ matches: mobile, addEventListener() {}, removeEventListener() {} })
   const wait = Promise.withResolvers()
   const calls = []
-  let rooms = [first, second]
+  let rooms = [first, second, ...Array.from({ length: extra }, (_, i) =>
+    ({ id: crypto.randomUUID(), name: 'Extra ' + i }))]
   const saved = { id: method === 'POST' ? crypto.randomUUID() : first.id, name: 'New name' }
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const path = url.slice('/api/v2'.length)
     calls.push(init.method + ' ' + path)
     if (init.method === 'GET') return Response.json(path === '/classes' ? rooms : [])
     const error = await wait.promise
+    if (error === 'saved-but-wrong') rooms = method === 'POST' ? [saved, ...rooms] : [saved, second]
+    if (error === 'wrong' || error === 'saved-but-wrong')
+      return Response.json({ ...saved, id: second.id, name: 'Wrong class' })
     if (error) return Response.json({ code: 'UNAVAILABLE' }, { status: 503 })
     rooms = method === 'POST' ? [saved, ...rooms] : [saved, second]
     return Response.json(saved, { status: method === 'POST' ? 201 : 200 })
@@ -450,4 +454,63 @@ test('an expired invitation reports the error at the class code field and allows
   assert.equal(attempts, 2)
   assert.match(text(), /You joined Test class/)
   assert.equal(document.querySelector('[role=alert]'), null)
+})
+
+for (const method of ['POST', 'PATCH']) {
+  test(method + ' mismatched class response refreshes the directory once and keeps the current URL', async t => {
+    const { calls, location, finish } = await pendingClassSave(t, method)
+    const before = location().search
+    await finish('wrong')
+    assert.equal(location().search, before)
+    assert.equal(calls.filter(c => c === 'GET /classes').length, 2)
+    assert.equal(calls.filter(c => !c.startsWith('GET ')).length, 1)
+    assert.doesNotMatch(text(), /Class created|Class renamed|Wrong class/)
+    assert.match(text(), /Could not confirm/)
+  })
+}
+
+test('a late mismatched create rechecks classes without resetting the page reached after navigation', async t => {
+  const { go, calls, location, finish } = await pendingClassSave(t, 'POST', { extra: 9 })
+  await go(directory)
+  await click(button('Next class page'))
+  const before = location().key
+  assert.equal(rows()[0].textContent, 'Extra 8')
+  await finish('wrong')
+  assert.equal(location().key, before)
+  assert.equal(calls.filter(c => c === 'GET /classes').length, 2)
+  assert.equal(rows()[0].textContent, 'Extra 8')
+})
+
+for (const method of ['POST', 'PATCH']) {
+  for (const reopen of [true, false]) {
+    test('P3-08 ' + method + ' rechecks a mismatched response after leaving for ' +
+      (reopen ? 'a reopened directory' : 'Overview'), async t => {
+      const { calls, go, location, finish } = await pendingClassSave(t, method)
+      await go(-1)
+      if (reopen) await go(1)
+      await input(field(0), 'New name')
+      const before = location().key
+      const start = calls.length
+      await finish('saved-but-wrong')
+      assert.deepEqual(calls.slice(start), ['GET /classes'])
+      assert.equal(location().key, before)
+      assert.equal(field(0).value, 'New name')
+      assert.match(text(), /New name/)
+      assert.doesNotMatch(text(), /Wrong class|Class created|Class renamed/)
+      assert.equal(calls.filter(c => !c.startsWith('GET ')).length, 1)
+    })
+  }
+}
+
+test('P3-08 a reopened unfiltered directory keeps its selected roster after an uncertain create', async t => {
+  const { calls, go, finish } = await pendingClassSave(t, 'POST')
+  await go(-1)
+  await go(1)
+  const active = () => document.querySelector('.directory-title h2').textContent
+  assert.equal(active(), first.name)
+  const before = calls.length
+  await finish('saved-but-wrong')
+  assert.equal(rows()[0].textContent, 'New name')
+  assert.equal(active(), first.name)
+  assert.deepEqual(calls.slice(before), ['GET /classes'])
 })
