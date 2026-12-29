@@ -22,30 +22,55 @@ export function resultView(result: StudentResult): View {
   return { label: 'Published', score: result.final_score, ai: result.ai_feedback, teacher: result.teacher_feedback }
 }
 
-type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; scheduled?: boolean; terminal?: boolean; error?: string }
+type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; restricted?: boolean; scheduled?: boolean; terminal?: boolean; error?: string }
 export function needsPolling(row: ResultRow) {
   return !row.scheduled && !row.terminal
 }
-type Reads = Pick<V2Client, 'myDeliveries' | 'myResult' | 'openAssignment'>
+type Reads = Pick<V2Client, 'myDeliveries' | 'myResult' | 'mySubmission' | 'openAssignment'>
 
-async function readView(api: Pick<Reads, 'myResult'>, id: string, signal: AbortSignal) {
+type ResultReads = Pick<Reads, 'myResult' | 'mySubmission'>
+
+function unavailable(error: unknown, accessCheck = false) {
+  const denied = error instanceof ApiError && (error.status === 401 || error.status === 403 ||
+    (accessCheck && error.status === 404) || (error.status === 409 && error.code === 'NOT_OPEN'))
+  const failure = { terminal: true, error: readError(error), view: { label: 'Result unavailable' } }
+  // Replace the previous projection on both initial reads and polling.
+  return denied ? { ...failure, restricted: true, title: '', deadline_at: '' } : failure
+}
+
+async function readView(api: ResultReads, id: string, signal: AbortSignal,
+  assignment?: Promise<{ title: string } | { error: unknown }>) {
   try {
     const result = await api.myResult(id, signal)
     return { view: resultView(result), error: undefined, terminal: result.status === 'PUBLISHED' || result.status === 'FAILED' }
-  }
-  catch (error) {
-    // Only a confirmed pending submission should schedule another read.
-    const missing = error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND'
-    return { terminal: true, error: missing ? undefined : readError(error),
-      view: { label: missing ? 'Not submitted' : 'Result unavailable' } }
+  } catch (error) {
+    // NOT_FOUND is ambiguous. Only the receipt endpoint can confirm a missing submission.
+    if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') {
+      if (assignment && 'error' in await assignment) return unavailable(error)
+      signal.throwIfAborted()
+      try {
+        await api.mySubmission(id, signal)
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 404 && cause.code === 'NO_SUBMISSION')
+          return { terminal: true, error: undefined, view: { label: 'Not submitted' } }
+        return unavailable(cause, true)
+      }
+    }
+    return unavailable(error)
   }
 }
 
 // Revalidate only the visible results, never retaining the last grade on a failed lookup.
-export async function refreshResults(api: Pick<Reads, 'myResult'>, rows: ResultRow[], signal: AbortSignal, mode: 'refresh' | 'poll' = 'refresh') {
+export async function refreshResults(api: ResultReads, rows: ResultRow[], signal: AbortSignal,
+  mode: 'refresh' | 'poll' = 'refresh', onRestricted?: (row: ResultRow) => void) {
   signal.throwIfAborted()
-  const updated = await Promise.all(rows.map(async row => row.scheduled || (mode === 'poll' && !needsPolling(row)) ? row :
-    { ...row, ...await readView(api, row.id, signal) }))
+  const updated = await Promise.all(rows.map(async row => {
+    if (row.scheduled || row.restricted || (mode === 'poll' && !needsPolling(row))) return row
+    const next: ResultRow = { ...row, ...await readView(api, row.id, signal) }
+    signal.throwIfAborted()
+    if (next.restricted) onRestricted?.(next)
+    return next
+  }))
   signal.throwIfAborted()
   return updated
 }
@@ -55,11 +80,13 @@ async function readRow(api: Reads, row: Delivery, signal: AbortSignal): Promise<
   const fallback = 'Delivery ' + id.slice(-8)
   if (row.status === 'SCHEDULED') return { id, deadline_at, title: fallback, scheduled: true, view: { label: 'Not open yet' } }
   // Review 05 staging lists IDs and dates only. Never retain the statement, templates or tests.
-  const [title, result] = await Promise.all([
-    api.openAssignment(id, signal).then(problem => problem.title.trim() || fallback, () => fallback),
-    readView(api, id, signal),
-  ])
-  return { id, deadline_at, title, ...result }
+  const assignment = api.openAssignment(id, signal).then(
+    problem => ({ title: problem.title.trim() || fallback }), (error: unknown) => ({ error }))
+  const [access, result] = await Promise.all([assignment, readView(api, id, signal, assignment)])
+  const projected: ResultRow = { id, deadline_at, title: 'error' in access ? fallback : access.title, ...result }
+  if ('error' in access && !projected.restricted)
+    return { id, deadline_at, title: fallback, ...unavailable(access.error, true) }
+  return projected
 }
 
 const pageSize = 5

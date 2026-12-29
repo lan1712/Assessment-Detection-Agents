@@ -33,6 +33,7 @@ test('#113: polling follows personal status even when the class batch is complet
 })
 const deliveries = Array.from({ length: 8 }, (_, i) => ({ id: String(i), status: 'OPEN' }))
 const api = {
+  mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
   myDeliveries: async () => deliveries,
   openAssignment: async id => ({ title: 'Assignment ' + id, statement: 'not needed' }),
   myResult: async () => ({ status: 'SUBMITTED' }),
@@ -55,12 +56,12 @@ test('AC12: personal publication is independent of class progress, on the list a
   }
 })
 
-test('AC12: failed delivery lists are not empty results; failed personal lookups retain the title only', async () => {
+test('AC12: failed delivery lists are not empty results; only transient lookup failures retain the assignment title', async () => {
   for (const status of [401, 403, 501]) {
     const fail = async () => { throw new ApiError('private trace', status) }
     await assert.rejects(readPage({ ...api, myDeliveries: fail }, undefined, 1, signal), { status })
     const { rows } = await readPage({ ...api, myResult: fail }, '2', 1, signal)
-    assert.equal(rows[0].title, 'Assignment 2')
+    assert.equal(rows[0].title, status === 501 ? 'Assignment 2' : '')
     assert.deepEqual(rows[0].view, { label: 'Result unavailable' })
   }
 })
@@ -93,10 +94,11 @@ test('deep links require membership and a refresh replaces a revoked grade', asy
   assert.deepEqual((await readPage(client,'2',1,signal)).rows[0].view,{label:'Pending review'})
 })
 
-test('scheduled work is not opened; only explicit NOT_FOUND means no submission; failures are isolated', async () => {
+test('scheduled work is not opened; only a confirmed missing receipt means no submission; failures are isolated', async () => {
   const seen = []
   const client = {...api, myDeliveries:async()=>[{id:'future', status:'SCHEDULED'}, ...deliveries],
     openAssignment:async id=>{seen.push(id); return api.openAssignment(id)},
+    mySubmission:async () => { throw new ApiError('',404,'NO_SUBMISSION') },
     myResult: async id=>{
       if (id==='0') throw new ApiError('hidden',404,'NOT_FOUND')
       if (id==='1') throw new ApiError('hidden',403,'FORBIDDEN')
@@ -163,8 +165,9 @@ test('AC12: only pending submissions are polled after a mixed result lookup', as
   assert.equal(updated[0].error, undefined)
   assert.match(updated[1].error, /permission/)
   const recovered = await refreshResults(retry, updated, signal)
-  assert.equal(recovered.some(row => row.error), false)
-  assert.deepEqual(calls, ['0', '1', '2', '3', '4'])
+  // Restoring access needs a full page read, including the assignment.
+  assert.deepEqual(recovered.filter(row => row.error).map(row => row.id), ['1', '2'])
+  assert.deepEqual(calls, ['0', '3', '4'])
 })
 
 test('AC12: a late result is discarded after the page or account changes', async () => {
@@ -176,4 +179,74 @@ test('AC12: a late result is discarded after the page or account changes', async
   controller.abort()
   pending.resolve({ status: 'PUBLISHED', final_score: 7, ai_feedback: 'Old user' })
   await assert.rejects(read, { name: 'AbortError' })
+})
+
+test('an inaccessible assignment never implies a missing submission or exposes a concurrent score', async () => {
+  const denied = async () => { throw new ApiError('', 404, 'NOT_FOUND') }
+  for (const myResult of [denied, async () => ({ status: 'PUBLISHED', final_score: 9, ai_feedback: 'old' })]) {
+    let probes = 0
+    const { rows } = await readPage({ ...api, myResult, openAssignment: denied,
+      mySubmission: async () => { probes++; return api.mySubmission() } }, '1', 1, signal)
+    assert.equal(rows[0].view.label, 'Result unavailable')
+    assert.equal(rows[0].view.score, undefined)
+    assert.equal(probes, 0)
+  }
+})
+
+test('ambiguous result lookups check the receipt only when necessary, including on refresh', async () => {
+  const { refreshResults } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  const probes = []
+  const client = { ...api,
+    myResult: async id => {
+      if (id === '0') return { status: 'SUBMITTED' }
+      throw new ApiError('', 404, 'NOT_FOUND')
+    },
+    mySubmission: async id => {
+      probes.push(id)
+      if (id === '1') return { submission_id: 'ok' }
+      if (id === '2') throw new ApiError('', 403)
+      if (id === '3') throw new ApiError('', 503)
+      return api.mySubmission()
+    },
+  }
+  const { rows } = await readPage(client, undefined, 1, signal)
+  assert.deepEqual(rows.map(row => row.view.label), ['Submitted', 'Result unavailable', 'Result unavailable',
+    'Result unavailable', 'Not submitted'])
+  assert.deepEqual(probes.sort(), ['1', '2', '3', '4'])
+  const [changed] = await refreshResults(client, [{ ...rows[1], view: { label: 'Published', score: 8 } }], signal)
+  assert.deepEqual(changed.view, { label: 'Result unavailable' })
+})
+
+for (const [status, code, denied] of [[403, 'FORBIDDEN', true], [404, 'NOT_FOUND', true],
+  [404, undefined, true], [409, 'NOT_OPEN', true], [401, 'UNAUTHENTICATED', true], [404, 'NO_SUBMISSION', false], [503, 'TEMPORARY', false]]) {
+  test('P3-04 receipt ' + code + ' on initial load and polling', async () => {
+    const { refreshResults, needsPolling } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+    let probes = 0
+    const client = { ...api,
+      myResult: async () => { throw new ApiError('', 404, 'NOT_FOUND') },
+      mySubmission: async () => { probes++; throw new ApiError('private', status, code) },
+    }
+    const { rows } = await readPage(client, '2', 1, signal)
+    const old = { id: '2', title: 'Assignment 2', deadline_at: 'old date', terminal: false,
+      view: { label: 'Submitted', score: 9, teacher: 'old feedback' } }
+    const [updated] = await refreshResults(client, [old], signal, 'poll')
+    for (const row of [rows[0], updated]) {
+      assert.equal(row.title, denied ? '' : 'Assignment 2')
+      assert.equal(row.view.label, code === 'NO_SUBMISSION' ? 'Not submitted' : 'Result unavailable')
+      assert.equal(needsPolling(row), false)
+      assert.doesNotMatch(JSON.stringify(row), /private|old feedback|"score"/)
+      if (denied) assert.equal(row.deadline_at, '')
+    }
+    assert.equal(probes, 2)
+  })
+}
+
+test('P3-04 a temporary title error cannot mask denied result access', async () => {
+  const { rows } = await readPage({ ...api,
+    openAssignment: async () => { throw new ApiError('', 503) },
+    myResult: async () => { throw new ApiError('', 403) },
+  }, '2', 1, signal)
+  assert.equal(rows[0].restricted, true)
+  assert.equal(rows[0].title, '')
+  assert.match(rows[0].error, /permission/)
 })

@@ -59,6 +59,56 @@ export function percentage(passed: number, total: number) {
 
 export type EditsByLanguage = Record<string, Record<number, string>>
 
+// A partially edited line can still contain instructor-provided code.
+// For recovery without access, keep only new text, never the surrounding template.
+function changedLine(before: string, after: string, starterWords: Set<string>) {
+  if (!after || before.includes(after)) return ''
+  if (before.trim() && after.includes(before)) after = after.replaceAll(before, '').trim()
+
+  // Compare the surrounding tokens in order. An operator in a new expression
+  // is still part of the draft even when the starter used it elsewhere.
+  const tokens = /[\p{L}\p{N}_]+|\s+|./gu
+  const starter = before.match(tokens) ?? []
+  const line = after.match(tokens) ?? []
+  let start = 0
+  let end = line.length
+  let last = starter.length
+  while (start < end && line[start] === starter[start]) start++
+  while (end > start && last > start && line[end - 1] === starter[last - 1]) { end--; last-- }
+  const delta = line.slice(start, end)
+  const own = delta.filter(token => !starterWords.has(token))
+  return own.length === delta.length ? own.join('') : own.join('').trim()
+}
+
+// Editable blocks can include untouched lines alongside the student's edits.
+export function draftForCopy(configs: LanguageConfig[], drafts: EditsByLanguage) {
+  const result: EditsByLanguage = {}
+  for (const config of configs) {
+    const edits = drafts[config.language]
+    if (!edits) continue
+    const changed: Record<number, string> = {}
+    const templateLines = new Set(config.template.split(/\r?\n/).map(line => line.trim()))
+    const starterWords = new Set(config.template.match(/[\p{L}\p{N}_]+/gu))
+    for (const [index, block] of sections(config).entries()) {
+      const value = edits[index]
+      if (!block.editable || !value || value === block.text) continue
+      const starter = block.text.split('\n')
+      // A paste can also move an entire starter line into a different block.
+      const text = config.template ? value.split('\n')
+        .map((line, i) => templateLines.has(line.trim()) ? '' : changedLine(starter[i] ?? '', line, starterWords))
+        .filter(Boolean).join('\n') : value
+      if (text.trim()) changed[index] = text
+    }
+    if (Object.keys(changed).length) result[config.language] = changed
+  }
+  return result
+}
+
+// An initial denial may happen before the server gives us a revision ID.
+export function clearDeliveryDrafts(userId: string, id: string) {
+  clearIdeStorage(idePrefix + JSON.stringify([userId, id]).slice(0, -1) + ',')
+}
+
 export function solutionDrafts(userId: string, row: Pick<Delivery, 'id' | 'revision_id'>) {
   const prefix = idePrefix + JSON.stringify([userId, row.id, row.revision_id]) + ':'
   const active = prefix + 'active'

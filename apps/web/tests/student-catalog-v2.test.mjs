@@ -683,6 +683,43 @@ const limited = delay => Response.json({ code: 'LIMIT' }, {
   status: 429, headers: delay == null ? {} : { 'Retry-After': String(delay) },
 })
 
+test('P3-05 IDE receipt limit follows the same GET through assignments, offline and results', async t => {
+  const { readPage } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  let now = Date.parse('2027-01-01T00:00:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const { data, api, visit, requests, calls } = await setup(t, { start: 'classes', size: 2,
+    custom: { [receipt(1)]: () => limited(60), [detail(1) + '/result/me']: () => fail(404, 'NOT_FOUND') } })
+  const count = () => requests.filter(path => path === receipt(1)).length
+  const check = () => verifySubmission(api, delivery(1), new AbortController().signal)
+  await assert.rejects(check(), { status: 429, retryAfterMs: 60000 })
+  delete data[receipt(1)]
+  now += 132
+  await visit('assignments')
+  assert.equal(count(), 1)
+  assert.ok(rows()[0].textContent.includes('Not verified'))
+  assert.ok(rows()[1].textContent.includes('Open editor'))
+  assert.ok(requests.includes(detail(1)))
+  t.after(() => { delete window.navigator.onLine })
+  for (const online of [false, true]) {
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: online })
+    await act(async () => window.dispatchEvent(new window.Event(online ? 'online' : 'offline')))
+  }
+  assert.equal(count(), 1)
+  await visit('classes')
+  now += 5000
+  const result = await readPage(api, id(1), 1, new AbortController().signal)
+  assert.match(result.rows[0].error, /55 seconds/)
+  assert.equal(count(), 1)
+  await assert.rejects(check(), { status: 429, retryAfterMs: 54868 })
+  now += 54867
+  await assert.rejects(api.mySubmission(id(1)), { status: 429, retryAfterMs: 1 })
+  assert.equal(count(), 1)
+  now++
+  assert.equal(await check(), undefined)
+  assert.equal(count(), 2)
+  assert.ok(calls.every(call => call.startsWith('GET ')))
+})
+
 test('P3-05 catalog limits do not suppress an unrelated page or a new session', async t => {
   const { api, requests, visit, data } = await setup(t, { size: 10, custom: { [receipt(1)]: () => limited(60) } })
   assert.ok(button('Refresh').disabled)
@@ -829,4 +866,181 @@ test('P3-05 a 429 without a duration does not strand the next catalog page', asy
   await visit('assignments?page=2')
   assert.match(text(), /Task 9/)
   assert.equal(requests.filter(path => path === receipt(1)).length, 1)
+})
+
+async function sharedRevision(t) {
+  const screen = await setup(t, {
+    size: 2, custom: alreadySent(2),
+    transform: (row, n) => ({ ...row, class_id: id(110 + n), revision_id: id(201) }),
+  })
+  assert.equal(rows().length, 2)
+  assert.match(rows()[1].textContent, /View receipt/)
+  await screen.visit('classes')
+  return screen
+}
+
+for (const source of ['IDE', 'Results']) {
+  for (const status of [403, 404]) {
+    test('P3-07 ' + source + ' receipt ' + status + ' invalidates only that delivery across navigation', async t => {
+      const { api, data, requests, visit, calls } = await sharedRevision(t)
+      data[receipt(2)] = () => fail(status, status === 403 ? 'FORBIDDEN' : 'NOT_FOUND')
+      const signal = new AbortController().signal
+      if (source === 'IDE') {
+        const { loadSubmission } = await vite.ssrLoadModule('/src/features/student/submissions/loadSubmission.ts')
+        await assert.rejects(loadSubmission(api, id(2), signal), { status })
+      } else {
+        const { readPage } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+        data[detail(2) + '/result/me'] = () => fail(404, 'NOT_FOUND')
+        const result = await readPage(api, id(2), 1, signal)
+        assert.equal(result.rows[0].restricted, true)
+      }
+      const before = requests.length
+      await visit('assignments')
+      assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+      assert.match(text(), /Assignments unavailable/)
+      assert.doesNotMatch(text(), /Task 1|View receipt|View result/)
+      assert.equal(rows().length, 0)
+      await visit('classes')
+      data[receipt(2)] = accepted
+      const retry = requests.length
+      await visit('assignments')
+      assert.deepEqual(requests.slice(retry).sort(), [list, detail(1), receipt(2)].sort())
+      assert.match(rows()[1].textContent, /View result/)
+      await visit('classes')
+      const restored = requests.length
+      await visit('submit')
+      assert.deepEqual(requests.slice(restored), [list])
+      assert.ok(calls.every(call => call.startsWith('GET ')))
+    })
+  }
+}
+
+for (const [method, path, status, code] of [
+  ['openAssignment', detail(2), 404, 'NOT_FOUND'],
+  ['myResult', detail(2) + '/result/me', 403, 'FORBIDDEN'],
+  ['mySubmission', receipt(2), 404, 'NO_SUBMISSION'],
+]) {
+  test('P3-07 ' + method + ' ' + code + ' requires fresh evidence before restoring submitted links', async t => {
+    const { api, data, requests, visit } = await sharedRevision(t)
+    data[path] = () => fail(status, code)
+    await assert.rejects(api[method](id(2)), { status, code })
+    data[receipt(2)] = missing
+    const before = requests.length
+    await visit('assignments')
+    assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+    assert.match(rows()[0].textContent, /View receipt/)
+    assert.match(rows()[1].textContent, /Open editor/)
+    assert.doesNotMatch(rows()[1].textContent, /View receipt|View result/)
+  })
+}
+
+test('P3-07 a withdrawn recipient observed outside the catalog cannot regain stale confirmation', async t => {
+  const { api, data, requests, visit } = await sharedRevision(t)
+  const original = data[list]
+  data[list] = original.filter(row => row.id !== id(2))
+  await api.myDeliveries()
+  data[list] = original
+  data[receipt(2)] = missing
+  const before = requests.length
+  await visit('assignments')
+  assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+  assert.match(rows()[1].textContent, /Open editor/)
+})
+
+test('P3-07 a denial received after the list reopens removes the visible confirmation', async t => {
+  const { api, data, visit, requests } = await sharedRevision(t)
+  const late = Promise.withResolvers()
+  data[receipt(2)] = () => late.promise
+  const check = assert.rejects(api.mySubmission(id(2)), { status: 403 })
+  await visit('assignments')
+  const before = requests.length
+  await act(async () => { late.resolve(fail(403, 'FORBIDDEN')); await check })
+  assert.match(text(), /Assignments unavailable/)
+  assert.doesNotMatch(text(), /View receipt|View result/)
+  assert.equal(requests.length, before)
+})
+
+test('P3-07 a late denial wins over a receipt request already in flight on return', async t => {
+  const late = Promise.withResolvers(), receiptRead = Promise.withResolvers()
+  const { api, visit, requests, data } = await setup(t, { size: 2, start: 'classes', custom: {
+    [receipt(1)]: accepted, [receipt(2)]: () => receiptRead.promise,
+    [detail(2) + '/result/me']: () => late.promise,
+  } })
+  const signal = new AbortController().signal
+  const check = assert.rejects(api.myResult(id(2), signal), { status: 403 })
+  await visit('assignments')
+  assert.ok(requests.includes(receipt(2)))
+  await act(async () => { late.resolve(fail(403, 'FORBIDDEN')); await check })
+  await act(async () => receiptRead.resolve(accepted))
+  assert.match(text(), /Assignments unavailable/)
+  assert.doesNotMatch(text(), /View receipt|View result/)
+  await visit('classes')
+  data[receipt(2)] = missing
+  await visit('assignments')
+  assert.equal(requests.filter(p => p === receipt(2)).length, 2)
+  assert.match(rows()[1].textContent, /Open editor/)
+})
+
+for (const [status, code] of [[409, 'NOT_OPEN'], [404, undefined]]) {
+  test('P3-07 hide the shared title on a denied receipt with ' + status + ' ' + (code ?? 'without code'), async t => {
+    const { api, data, visit } = await sharedRevision(t)
+    data[receipt(2)] = () => fail(status, code)
+    await assert.rejects(api.mySubmission(id(2)), { status })
+    await visit('assignments')
+    assert.match(text(), /Assignments unavailable/)
+    assert.equal(rows().length, 0)
+  })
+}
+
+test('P3-07 another recipient check can withdraw a visible confirmation', async t => {
+  const { api, data, visit } = await sharedRevision(t)
+  await visit('assignments')
+  data[list] = data[list].filter(row => row.id !== id(2))
+  await act(async () => { await api.myDeliveries() })
+  assert.ok(!one('a[href$="' + id(2) + '/result"]'))
+})
+
+test('P3-07 only a definitive denial invalidates history across screens', async t => {
+  const { api, data, visit, requests } = await sharedRevision(t)
+  data[detail(2) + '/result/me'] = () => fail(404, 'NOT_FOUND')
+  await assert.rejects(api.myResult(id(2)), { status: 404 })
+  data[receipt(1)] = () => fail(503, 'TEMPORARY')
+  await assert.rejects(api.mySubmission(id(1)), { status: 503 })
+  data[receipt(2)] = () => fail(429, 'LIMIT')
+  await assert.rejects(api.mySubmission(id(2)), { status: 429 })
+  const warm = requests.length
+  await visit('submit')
+  assert.deepEqual(requests.slice(warm), [list])
+  await visit('classes')
+  data[receipt(1)] = data[receipt(2)] = accepted
+  const original = data[list]
+  data[list] = () => fail(403, 'FORBIDDEN')
+  await assert.rejects(api.myDeliveries(), { status: 403 })
+  data[list] = original
+  const before = requests.length
+  await visit('submit')
+  assert.deepEqual(requests.slice(before).sort(), [list, receipt(1), receipt(2)].sort())
+})
+
+test('P3-07 withdrawal during the first receipt read cancels it without another list GET', async t => {
+  const receiptRead = Promise.withResolvers()
+  const { api, data, requests, signals, visit } = await setup(t, {
+    size: 1, custom: { [receipt(1)]: () => receiptRead.promise },
+  })
+  const pending = signals[requests.indexOf(receipt(1))]
+  assert.ok(pending && !pending.aborted)
+  const original = data[list]
+  data[list] = []
+  await act(async () => { await api.myDeliveries() })
+  await act(async () => receiptRead.resolve(accepted))
+  assert.equal(rows().length, 0)
+  assert.doesNotMatch(text(), /Task 1|View receipt|View result/)
+  assert.equal(pending.aborted, true)
+  assert.equal(requests.filter(p => p === list).length, 2)
+  await visit('classes')
+  data[list] = original
+  data[receipt(1)] = missing
+  await visit('assignments')
+  assert.equal(requests.filter(p => p === receipt(1)).length, 2)
+  assert.match(rows()[0].textContent, /Open editor/)
 })

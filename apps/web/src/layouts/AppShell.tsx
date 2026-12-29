@@ -1,3 +1,4 @@
+import { useConfirmation } from '../shared/components/Confirmation.tsx'
 import { ListNavigation } from '../shared/components/PagedResults.tsx'
 import { hasIdeDrafts } from '../shared/ideStorage.ts'
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -6,7 +7,8 @@ import { homeFor, lecturerNavigation, studentNavigation, type UserRole } from '.
 import { useAuth } from '../features/auth/useAuth.ts'
 import { useTheme } from '../shared/hooks/useTheme.ts'
 
-export const LeaveWarning = createContext<(message: string) => void>(() => {})
+type LogoutWarning = { message: string; busy: boolean }
+export const LeaveWarning = createContext<(warning?: LogoutWarning) => void>(() => {})
 
 export function WorkspaceError({ code, role }: { code: 403 | 404; role: UserRole }) {
   return <section className="panel workspace-error">
@@ -21,7 +23,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const { user, signOut, mode, workspace, loading, error } = useAuth()
   const { isDark, toggleTheme } = useTheme()
-  const [warning, setWarning] = useState('')
+  const [warning, setWarning] = useState<LogoutWarning>()
+  const signingOut = useRef(false)
+  const { ask, dialog } = useConfirmation(warning ?? user)
   const drawer = useRef<HTMLDialogElement>(null)
   const location = useLocation()
   useEffect(() => {
@@ -57,14 +61,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...group, items: group.items.filter(item => item.to !== '/student/join' && item.to !== '/lecturer/batch-upload'),
   }))
 
-  const handleLogout = async () => {
-    const message = warning || (workspace === 'v2' && hasIdeDrafts() ? 'Log out and delete your drafts in this tab?' : '')
-    if (message && !window.confirm(message)) return
-    if (!await signOut()) return
-    navigate('/login', { replace: true, state: { signedOut: true } })
+  async function logoutNow() {
+    if (signingOut.current || loading || warning?.busy) return
+    signingOut.current = true
+    try {
+      if (await signOut()) navigate('/login', { replace: true, state: { signedOut: true } })
+    } finally {
+      signingOut.current = false
+    }
+  }
+  function handleLogout() {
+    const message = warning?.message || (workspace === 'v2' && hasIdeDrafts() ? 'Logging out deletes your drafts in this tab.' : '')
+    if (!message) return void logoutNow()
+    ask({ title: 'Log out?', message, action: 'Log out', danger: true, accept: logoutNow })
   }
 
-  const logout = <button className="button button-secondary logout-button" disabled={loading}
+  const logout = <button className="button button-secondary logout-button" disabled={loading || warning?.busy}
     onClick={handleLogout} type="button">Log out</button>
   const navigation = <nav aria-label="Main navigation" className="sidebar-navigation">
     {groups.map(group => <section className="nav-group" key={group.label}>
@@ -77,6 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   </nav>
   return (
     <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
+      {dialog}
       <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
       <header className="topbar">
         <button className="menu-trigger button button-ghost" aria-label="Menu" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"

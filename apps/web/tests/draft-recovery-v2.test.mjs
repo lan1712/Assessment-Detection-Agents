@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { JSDOM } from 'jsdom'
-import { act, createElement as h } from 'react'
+import { act, createElement as h, useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { createServer } from 'vite'
 
@@ -36,6 +36,9 @@ const { solutionDrafts } = await vite.ssrLoadModule('/src/features/student/submi
 const { ApiError } = await vite.ssrLoadModule('/src/shared/api/errors.ts')
 const { Draft } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/Draft.tsx')
 const { tabDraft, blankDraft } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/tabDraft.ts')
+const { default: Assignments } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/Assignments.tsx')
+const { AppShell } = await vite.ssrLoadModule('/src/layouts/AppShell.tsx')
+const { AuthContext } = await vite.ssrLoadModule('/src/features/auth/AuthProvider.tsx')
 const one = selector => document.querySelector(selector)
 const button = label => [...document.querySelectorAll('button')].find(el => el.textContent === label)
 const text = () => document.body.textContent
@@ -50,8 +53,8 @@ async function change(el, value) {
     el.dispatchEvent(new window.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
-async function mount(t, element) {
-  const router = createMemoryRouter([{ path: '*', element }])
+async function mount(t, element, initialEntries = ['/']) {
+  const router = createMemoryRouter([{ path: '*', element }], { initialEntries })
   const root = createRoot(one('main'))
   t.after(async () => {
     await act(async () => root.unmount())
@@ -205,7 +208,741 @@ test('conversion keeps the rich draft at 20,001 characters, reports inline and a
   assert.equal(error.isConnected, false)
   assert.equal(button(convert).hasAttribute('aria-describedby'), false)
   await click(convert)
-  assert.equal(confirm.mock.callCount(), 1)
+  assert.equal(confirm.mock.callCount(), 0)
+  await decide('Convert text')
   assert.equal(store.read().statement, limit)
   assert.equal(store.read().richHtml, undefined)
+})
+
+for (const scenario of ['receipt', 'post', 'other tab', 'deadline']) {
+  test('429 on submission preserves edits, waits and rechecks on manual retry: ' + scenario, async t => {
+    const store = solutionDrafts('student', row)
+    store.save(languages[0], { 0: 'synthetic draft' })
+    let checks = 0, reads = 0, writes = 0
+    const limited = new ApiError('', 429, 'LIMIT', 60_000)
+    let now = Date.now()
+    t.mock.method(Date, 'now', () => now)
+    const api = {
+      myDeliveries: async () => ++checks === 3 && scenario === 'deadline' ? [{ ...row, status: 'CLOSED' }] : [row],
+      openAssignment: async () => problem,
+      mySubmission: async () => {
+        reads++
+        if (reads === 2 && scenario !== 'post') throw limited
+        if (reads === 3 && scenario === 'other tab') return receipt
+        throw new ApiError('', 404, 'NO_SUBMISSION')
+      },
+      submit: async () => {
+        if (++writes === 1 && scenario === 'post') throw limited
+        return receipt
+      },
+    }
+    await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+    await click('Submit solution')
+    await click('Confirm submission')
+    assert.match(text(), /60 seconds/)
+    assert.doesNotMatch(text(), /Check your input/)
+    assert.ok(button('Submit solution').disabled)
+    assert.equal(store.restore(languages).edits.cpp[0], 'synthetic draft')
+    await act(async () => { button('Submit solution').click(); now += 60_001
+      await new Promise(resolve => setTimeout(resolve, 1050)) })
+    assert.equal(checks, 2)
+    assert.equal(writes, scenario === 'post' ? 1 : 0)
+    await click('Submit solution')
+    await click('Confirm submission')
+    assert.equal(checks, 3)
+    assert.equal(writes, scenario === 'post' ? 2 : scenario === 'receipt' ? 1 : 0)
+    assert.match(text(), scenario === 'deadline' ? /Submissions closed/ :
+      scenario === 'other tab' ? /Already submitted/ : /Submission received/)
+  })
+}
+
+test('opening after rate limiting waits for explicit refresh and handles a second 429', async t => {
+  let reads = 0
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const api = { myDeliveries: async () => [row], openAssignment: async () => problem,
+    mySubmission: async () => { reads++; throw new ApiError('', 429, 'LIMIT', reads * 2000) } }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  assert.match(text(), /2 seconds/)
+  assert.ok(!button('Refresh'))
+  // Clock granularity can leave the displayed second unchanged at the first tick.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1050)) })
+  await act(async () => { now += 2000; await new Promise(resolve => setTimeout(resolve, 1050)) })
+  assert.equal(reads, 1)
+  await click('Refresh')
+  assert.match(text(), /4 seconds/)
+  assert.ok(!button('Refresh'))
+})
+
+const confirmDialog = () => one('dialog.confirmation[open]')
+const canUnload = () => window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }))
+
+async function decide(label, twice = false) {
+  const dialog = confirmDialog()
+  assert.ok(dialog, 'expected an in-page confirmation')
+  assert.ok(document.getElementById(dialog.getAttribute('aria-labelledby'))?.textContent)
+  assert.ok(document.getElementById(dialog.getAttribute('aria-describedby'))?.textContent)
+  const target = [...dialog.querySelectorAll('button')].find(node => node.textContent === label)
+  assert.ok(target && !target.disabled, 'missing action ' + label)
+  await act(async () => { target.click(); if (twice) target.click() })
+}
+
+async function escapeConfirmation() {
+  const dialog = confirmDialog()
+  assert.ok(dialog, 'missing confirmation')
+  assert.equal(document.activeElement.textContent, 'Cancel')
+  await act(async () => dialog.dispatchEvent(new window.Event('cancel', { cancelable: true })))
+  assert.ok(!confirmDialog())
+}
+
+test('S7-12 draft replacement and discard wait for a decision, Esc returns focus', async t => {
+  const native = t.mock.method(window, 'confirm', () => false)
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), title: 'Keep', statement: 'Current problem' })
+  await mount(t, h(Draft, { userId: 'lecturer', api: {} }))
+  await click('Use sum sample')
+  assert.equal(store.read().statement, 'Current problem')
+  await escapeConfirmation()
+  assert.ok(document.activeElement === button('Use sum sample'))
+  await click('Use sum sample')
+  await decide('Replace statement')
+  assert.notEqual(store.read().statement, 'Current problem')
+  assert.equal(store.read().title, 'Keep')
+  await click('Discard draft')
+  await decide('Cancel')
+  assert.equal(store.read().title, 'Keep')
+  await click('Discard draft')
+  await decide('Discard draft', true)
+  assert.ok(!store.read())
+  assert.equal(one('input[maxlength="160"]').value, '')
+  assert.equal(native.mock.callCount(), 0)
+  assert.ok(canUnload())
+})
+
+test('S7-12 restoring original text preserves rich edits until confirmed', async t => {
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), statement: 'Original', richHtml: '<p>Formatted</p>' })
+  await mount(t, h(Draft, { userId: 'lecturer', api: {} }))
+  await click('Restore original text')
+  await escapeConfirmation()
+  assert.equal(store.read().richHtml, '<p>Formatted</p>')
+  await click('Restore original text')
+  await decide('Restore text')
+  assert.equal(store.read().richHtml, undefined)
+  assert.equal(store.read().statement, 'Original')
+})
+
+test('S7-12 rubric template only replaces custom criteria after confirmation', async t => {
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), rubricStep: true, rubric: [{ key: 'custom', description: 'Keep', points: '10' }] })
+  await mount(t, h(Draft, { userId: 'lecturer', api: {} }))
+  await change(one('#rubric-template'), 'correctness-and-quality')
+  await escapeConfirmation()
+  assert.equal(one('#rubric-template').value, '')
+  assert.equal(store.read().rubric[0].key, 'custom')
+  await change(one('#rubric-template'), 'correctness-and-quality')
+  await decide('Replace criteria')
+  assert.equal(store.read().rubric.length, 2)
+})
+
+test('S7-12 dirty draft blocks Back and navigates only after Leave, preserving recovery', async t => {
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), title: 'Keep me' })
+  const router = await mount(t, h(Draft, { userId: 'lecturer', api: {} }), ['/previous', '/edit'])
+  assert.equal(canUnload(), false)
+  await act(async () => router.navigate(-1))
+  assert.equal(router.state.location.pathname, '/edit')
+  await escapeConfirmation()
+  assert.equal(router.state.location.pathname, '/edit')
+  await act(async () => router.navigate('/other?tab=1'))
+  await decide('Leave page', true)
+  assert.equal(router.state.location.pathname, '/other')
+  assert.equal(router.state.location.search, '?tab=1')
+  assert.equal(store.read().title, 'Keep me')
+})
+
+test('S7-12 a save in progress cannot be bypassed or replay an earlier blocked navigation', async t => {
+  const pending = Promise.withResolvers()
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), rubricStep: true, title: 'Sample', statement: 'Add two numbers.' })
+  const router = await mount(t, h(Draft, { userId: 'lecturer', api: { createRevision: () => pending.promise } }))
+  await click('Save draft & continue to Test cases')
+  assert.ok(button('Saving…'))
+  await act(async () => router.navigate('/unwanted'))
+  assert.equal(router.state.location.pathname, '/')
+  assert.ok(!confirmDialog())
+  await act(async () => pending.resolve({ revision_id: 'saved' }))
+  assert.equal(router.state.location.pathname, '/lecturer/assignments')
+  assert.ok(!confirmDialog())
+})
+
+test('S7-12 recovered IDE edits survive canceled navigation and guard a tab reload', async t => {
+  const store = solutionDrafts('student', row)
+  store.save(languages[0], { 0: 'Recovered' })
+  const api = { myDeliveries: async () => [row], openAssignment: async () => problem, mySubmission: async () => receipt }
+  const router = await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  await act(async () => router.navigate('/student/assignments'))
+  assert.match(confirmDialog()?.textContent ?? '', /Copy your code/)
+  await decide('Cancel')
+  assert.equal(one('textarea[readonly]').value, 'Recovered')
+  assert.equal(canUnload(), false)
+  await act(async () => router.navigate('/student/results'))
+  await decide('Leave page')
+  assert.equal(router.state.location.pathname, '/student/results')
+})
+
+async function shell(t, signOut, child = null) {
+  window.scrollTo = () => {}
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  const value = { user: { id: 'lecturer', role: 'lecturer', displayName: 'Teacher' }, signOut, mode: 'api', workspace: 'v2' }
+  return mount(t, h(AuthContext.Provider, { value }, h(AppShell, null, child)))
+}
+
+test('S7-12 logout protects stored drafts and ignores a second click, failure leaves the session open', async t => {
+  const store = tabDraft('lecturer')
+  store.save({ ...blankDraft(), title: 'Synthetic' })
+  let calls = 0
+  const router = await shell(t, async () => ++calls > 1)
+  await click('Log out')
+  await escapeConfirmation()
+  assert.ok(document.activeElement === button('Log out'))
+  assert.equal(calls, 0)
+  await click('Log out')
+  await decide('Log out', true)
+  assert.equal(calls, 1)
+  assert.equal(router.state.location.pathname, '/')
+  assert.equal(store.read().title, 'Synthetic')
+  await click('Log out')
+  await decide('Log out')
+  assert.equal(calls, 2)
+  assert.equal(router.state.location.pathname, '/login')
+})
+
+test('S7-12 logout without a draft goes straight to sign out', async t => {
+  let calls = 0
+  const router = await shell(t, async () => { calls++; return true })
+  await click('Log out')
+  assert.equal(calls, 1)
+  assert.equal(router.state.location.pathname, '/login')
+  assert.ok(!confirmDialog())
+})
+
+async function setupTests(t) {
+  const revision = { revision_id: 'rev', assessment_id: 'a', approved: false, version: 1, title: 'Sum',
+    statement: '<b>Synthetic only</b>', format: 'TEXT', languages, rubric: [] }
+  const saved = { id: 'case', input: '2 3', expected_output: '5', visibility: 'PUBLIC', version: 1,
+    verified: false, origin: 'GEMINI' }
+  const writes = []
+  let reload, update
+  const api = {
+    listRevisions: async () => [revision], getRevision: async () => revision, onRevisionsChange: () => () => {},
+    onTestsChange: (_id, handler, apply) => { reload = handler; update = apply; return () => {} },
+    listTests: async () => ({ state: 'DONE', tests: [saved] }),
+    verifyTest: async (rev, id, data) => {
+      writes.push(['verify', rev, id, data.version])
+      const test = { ...saved, verified: true, version: 2 }
+      update(test)
+      return { test }
+    },
+    dropTest: async (...args) => writes.push(['delete', ...args]),
+    approveTests: async (id, data) => writes.push(['approve', id, data.test_ids]),
+    generateTests: async (id, data, _key, statement) => writes.push(['generate', id, data.count, statement]),
+  }
+  await mount(t, h(Assignments, { userId: 'lecturer', api, create: false }), ['/lecturer/assignments?revision=rev'])
+  return { writes, saved, refresh: () => act(async () => reload()) }
+}
+
+test('S7-12 verification is separate from editing, approval only writes once', async t => {
+  const { writes } = await setupTests(t)
+  await click('Edit / Verify')
+  await click('Verify')
+  await escapeConfirmation()
+  assert.ok(one('dialog.test-editor[open]'))
+  assert.ok(document.activeElement === button('Verify'))
+  assert.equal(writes.length, 0)
+  await click('Verify')
+  await decide('Verify test', true)
+  await click('Select all verified tests')
+  await click('Next: Review')
+  await click('Approve selected (1)')
+  await decide('Cancel')
+  assert.deepEqual(writes, [['verify', 'rev', 'case', 1]])
+  await click('Approve selected (1)')
+  await decide('Approve tests', true)
+  assert.deepEqual(writes, [['verify', 'rev', 'case', 1], ['approve', 'rev', ['case']]])
+})
+
+test('S7-12 refreshing the test set invalidates a pending delete', async t => {
+  const { writes, saved, refresh } = await setupTests(t)
+  await click('Delete')
+  assert.ok(confirmDialog())
+  saved.version++
+  await refresh()
+  assert.ok(!confirmDialog())
+  assert.equal(writes.length, 0)
+  await click('Delete')
+  await escapeConfirmation()
+  assert.equal(writes.length, 0)
+  await click('Delete')
+  await decide('Delete test', true)
+  assert.deepEqual(writes, [['delete', 'rev', 'case']])
+})
+
+test('S7-12 synthetic review shows the exact saved text safely, no provider call on cancel', async t => {
+  const { writes } = await setupTests(t)
+  await click('Generate with Gemini')
+  assert.ok(confirmDialog())
+  assert.match(confirmDialog().textContent, /<b>Synthetic only<\/b>/)
+  assert.ok(!confirmDialog().querySelector('b'))
+  await decide('Cancel')
+  assert.equal(writes.length, 0)
+  await click('Generate with Gemini')
+  await decide('Send to Gemini', true)
+  assert.deepEqual(writes, [['generate', 'rev', 4, '<b>Synthetic only</b>']])
+})
+
+test('S7-12 browser navigation dismisses a logout request from a previous page', async t => {
+  tabDraft('lecturer').save({ ...blankDraft(), title: 'Saved' })
+  let calls = 0
+  const router = await shell(t, async () => { calls++; return true })
+  await act(async () => router.navigate('/lecturer/classes'))
+  await click('Log out')
+  assert.ok(confirmDialog())
+  await act(async () => router.navigate(-1))
+  assert.equal(router.state.location.pathname, '/')
+  assert.ok(!confirmDialog())
+  assert.equal(calls, 0)
+})
+
+test('S7-12 only one leave decision survives Back while logout is open in the draft editor', async t => {
+  tabDraft('lecturer').save({ ...blankDraft(), title: 'Keep' })
+  const router = await shell(t, async () => assert.fail('unexpected logout'), h(Draft, { api: {}, userId: 'lecturer' }))
+  await click('Log out')
+  assert.ok(confirmDialog())
+  await act(async () => router.navigate('/lecturer/classes'))
+  assert.equal(document.querySelectorAll('dialog.confirmation[open]').length, 1)
+  await escapeConfirmation()
+  assert.equal(router.state.location.pathname, '/')
+  assert.equal(one('input[maxlength="160"]').value, 'Keep')
+})
+
+for (const outcome of ['success', 'uncertain']) {
+  test('S7-12 pending submission keeps navigation and logout locked until ' + outcome, async t => {
+    const checking = Promise.withResolvers()
+    const writing = Promise.withResolvers()
+    let checks = 0, writes = 0
+    const api = {
+      myDeliveries: async () => ++checks === 1 ? [row] : checking.promise, openAssignment: async () => problem,
+      mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
+      submit: () => { writes++; return writing.promise },
+    }
+    const router = await shell(t, async () => assert.fail('unexpected logout'), h(Submission, { api, userId: 'student', id: row.id }))
+    await click('Load sample A')
+    await click('Submit solution')
+    await click('Confirm submission')
+    assert.ok(button('Log out').disabled)
+    assert.equal(text().includes('Not submitted.'), false)
+    assert.equal(canUnload(), false)
+    await act(async () => router.navigate('/other'))
+    assert.ok(!confirmDialog())
+    assert.equal(router.state.location.pathname, '/')
+    await act(async () => checking.resolve([row]))
+    assert.equal(writes, 1)
+    assert.equal(text().includes('Not submitted.'), false)
+    await act(async () => router.navigate('/other'))
+    assert.ok(!confirmDialog())
+    assert.ok(button('Log out').disabled)
+    assert.equal(router.state.location.pathname, '/')
+    await act(async () => {
+      if (outcome === 'success') writing.resolve(receipt)
+      else writing.reject(new TypeError('Lost response'))
+    })
+    assert.equal(button('Log out').disabled, false)
+    assert.equal(writes, 1)
+    assert.equal(router.state.location.pathname, '/')
+    await act(async () => router.navigate('/student/results'))
+    if (outcome === 'uncertain') {
+      assert.match(confirmDialog()?.textContent ?? '', /status is unknown/i)
+      await decide('Cancel')
+      assert.ok(one('textarea[readonly]').value)
+    } else {
+      assert.ok(!confirmDialog())
+      assert.equal(router.state.location.pathname, '/student/results')
+    }
+  })
+}
+
+const restricted = {
+  ...problem, title: 'Restricted title', statement: 'Restricted statement',
+  public_tests: [{ input: 'Private marker input', expected_output: 'Private marker output' }],
+  languages: [{ language: 'cpp', template: 'Locked header\nEditable hint\nReplace me\nLocked tail\nPreset code',
+    editable_lines: [{ from_line: 2, to_line: 3 }, { from_line: 5, to_line: 5 }] }, languages[1]],
+}
+
+async function confirmAccess(t, scenario, draft = true) {
+  const store = solutionDrafts('student', row)
+  const other = solutionDrafts('student', { ...row, id: 'another' })
+  other.save(languages[1], { 0: 'keep other work' })
+  if (draft) {
+    store.save(languages[1], { 0: 'my Python draft' })
+    store.save(restricted.languages[0], { 1: 'Editable hint\nmy C++ draft', 3: 'Preset code' })
+  }
+  const calls = []
+  let lists = 0, reads = 0
+  const api = {
+    myDeliveries: async () => {
+      calls.push('list')
+      if (++lists === 2) {
+        if (scenario === 'removed') return []
+        if (scenario === 'changed') return [{ ...row, revision_id: 'new' }]
+        if (scenario === 'scheduled') return [{ ...row, status: 'SCHEDULED' }]
+        if (scenario === 'list denied') throw new ApiError('', 403, 'FORBIDDEN')
+      }
+      return [row]
+    },
+    openAssignment: async () => { calls.push('problem'); return restricted },
+    mySubmission: async () => {
+      calls.push('receipt')
+      if (++reads === 2) {
+        if (scenario === 'denied') throw new ApiError('', 403, 'FORBIDDEN')
+        if (scenario === 'not found') throw new ApiError('', 404, 'NOT_FOUND')
+        if (scenario === 'expired') throw new ApiError('', 401, 'UNAUTHENTICATED')
+        if (scenario === 'unavailable') throw new ApiError('', 503, 'SERVICE_UNAVAILABLE')
+      }
+      if (reads === 3 && scenario === 'lost then denied') throw new ApiError('', 404, 'NOT_FOUND')
+      if (reads === 3 && scenario === 'lost then expired') throw new ApiError('', 401, 'UNAUTHENTICATED')
+      throw new ApiError('', 404, 'NO_SUBMISSION')
+    },
+    submit: async () => {
+      calls.push('POST')
+      if (scenario === 'post denied') throw new ApiError('', 403, 'FORBIDDEN')
+      if (scenario.startsWith('lost')) throw new TypeError('Response lost')
+      return receipt
+    },
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  assert.match(text(), /Restricted title/)
+  assert.match(text(), /Private marker input/)
+  await click('Submit solution')
+  await click('Confirm submission')
+  return { calls, store, other }
+}
+
+function assertRestrictedContentGone() {
+  assert.doesNotMatch(text(), /Restricted title|Restricted statement|Private marker|Locked header|Locked tail|Editable hint|Preset code|Replace me/)
+  assert.equal(button('Submit solution'), undefined)
+  assert.equal(button('Run code'), undefined)
+  assert.equal(one('dialog[open]'), null)
+}
+
+for (const scenario of ['removed', 'list denied', 'changed', 'scheduled', 'denied', 'not found', 'expired', 'post denied']) {
+  test('P3-02 restricts the IDE and scopes draft recovery: ' + scenario, async t => {
+    const { calls, store, other } = await confirmAccess(t, scenario)
+    const expected = ['list', 'problem', 'receipt', 'list']
+    if (['denied', 'not found', 'expired', 'post denied'].includes(scenario)) expected.push('receipt')
+    if (scenario === 'post denied') expected.push('POST')
+    assert.deepEqual(calls, expected)
+    assertRestrictedContentGone()
+    assert.match(text(), /Assignment unavailable/)
+    assert.doesNotMatch(text(), /Submission not confirmed/)
+    assert.deepEqual(store.restore(restricted.languages).edits, {})
+    assert.equal(other.restore(languages).edits.python[0], 'keep other work')
+    if (scenario === 'expired') {
+      assert.match(text(), /session has expired/i)
+      assert.equal(one('textarea'), null)
+      assert.equal(button('Copy code'), undefined)
+      return
+    }
+    if (scenario !== 'post denied') assert.match(text(), /was not sent/i)
+    assert.equal(one('textarea[readonly]')?.value, 'my C++ draft')
+    const copied = []
+    window.navigator.clipboard = { writeText: async value => copied.push(value) }
+    await click('Copy code')
+    await change(one('select'), 'python')
+    await click('Copy code')
+    assert.deepEqual(copied, ['my C++ draft', 'my Python draft'])
+    assert.equal(window.dispatchEvent(new window.Event('beforeunload', { cancelable: true })), false)
+  })
+}
+
+test('P3-02 does not expose untouched starter code as a draft', async t => {
+  const { calls } = await confirmAccess(t, 'denied', false)
+  assertRestrictedContentGone()
+  assert.equal(calls.includes('POST'), false)
+  assert.equal(one('textarea'), null)
+  assert.equal(button('Copy code'), undefined)
+})
+
+for (const scenario of ['lost then denied', 'lost then expired']) {
+  test('P3-02 lost POST stays uncertain until checked and is never replayed: ' + scenario, async t => {
+    const { calls, store } = await confirmAccess(t, scenario)
+    assert.match(text(), /Submission not confirmed/)
+    await click('Check status')
+    assertRestrictedContentGone()
+    assert.doesNotMatch(text(), /was not sent|Submission received/)
+    assert.equal(calls.filter(item => item === 'POST').length, 1)
+    assert.equal(one('textarea[readonly]')?.value, scenario.endsWith('expired') ? undefined : 'my C++ draft')
+    assert.deepEqual(store.restore(restricted.languages).edits, {})
+  })
+}
+
+test('P3-02 a temporary error before upload does not claim an unknown POST', async t => {
+  const { calls, store } = await confirmAccess(t, 'unavailable')
+  assert.equal(calls.includes('POST'), false)
+  assert.doesNotMatch(text(), /Submission not confirmed/)
+  assert.match(text(), /was not sent/i)
+  assert.equal(store.restore(restricted.languages).edits.python[0], 'my Python draft')
+  await click('Submit solution')
+  await click('Confirm submission')
+  assert.match(text(), /Submission received/)
+  assert.equal(calls.filter(item => item === 'POST').length, 1)
+})
+
+test('P3-02 restoring access to the same assignment restores tab drafts and does not submit', async t => {
+  const { calls, store } = await confirmAccess(t, 'denied')
+  await click('Refresh')
+  assert.match(text(), /Restricted statement/)
+  const restored = store.restore(restricted.languages)
+  assert.equal(restored.edits.cpp?.[1], 'Editable hint\nmy C++ draft')
+  assert.equal(restored.edits.python?.[0], 'my Python draft')
+  assert.equal(restored.index, 0)
+  assert.equal(calls.includes('POST'), false)
+})
+
+test('P3-02 opening a revoked delivery removes its stored starter without clearing other work', async t => {
+  const store = solutionDrafts('student', row)
+  store.save(restricted.languages[0], { 1: 'Editable hint\nmy C++ draft' })
+  const other = solutionDrafts('another student', row)
+  other.save(languages[0], { 0: 'keep this' })
+  const api = { myDeliveries: async () => [] }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  assert.match(text(), /Assignment unavailable/)
+  assertRestrictedContentGone()
+  assert.equal(one('textarea'), null)
+  assert.deepEqual(store.restore(restricted.languages).edits, {})
+  assert.equal(other.restore(languages).edits.cpp[0], 'keep this')
+})
+
+for (const scenario of ['delivery denied', 'run missing', 'run scope']) {
+  test('P3-02 distinguishes delivery access from a run-specific error: ' + scenario, async t => {
+    const calls = []
+    solutionDrafts('student', row).save(restricted.languages[0], { 1: 'Editable hint\nmy C++ draft' })
+    const api = {
+      myDeliveries: async () => [row], openAssignment: async () => restricted,
+      mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
+      tryCode: async () => {
+        calls.push('mock run')
+        if (scenario === 'delivery denied') throw new ApiError('', 403, 'FORBIDDEN')
+        if (scenario === 'run scope') throw new ApiError('', 403, 'RUN_TEST_SCOPE_DENIED')
+        return { run_id: 'synthetic' }
+      },
+      runStatus: async () => { throw new ApiError('', 404, 'NOT_FOUND') },
+    }
+    await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+    await click('Run public tests')
+    assert.deepEqual(calls, ['mock run'])
+    if (scenario === 'delivery denied') {
+      assertRestrictedContentGone()
+      assert.equal(one('textarea[readonly]')?.value, 'my C++ draft')
+      assert.doesNotMatch(text(), /solution was not sent/)
+    } else {
+      assert.match(text(), /Restricted statement/)
+      assert.ok(button('Submit solution'))
+    }
+  })
+}
+
+test('P3-02 only student changes on partially edited starter lines can be copied', async t => {
+  const config = { language: 'cpp', template: 'Locked header\nSTARTER_PREFIX = ___; // STARTER_SUFFIX\nLocked tail',
+    editable_lines: [{ from_line: 2, to_line: 2 }] }
+  solutionDrafts('student', row).save(config, { 1: 'STARTER_PREFIX = myAnswer; // STARTER_SUFFIX' })
+  let reads = 0
+  const api = {
+    myDeliveries: async () => [row], openAssignment: async () => ({ ...restricted, languages: [config] }),
+    mySubmission: async () => {
+      if (++reads === 1) throw new ApiError('', 404, 'NO_SUBMISSION')
+      throw new ApiError('', 403, 'FORBIDDEN')
+    },
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  await click('Submit solution')
+  await click('Confirm submission')
+  assert.equal(one('textarea[readonly]')?.value, 'myAnswer')
+})
+
+test('P3-02 recovery removes an attached starter and keeps operators from new code', async () => {
+  const { draftForCopy } = await vite.ssrLoadModule('/src/features/student/submissions/solution.ts')
+  const config = { language: 'cpp', template: 'STARTER\n// TODO', editable_lines: [{ from_line: 1, to_line: 2 }] }
+  const copy = draftForCopy([config], { cpp: { 0: 'STARTERanswer\nreturn x / y;' } })
+  assert.equal(copy.cpp[0], 'answer\nreturn x / y;')
+})
+
+test('P3-02 rechecking the same revision keeps the active language when API ordering changes', async t => {
+  let reads = 0
+  const store = solutionDrafts('student', row)
+  store.save(languages[1], { 0: 'my Python draft' })
+  const api = {
+    myDeliveries: async () => [row],
+    openAssignment: async () => reads ? { ...problem, languages: [...languages].reverse() } : problem,
+    mySubmission: async () => {
+      if (++reads === 2) throw new ApiError('', 403, 'FORBIDDEN')
+      throw new ApiError('', 404, 'NO_SUBMISSION')
+    },
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  await click('Submit solution')
+  await click('Confirm submission')
+  await click('Refresh')
+  assert.equal(one('[aria-label="Language"]').selectedOptions[0].textContent, 'Python')
+  assert.equal(store.restore(languages).index, 1)
+})
+
+test('P3-02 moving or duplicating starter lines cannot expose them in recovery', async () => {
+  const { draftForCopy } = await vite.ssrLoadModule('/src/features/student/submissions/solution.ts')
+  const config = { language: 'cpp', template: 'LOCKED\nFIRST_HINT\nSECOND_HINT\n\nabc STARTER',
+    editable_lines: [{ from_line: 2, to_line: 5 }] }
+  const copy = draftForCopy([config], { cpp: { 1: '  SECOND_HINT\nFIRST_HINT\nLOCKED\nabc STARTERx' } })
+  assert.equal(copy.cpp[1], 'x')
+})
+
+test('P3-02 moving starter text into an empty line and adding code hides the original hint', async () => {
+  const { draftForCopy } = await vite.ssrLoadModule('/src/features/student/submissions/solution.ts')
+  const config = { language: 'cpp', template: 'FIRST_HINT\n\n', editable_lines: [{ from_line: 1, to_line: 3 }] }
+  const copy = draftForCopy([config], { cpp: { 0: '\nFIRST_HINT // my answer\n' } })
+  assert.equal(copy.cpp[0], '// my answer')
+})
+
+for (const submitted of [false, true]) {
+  test('P3-02 changing revision retains the previous copy until dismissed, new receipt: ' + submitted, async t => {
+    const store = solutionDrafts('student', row)
+    const next = { ...row, revision_id: 'next' }
+    const nextStore = solutionDrafts('student', next)
+    store.save(languages[0], { 0: 'previous draft' })
+    nextStore.save(languages[1], { 0: 'new draft' })
+    let lists = 0
+    const api = {
+      myDeliveries: async () => [++lists === 1 ? row : next],
+      openAssignment: async () => ({ ...problem, title: lists === 1 ? 'Old revision' : 'New revision' }),
+      mySubmission: async () => {
+        if (submitted && lists > 1) return receipt
+        throw new ApiError('', 404, 'NO_SUBMISSION')
+      },
+    }
+    await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+    await click('Submit solution')
+    await click('Confirm submission')
+    await click('Refresh')
+    assert.equal(one('textarea[readonly]')?.value, 'previous draft')
+    assert.doesNotMatch(text(), /Old revision|New revision/)
+    assert.equal(canUnload(), false)
+    await click('Open updated assignment')
+    assert.match(text(), /New revision/)
+    assert.doesNotMatch(text(), /previous draft/)
+    assert.equal(lists, 3)
+    if (submitted) assert.equal(one('textarea[readonly]')?.value, 'new draft')
+    else assert.deepEqual(nextStore.restore(languages).edits, { python: { 0: 'new draft' } })
+  })
+}
+
+test('P3-05 leaving after a limited POST still allows assignment and receipt reads on return', async t => {
+  let limited = false
+  const calls = []
+  const api = {
+    myDeliveries: async () => { calls.push('list'); return [row] },
+    openAssignment: async () => { calls.push('problem'); return problem },
+    mySubmission: async () => { calls.push('receipt'); throw new ApiError('', 404, 'NO_SUBMISSION') },
+    submit: async () => {
+      calls.push('POST')
+      limited = true
+      throw new ApiError('', 429, 'LIMIT', 60000)
+    },
+    submitRetryAfter: () => limited ? 58000 : 0,
+  }
+  let show
+  function Route() {
+    const [visible, setVisible] = useState(true)
+    show = setVisible
+    return visible ? h(Submission, { api, userId: 'student', id: row.id }) : null
+  }
+  await mount(t, h(Route))
+  await click('Load sample A')
+  await click('Submit solution')
+  await click('Confirm submission')
+  assert.match(text(), /60 seconds/)
+  await act(async () => show(false))
+  await act(async () => show(true))
+  assert.deepEqual(calls, ['list', 'problem', 'receipt', 'list', 'receipt', 'POST', 'list', 'problem', 'receipt'])
+  assert.match(text(), /58 seconds/)
+  assert.ok(button('Submit solution').disabled)
+  assert.ok(!button('Run code').disabled)
+  assert.match(text(), /Draft restored/)
+})
+
+for (const method of ['GET', 'POST']) {
+  test('P3-09 Check status after the deadline respects only the receipt wait: ' + method, async t => {
+    const now = Date.parse('2026-12-29T09:00:00Z')
+    t.mock.timers.enable({ apis: ['Date', 'setInterval'], now })
+    t.mock.method(window, 'setInterval', globalThis.setInterval)
+    t.mock.method(window, 'clearInterval', globalThis.clearInterval)
+    const closing = { ...row, deadline_at: new Date(now + 5000).toISOString() }
+    const limited = new ApiError('', 429, 'LIMIT', 60_000)
+    let reads = 0, writes = 0
+    const api = {
+      myDeliveries: async () => [closing], openAssignment: async () => problem,
+      mySubmission: async () => {
+        if (++reads === 2 && method === 'GET') throw limited
+        if (reads === 3) return receipt
+        throw new ApiError('', 404, 'NO_SUBMISSION')
+      },
+      submit: async () => { writes++; throw limited },
+    }
+    await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+    await click('Load sample A')
+    await click('Submit solution')
+    await click('Confirm submission')
+    assert.ok(button('Submit solution').disabled)
+    await act(async () => t.mock.timers.tick(5000))
+    assert.match(text(), /Submissions closed/)
+    assert.ok(!button('Submit solution'))
+    if (method === 'GET') {
+      assert.ok(button('Check status').disabled)
+      assert.match(text(), /55 seconds/)
+      await act(async () => t.mock.timers.tick(55_000))
+    }
+    assert.equal(button('Check status').disabled, false)
+    assert.doesNotMatch(text(), /Too many requests/)
+    assert.equal(reads, 2)
+    await click('Check status')
+    assert.match(text(), /Submission received/)
+    assert.equal(reads, 3)
+    assert.equal(writes, method === 'POST' ? 1 : 0)
+  })
+}
+
+test('P3-09 reopening a closed assignment ignores the remaining POST wait for receipt checks', async t => {
+  let reads = 0
+  const api = {
+    myDeliveries: async () => [{ ...row, status: 'CLOSED' }], openAssignment: async () => problem,
+    mySubmission: async () => { reads++; throw new ApiError('', 404, 'NO_SUBMISSION') },
+    submitRetryAfter: () => 58_000,
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  assert.match(text(), /Submissions closed/)
+  await click('Check status')
+  assert.equal(reads, 2)
+  assert.ok(!button('Submit solution'))
+  assert.doesNotMatch(text(), /Too many requests/)
+})
+
+test('P3-05 run limit shows the server delay without blocking submission', async t => {
+  const api = {
+    myDeliveries: async () => [row], openAssignment: async () => problem,
+    mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
+    tryCode: async () => { throw new ApiError('', 429, 'LIMIT_REACHED', 5000) },
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  await click('Load sample A')
+  await click('Run code')
+  assert.match(text(), /5 seconds/)
+  assert.ok(!button('Submit solution').disabled)
 })

@@ -66,7 +66,7 @@ function Wizard({ assignmentId }: { assignmentId?: string }) {
   const [criteria, setCriteria] = useState<RubricFormValue[]>([])
   const [dirtySteps, setDirtySteps] = useState<number[]>([])
   const dirty = dirtySteps.length > 0
-  useLeaveWarning(busy ? 'A save is in progress. Leave without waiting for confirmation?'
+  const leaveDialog = useLeaveWarning(busy ? 'A save is in progress. Leave without waiting for confirmation?'
     : dirty ? 'Leave this assignment? Unsaved changes will be lost.' : '')
 
   function markChanged(section: number) {
@@ -205,6 +205,7 @@ function Wizard({ assignmentId }: { assignmentId?: string }) {
   }
 
   return <>
+    {leaveDialog}
     <PageHeader eyebrow="Lecturer workspace" title={joinCode ? draft!.title : assignmentId ? 'Edit assignment draft' : 'Create assignment'}
       description={joinCode ? undefined : assignmentId ? 'Resume the saved draft and continue configuring its evaluation.' : 'Save a draft, configure evaluation, then open it to receive a student join code.'} />
     {!joinCode && <div aria-label="Assignment setup steps" className="stepper">
