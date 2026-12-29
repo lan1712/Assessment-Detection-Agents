@@ -17,6 +17,7 @@ type Props = {
   repeat: boolean
   close: () => void
   check: () => void
+  unconfirmed: (message: string) => void
   saved: (delivery: Delivery) => void
 }
 
@@ -35,7 +36,7 @@ function deliveryError(cause: unknown) {
   return 'Could not confirm the delivery. Check existing deliveries before assigning again.'
 }
 
-export function DeliveryDialog({ api, room, revision, title, repeat, close, check, saved }: Props) {
+export function DeliveryDialog({ api, room, revision, title, repeat, close, check, unconfirmed, saved }: Props) {
   const read = useCallback(async (signal: AbortSignal) => (await api.listMembers(room.id, signal)).length, [api, room.id])
   const { value: count, error, reload } = useList(read)
   const action = useAction()
@@ -73,10 +74,11 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
     void action.run(async () => {
       try {
         const delivery = await api.createDelivery(body, crypto.randomUUID())
-        if (delivery.class_id !== room.id || delivery.revision_id !== revision) throw new Error()
         saved(delivery)
       } catch (cause) {
-        setFailure(deliveryError(cause))
+        const message = deliveryError(cause)
+        if (cause instanceof ApiError && cause.code === 'INVALID_RESPONSE') unconfirmed(message)
+        else setFailure(message)
       }
     })
   }
@@ -84,12 +86,12 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
   const heading = failure ? 'Check delivery' : error ? 'Recipients unavailable'
     : count === undefined ? 'Checking recipients' : count === 0 ? 'No recipients'
     : review ? 'Review delivery' : 'Assign to class'
-  return <ClassModal title={heading} busy={action.busy} close={failure ? check : close}>
+  return <ClassModal title={heading} busy={action.busy} close={failure ? () => check() : close}>
     {failure ? <div className="delivery-feedback">
       <p role="alert">{failure}</p>
       <div className="class-dialog-actions">
         <Link className="text-link" to={classroom}>View students</Link>
-        <button type="button" data-initial className="button button-primary" onClick={check}>Check deliveries</button>
+        <button type="button" data-initial className="button button-primary" onClick={() => check()}>Check deliveries</button>
       </div>
     </div> : error ? <div className="delivery-feedback">
       <p role="alert">Could not check recipients. {error}</p>

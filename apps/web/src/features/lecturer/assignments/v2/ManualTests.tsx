@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ManualCase } from '../../../../shared/api/v2/types.ts'
+import { testFieldError, testFieldLimit, validTestCase } from './model.ts'
 
 const empty: ManualCase = { input: '', expected_output: '', visibility: 'HIDDEN' }
 
@@ -16,7 +17,7 @@ export function ManualTests({ sample, disabled, save }: Props) {
     setDraft(next)
     setKey(crypto.randomUUID())
   }
-  const valid = draft.input.trim() && draft.expected_output.trim()
+  const valid = validTestCase(draft, testFieldLimit.manual)
   return <form autoComplete="off" className="v2-author manual-tests" onSubmit={e => {
     e.preventDefault()
     if (valid && !disabled) save(draft, key, () => update(empty))
@@ -24,7 +25,7 @@ export function ManualTests({ sample, disabled, save }: Props) {
     <strong>Enter a test case manually</strong>
     <p>{sample ? 'Enter two integers from -1000 to 1000. Verified tests are selected automatically.'
       : 'Custom tests start unverified. Only verified tests can be selected.'}</p>
-    <TestFields draft={draft} update={update} />
+    <TestFields draft={draft} limit={testFieldLimit.manual} update={update} />
     <div className="v2-actions">
       <button type="submit" className="button button-primary" disabled={!valid || disabled}>Add test case</button>
       <button type="button" className="text-link" onClick={() => update(empty)}>Clear</button>
@@ -32,17 +33,31 @@ export function ManualTests({ sample, disabled, save }: Props) {
   </form>
 }
 
-export function TestFields({ draft, update }: { draft: ManualCase; update: (value: ManualCase) => void }) {
+type FieldProps = {
+  draft: ManualCase
+  limit: number
+  update: (value: ManualCase) => void
+}
+
+export function TestFields({ draft, limit, update }: FieldProps) {
+  const id = useId()
   return <>
     <div className="v2-options">
-      <label className="field">Input
-        <textarea required rows={3} maxLength={4096} spellCheck={false} value={draft.input}
-          onChange={e => update({ ...draft, input: e.target.value })} />
-      </label>
-      <label className="field">Expected output
-        <textarea required rows={3} maxLength={4096} spellCheck={false} value={draft.expected_output}
-          onChange={e => update({ ...draft, expected_output: e.target.value })} />
-      </label>
+      {(['input', 'expected_output'] as const).map(key => {
+        const fieldId = id + '-' + key
+        const value = draft[key]
+        const error = value && testFieldError(value, limit)
+        return <div key={key} className="field test-field">
+          <label htmlFor={fieldId}>{key === 'input' ? 'Input' : 'Expected output'}</label>
+          <textarea id={fieldId} required rows={3} spellCheck={false} value={value}
+            aria-invalid={!!error} aria-describedby={fieldId + '-hint'}
+            onChange={e => update({ ...draft, [key]: e.target.value })} />
+          <div id={fieldId + '-hint'} className="test-field-hint">
+            {error && <span role="alert">{error}</span>}
+            <span>{value.length} / {limit}</span>
+          </div>
+        </div>
+      })}
     </div>
     <div className="test-visibility" role="group" aria-label="Student visibility">
       <span>Student visibility</span>

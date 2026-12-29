@@ -144,7 +144,10 @@ async function request<T>(path: string, options: ApiRequestOptions): Promise<T> 
     const message = typeof record?.message === 'string' ? record.message : typeof record?.detail === 'string' ? record.detail : `Request failed (${response.status}).`
     const code = typeof record?.code === 'string' ? record.code : undefined
     const retry = response.headers.get('Retry-After')
-    const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry ?? '') - Date.now()
+    // Date.parse also accepts bare numbers and ISO dates that are not HTTP dates.
+    const httpDate = retry && /^[A-Za-z]{3,9},? .+ \d\d:\d\d:\d\d (GMT|\d{4})$/.test(retry)
+    const wait = retry && /^\d+$/.test(retry) ? Number(retry) * 1000
+      : httpDate ? Date.parse(retry.endsWith('GMT') ? retry : retry + ' GMT') - Date.now() : NaN
     const delay = Number.isFinite(wait) ? Math.max(0, wait) : undefined
     if (path.startsWith('/api/v2/')) {
       const requestId = typeof record?.request_id === 'string' ? record.request_id : undefined

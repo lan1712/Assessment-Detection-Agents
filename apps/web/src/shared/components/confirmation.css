@@ -1,0 +1,35 @@
+.confirmation {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 42px #0e1e3935;
+}
+.confirmation::backdrop { background: rgb(14 24 58 / 49%); }
+.confirmation h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.confirmation p { margin: 10px 0 0; color: var(--text-soft); font-size: 14px; line-height: 1.55; }
+.confirmation pre {
+  margin: 14px 0 0;
+  max-height: min(32dvh, 260px);
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.confirmation-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 22px; }
+.confirmation-actions .button { min-height: 42px; }
+@media (max-width: 480px) {
+  .confirmation { padding: 18px; }
+  .confirmation-actions .button { flex: 1 1 auto; min-height: 44px; }
+}

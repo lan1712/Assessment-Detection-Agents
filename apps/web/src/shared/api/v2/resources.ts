@@ -111,6 +111,14 @@ export const delivery = record<V.Delivery>({
   status: choice('SCHEDULED', 'OPEN', 'CLOSED', 'GRADING', 'COMPLETED'), opens_at: timestamp, deadline_at: timestamp,
 })
 export const deliveries = list(delivery)
+
+export function savedDelivery(value: unknown, target: V.CreateDelivery, schedule: V.Schedule) {
+  const row = delivery(value)
+  if (row.class_id !== target.class_id || row.revision_id !== target.revision_id ||
+      row.mode !== schedule.mode || Date.parse(row.opens_at) !== Date.parse(target.opens_at) ||
+      Date.parse(row.deadline_at) !== Date.parse(schedule.deadline_at)) return invalid()
+  return row
+}
 export const run = record({ run_id: uuid })
 export const receipt = record<V.Receipt>({ submission_id: uuid, accepted_at: timestamp, language: choice(...languages) })
 export const preview = record<V.GradePreview>({

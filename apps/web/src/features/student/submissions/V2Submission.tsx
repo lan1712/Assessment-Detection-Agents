@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { waitForActivePage } from '../../../shared/usePageActivity.ts'
 import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
 import { Link, useLocation } from 'react-router'
@@ -6,10 +6,11 @@ import { statement as sumStatement } from '../../../../../../contracts/staging-s
 import type { V2Client } from '../../../app/workspace.ts'
 import { ApiError, readError, readbackError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
-import { languages as supportedLanguages, type LanguageConfig, type Receipt } from '../../../shared/api/v2/types.ts'
+import { languages as supportedLanguages, type Language, type LanguageConfig, type Receipt } from '../../../shared/api/v2/types.ts'
 import { ClassModal } from '../../classes/ClassModal.tsx'
 import { deliveryCode } from '../../../shared/delivery.ts'
-import { loadSubmission, verifySubmission } from './loadSubmission.ts'
+import { studentList, StudentListBack, type StudentList } from '../StudentListBack.tsx'
+import { accessLost, loadSubmission, verifySubmission } from './loadSubmission.ts'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
@@ -19,7 +20,7 @@ import './solutionWorkspace.css'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
 import { labels } from '../../../mocks/languages.ts'
 import '../../../mocks/languages.css'
-import { type EditsByLanguage, canSubmit, compatibleSamples, extension, percentage, readSolution, solutionDrafts, sourceEdits } from './solution.ts'
+import { type EditsByLanguage, canSubmit, clearDeliveryDrafts, compatibleSamples, draftForCopy, extension, percentage, readSolution, solutionDrafts, sourceEdits } from './solution.ts'
 
 const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 
@@ -36,21 +37,71 @@ const runErrors = new Map([
 ])
 
 type Props = { api: V2Client; id: string }
-type Snapshot = { revision: string; index: number; edits: EditsByLanguage; unsaved: Record<string, boolean> }
+type Snapshot = {
+  revision: string
+  classId: string
+  language: Language
+  edits: EditsByLanguage
+  unsaved: Record<string, boolean>
+  copy?: EditsByLanguage
+}
 type Loaded = Awaited<ReturnType<typeof loadSubmission>>
 
+// Display the current wait. The client enforces the deadline across screens.
+function useSubmissionWait() {
+  const [seconds, setSeconds] = useState(0)
+  const [method, setMethod] = useState<'GET' | 'POST'>('GET')
+  const until = useRef(0)
+  const check = useCallback(() => {
+    setSeconds(Math.max(0, Math.ceil((until.current - Date.now()) / 1000)))
+  }, [])
+  const wait = useCallback((delay: number, request: 'GET' | 'POST') => {
+    setMethod(request)
+    until.current = Date.now() + delay
+    check()
+  }, [check])
+  const limit = useCallback((cause: unknown, request: 'GET' | 'POST') => {
+    if (!(cause instanceof ApiError) || cause.status !== 429 || !cause.retryAfterMs) return false
+    wait(cause.retryAfterMs, request)
+    return true
+  }, [wait])
+  const waiting = seconds > 0
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setInterval(check, 1000)
+    return () => window.clearInterval(timer)
+  }, [check, waiting])
+  const unit = seconds === 1 ? 'second' : 'seconds'
+  const message = waiting ? 'Too many requests. Try again in ' + seconds + ' ' + unit + '.' : ''
+  // Submitting requires a preflight GET and a POST. Checking status only reads.
+  return { limit, wait, message, readMessage: method === 'GET' ? message : '' }
+}
+
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
-  const { state: origin } = useLocation()
-  const fromSubmit = origin?.listPath === '/student/submit'
+  const origin = studentList(useLocation().state)
   const [snapshot, setSnapshot] = useState<Snapshot>()
-  const [attempt, retry] = useState(0)
-  const [data, setData] = useState<Loaded & { notSent?: boolean }>()
+  const submissionWait = useSubmissionWait()
+  const { limit, wait, message } = submissionWait
+  const [attempt, retry] = useState<{ revision?: string }>({})
+  const [data, setData] = useState<Loaded & { notSent?: boolean; receiptDraft?: Snapshot }>()
   const [error, setError] = useState('')
+  const restrict = useCallback((cause: ApiError, revision?: string, beforeUpload = false) => {
+    // Tab storage contains assembled code, including locked starter lines.
+    if (revision) solutionDrafts(userId, { id, revision_id: revision }).clear()
+    else clearDeliveryDrafts(userId, id)
+    setSnapshot(current => {
+      if (!current || cause.status === 401) return undefined
+      return { ...current, unsaved: Object.fromEntries(Object.keys(current.edits).map(lang => [lang, true])) }
+    })
+    setData(undefined)
+    setError((beforeUpload ? 'Your solution was not sent. ' : '') + readbackError(cause, 'receipt'))
+  }, [id, userId])
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    setError('')
     setData(undefined)
+    wait(0, 'GET')
+    setError('')
     void loadSubmission(api, id, signal).then(result => {
       if (signal.aborted) return
       if (result.submitted) {
@@ -58,29 +109,36 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
         const store = solutionDrafts(userId, result.row)
         const saved = store.restore(result.problem.languages)
         store.clear()
-        setSnapshot(current => current?.revision === result.row.revision_id
-          ? current : { ...saved, revision: result.row.revision_id, unsaved: {} })
+        setData({ ...result, receiptDraft: {
+          edits: saved.edits, language: result.problem.languages[saved.index].language,
+          revision: result.row.revision_id, classId: result.row.class_id, unsaved: {},
+        } })
+      } else {
+        if (result.submitted === false) wait(api.submitRetryAfter?.(id) ?? 0, 'POST')
+        setData(result)
       }
-      setData(result)
     }).catch(cause => {
       if (signal.aborted) return
-      if (cause instanceof ApiError && cause.status === 401) setSnapshot(undefined)
-      setError(readbackError(cause, 'receipt'))
+      if (cause instanceof ApiError && accessLost(cause)) return restrict(cause, attempt.revision)
+      setError(limit(cause, 'GET') ? 'Refresh to try again.' : readbackError(cause, 'receipt'))
     })
     return () => controller.abort()
-  }, [api, id, userId, attempt])
-  const refresh = () => retry(n => n + 1)
+  }, [api, id, userId, attempt, limit, wait, restrict])
+  const matches = data && snapshot?.revision === data.row.revision_id && snapshot.classId === data.row.class_id
+  const current = matches ? snapshot : data?.receiptDraft
+  const copy = snapshot?.copy && Object.keys(snapshot.copy).length ? snapshot.copy : undefined
+  const changed = data && !matches && copy
   return <>
-    <Link className="text-link" state={{ listKey: origin?.listKey }}
-      to={{ pathname: fromSubmit ? '/student/submit' : '/student/assignments', search: origin?.listSearch ?? '' }}>
-      {fromSubmit ? 'Back to ready assignments' : 'Back to my assignments'}
-    </Link>
+    <StudentListBack origin={origin} />
     {error ? <>
-        <FeedbackState kind="error" title="Assignment unavailable" message={error}
-          action={{ label: 'Refresh', onClick: refresh }} />
+        <FeedbackState kind="error" title="Assignment unavailable" message={message || error}
+          action={message ? undefined : { label: 'Refresh', onClick: () => retry({ revision: snapshot?.revision }) }} />
         <Link className="text-link" to="/student/results">My results</Link>
       </>
       : !data ? <FeedbackState kind="loading" title="Opening assignment" message="Checking submission status…" />
+      : changed ? <FeedbackState kind="empty" title="Assignment changed"
+          message="Copy your previous edits now. Opening the updated assignment will discard this copy."
+          action={{ label: 'Open updated assignment', onClick: () => setSnapshot(undefined) }} />
       : <>
         <PageHeader title={data.problem.title} description={'Due ' + formatDateTime(data.row.deadline_at)} />
         <div className="solution-workspace">
@@ -90,13 +148,17 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
           </Panel>
           <Panel title="Your solution" className="submit-panel">
             {data.receipt ? <>
-              <SubmissionReceipt receipt={data.receipt} id={id} notSent={data.notSent} />
-              {snapshot?.revision === data.row.revision_id && Object.keys(snapshot.edits).length > 0 &&
-                <DraftCopy draft={snapshot} languages={data.problem.languages} />}
+              <SubmissionReceipt receipt={data.receipt} id={id} notSent={data.notSent} origin={origin} />
+              {current && Object.keys(current.edits).length > 0 &&
+                <DraftCopy draft={current} languages={data.problem.languages} />}
             </>
-              : <Editor userId={userId} api={api} data={data}
-                  snapshot={snapshot?.revision === data.row.revision_id ? snapshot : undefined}
-                  refresh={current => { setSnapshot(current); refresh() }}
+              : <Editor userId={userId} api={api} data={data} submissionWait={submissionWait}
+                  snapshot={current}
+                  refresh={draft => { setSnapshot(draft); retry({ revision: draft.revision }) }}
+                  denied={(cause, draft, beforeUpload) => {
+                    setSnapshot(draft)
+                    restrict(cause, draft.revision, beforeUpload)
+                  }}
                   finish={(receipt, unsent) => {
                     setSnapshot(unsent)
                     setData({ row: data.row, problem: data.problem, receipt, submitted: true, notSent: !!unsent })
@@ -104,30 +166,32 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
           </Panel>
         </div>
       </>}
-    {!data && snapshot && Object.keys(snapshot.edits).length > 0 && <DraftCopy draft={snapshot} />}
+    {(!data || changed) && snapshot && copy && <DraftCopy draft={{ ...snapshot, edits: copy }} />}
   </>
 }
 
-function SubmissionReceipt({ receipt, id, notSent }: { receipt: Receipt; id: string; notSent?: boolean }) {
+function SubmissionReceipt({ receipt, id, notSent, origin }: {
+  receipt: Receipt; id: string; notSent?: boolean; origin?: StudentList
+}) {
   return <div role="status" className="mock-example">
     <h3>{notSent ? 'Already submitted' : 'Submission received'}</h3>
     {notSent && <p>Your current solution was not sent. This receipt is for the earlier submission.</p>}
     <p>{receipt.submission_id}</p>
     <p>{labels[receipt.language]} - <time dateTime={receipt.accepted_at}>{formatDateTime(receipt.accepted_at)}</time></p>
-    <Link className="text-link" to={'/student/assignments/' + id + '/result'}>View result</Link>
+    <Link className="text-link" state={origin} to={'/student/assignments/' + id + '/result'}>View result</Link>
   </div>
 }
 
 function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: LanguageConfig[] }) {
   const available = (languages?.map(item => item.language) ?? supportedLanguages).filter(lang => draft.edits[lang])
-  const [selected, select] = useState<string>(languages?.[draft.index]?.language ?? available[0])
+  const [selected, select] = useState<string>(draft.language)
   const language = available.find(lang => lang === selected) ?? available[0]
   const config = languages?.find(item => item.language === language)
   const area = useRef<HTMLTextAreaElement>(null)
   const [feedback, setFeedback] = useState('')
-  useLeaveWarning('Leave and lose your local draft? Copy your code first.',
+  const leaveDialog = useLeaveWarning('Leave and lose your local draft? Copy your code first.',
     'Log out and lose your local draft? Copy your code first.')
-  if (!language) return null
+  if (!language) return leaveDialog
   // While rechecking access, omit the problem and locked starter lines.
   const edits = draft.edits[language]
   const code = config ? assemble(sections(config), edits) : Object.values(edits).join('\n')
@@ -147,7 +211,8 @@ function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: Language
   }
 
   return <div className="solution-tools solution-recovery">
-    <p>{config ? 'Your local draft may differ from the submitted code.' : 'Only the editable parts of your local draft are shown.'}
+    {leaveDialog}
+    <p>{config ? 'Your local draft may differ from the submitted code.' : 'Only the editable parts you changed are shown. Without starter code, this copy may be incomplete.'}
       {' '}Copy your code before leaving or reloading this page.</p>
     <div className="solution-actions">
       {available.length > 1 && <label className="field">Draft language
@@ -167,15 +232,32 @@ function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: Language
   </div>
 }
 
-function Editor({ userId, api, data: { row, problem, submitted, warning }, refresh, snapshot, finish }: {
+function Editor({ userId, api, data: { row, problem, submitted, warning }, refresh, denied, snapshot, finish, submissionWait }: {
+  denied: (cause: ApiError, draft: Snapshot, beforeUpload: boolean) => void
+  submissionWait: ReturnType<typeof useSubmissionWait>
   finish: (receipt: Receipt, unsent?: Snapshot) => void
   userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
 }) {
+  const { limit, message: waitMessage, readMessage } = submissionWait
   const [store] = useState(() => solutionDrafts(userId, row))
-  const [initial] = useState(() => snapshot ?? store.restore(problem.languages))
+  const [initial] = useState(() => snapshot
+    ? { edits: snapshot.edits, index: Math.max(0, problem.languages.findIndex(lang => lang.language === snapshot.language)) }
+    : store.restore(problem.languages))
   const [index, select] = useState(initial.index)
   const [restored, setRestored] = useState(() => new Set(Object.keys(initial.edits)))
   const [unsaved, setUnsaved] = useState<Record<string, boolean>>(snapshot?.unsaved ?? {})
+  // Only a successful read of the same delivery, class and revision can
+  // restore drafts removed from tab storage after an access failure.
+  useEffect(() => {
+    if (!snapshot || submitted !== false || !Object.values(snapshot.unsaved).some(Boolean)) return
+    const failures = { ...snapshot.unsaved }
+    for (const lang of problem.languages) {
+      const edits = snapshot.edits[lang.language]
+      if (edits && failures[lang.language]) failures[lang.language] = !store.save(lang, edits)
+    }
+    store.select(problem.languages[initial.index].language)
+    setUnsaved(failures)
+  }, [snapshot, submitted, problem.languages, store, initial.index])
   const config = problem.languages[index]
   const { language } = config
   const supportsRun = problem.statement === sumStatement || problem.statement === 'Add two numbers.'
@@ -194,16 +276,18 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   const [expanded, expand] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [confirm, setConfirm] = useState<'submit' | 'reset'>()
   const [invalidUpload, setInvalidUpload] = useState(false)
   const [uncertain, setUncertain] = useState(submitted === undefined)
   const [open, setOpen] = useState(() => canSubmit(row, Date.now()))
   const dirty = Object.keys(drafts).length > 0
   const failed = Object.values(unsaved).some(Boolean)
-  useLeaveWarning(!dirty ? '' : failed
-    ? 'A draft could not be saved. Leave and lose unsaved changes?'
-    : 'Leave this assignment? Your code is saved in this tab but has not been submitted.',
-    'Log out and delete your code drafts in this tab?')
+  const leaveMessage = submitting ? 'Please wait for the submission check to finish.'
+    : !dirty ? '' : failed ? 'A draft could not be saved. Leave and lose unsaved changes?'
+    : uncertain ? 'Submission status is unknown. Your code is saved in this tab.'
+    : 'Your code is saved in this tab but has not been submitted.'
+  const leaveDialog = useLeaveWarning(leaveMessage, 'Logging out deletes your code drafts in this tab.', submitting)
   const mounted = useRef(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -243,8 +327,13 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     } finally { setBusy('') }
   }
 
+  function capture(): Snapshot {
+    return { revision: row.revision_id, classId: row.class_id, language, edits: drafts, unsaved,
+      copy: draftForCopy(problem.languages, drafts) }
+  }
+
   async function perform(action: 'RUN_CODE' | 'RUN_TEST' | 'SUBMIT') {
-    if (active.current || busy || uncertain || invalidUpload) return
+    if (active.current || busy || uncertain || invalidUpload || (action === 'SUBMIT' && waitMessage)) return
     setError('')
     if (action === 'RUN_CODE') setOutput('')
     if (action === 'RUN_TEST') setTests('')
@@ -259,10 +348,13 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         input.trim().split(/\s+/).some(n => Math.abs(Number(n)) > 1000)))
       return setError('Enter two integers between -1000 and 1000.')
     const submit = action === 'SUBMIT'
+    let uploadStarted = false
+    let readingRun = false
     if (!canSubmit(row, Date.now())) return setOpen(false)
     const controller = new AbortController()
     active.current = controller
     const { signal } = controller
+    setSubmitting(submit)
     setBusy(submit ? 'Checking submission status…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…')
     try {
       const key = crypto.randomUUID()
@@ -271,22 +363,25 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         if (signal.aborted) return
         if (existing) {
           store.clear()
-          finish(existing, { revision: row.revision_id, index, edits: drafts, unsaved })
+          finish(existing, capture())
           return
         }
         if (document.hidden || !navigator.onLine) {
-          setUncertain(true)
+          setError('Your solution was not sent. Check your connection and try again.')
           return
         }
         setBusy('Submitting…')
         const file = new File([source_code], 'solution' + extension(config), { type: 'text/plain' })
+        uploadStarted = true
         const accepted = await api.submit(row.id, { language, file }, key)
+        if (signal.aborted) return
         store.clear()
-        if (!signal.aborted) finish(accepted)
+        finish(accepted)
         return
       }
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
         ? { language, source_code, mode: action, input } : { language, source_code, mode: action }, key)
+      readingRun = true
       for (let i = 0; i < 75 && !signal.aborted; i++) {
         await waitForActivePage(signal)
         const result = await api.runStatus(row.id, run_id, signal)
@@ -302,15 +397,24 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       if (!signal.aborted) setError('Still waiting for the run result. No result was confirmed.')
     } catch (cause) {
       if (signal.aborted) return
-      if (cause instanceof ApiError && cause.code === 'SYNTHETIC_SAMPLE_REQUIRED')
+      if (cause instanceof ApiError && accessLost(cause, readingRun))
+        return denied(cause, capture(), submit && !uploadStarted)
+      if (submit && cause instanceof ApiError && cause.status === 429) {
+        if (!limit(cause, uploadStarted ? 'POST' : 'GET')) setError(readError(cause))
+      } else if (cause instanceof ApiError && cause.code === 'SYNTHETIC_SAMPLE_REQUIRED')
         setError(sampleHint || 'Only supported synthetic samples are accepted. Load a compatible sample.')
       else if (cause instanceof ApiError && cause.code === 'WINDOW_CLOSED') setOpen(false)
-      else if (submit && (!(cause instanceof ApiError) || ![400, 422, 429].includes(cause.status))) setUncertain(true)
+      else if (submit && !uploadStarted) setError('Your solution was not sent. ' + readError(cause))
+      else if (submit && cause instanceof ApiError && cause.code === 'SESSION_RENEWED')
+        setError('Session renewed. Your solution was not sent. Please submit again.')
+      else if (submit && (!(cause instanceof ApiError) || ![400, 422].includes(cause.status))) setUncertain(true)
       else if (!submit && cause instanceof ApiError)
-        setError(runErrors.get(cause.code ?? '') ?? readError(cause))
+        setError(cause.status === 429 && cause.retryAfterMs ? readError(cause)
+          : runErrors.get(cause.code ?? '') ?? readError(cause))
       else setError('Request failed. Check your input and try again.')
     } finally {
       active.current = null
+      setSubmitting(false)
       setBusy('')
     }
   }
@@ -326,21 +430,24 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     </select></label>
   )
   try { sections(config) } catch {
-    return <>{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
+    return <>{leaveDialog}{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
   }
   if (uncertain || (!open && !busy)) return <div className="solution-tools">
+    {leaveDialog}
     {warning && <p role="alert">{warning}</p>}
     <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
     <div className="solution-actions">
       {languageSelector}
-      <button className="button button-secondary" onClick={() => refresh({ revision: row.revision_id, index, edits: drafts, unsaved })}>Check status</button>
+      <button className="button button-secondary" disabled={!!readMessage} onClick={() => refresh(capture())}>Check status</button>
     </div>
+    {readMessage && <p role="status">{readMessage}</p>}
     <label className="field">Read-only solution
       <textarea readOnly rows={14} wrap="off" spellCheck={false} value={assemble(sections(config), edits)} />
     </label>
     {failed && <p role="alert">A draft could not be saved in this tab. Copy your code before leaving.</p>}
   </div>
   return <div className="solution-tools" ref={workspace}>
+    {leaveDialog}
     <div className="solution-actions">
       <span className="solution-mode">Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.</span>
       <button className="button button-secondary" onClick={async () => {
@@ -370,7 +477,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       </div>
       {invalidUpload && <button className="button button-secondary" onClick={clear}>Keep previous code</button>}
       {failed && <p role="alert" className="field-error">A draft could not be saved in this tab. Copy your code before leaving.</p>}
-      {drafts[language] && !unsaved[language] && <p role="status" className="solution-mode">
+      {!submitting && drafts[language] && !unsaved[language] && <p role="status" className="solution-mode">
         {restored.has(language) ? 'Draft restored from this tab.' : 'Draft saved in this tab.'} Not submitted.
       </p>}
       <Suspense fallback={<p role="status">Loading code editor...</p>}>
@@ -386,7 +493,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       <div className="solution-actions">
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>
         <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_TEST')}>Run public tests</button>
-        <button className="button button-primary" disabled={invalidUpload} onClick={() => setConfirm('submit')}>Submit solution</button>
+        <button className="button button-primary" disabled={invalidUpload || !!waitMessage} onClick={() => setConfirm('submit')}>Submit solution</button>
       </div>
     </fieldset>
     {confirm && <ClassModal title={confirm === 'submit' ? 'Submit solution?' : 'Reset code?'} close={() => setConfirm(undefined)}>
@@ -405,6 +512,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       </div>
     </ClassModal>}
     {error && <p role="alert" className="field-error">{error}</p>}
+    {waitMessage && <p role="status">{waitMessage}</p>}
     {busy && <p className="page-description" role="status">{busy}</p>}
   </div>
 }

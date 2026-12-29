@@ -12,6 +12,7 @@ import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
 import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode } from '../../../shared/delivery.ts'
+import { studentList } from '../StudentListBack.tsx'
 import { filters, state, type Filter } from './catalog.ts'
 import type { View } from './catalogPage.ts'
 import { useStudentCatalog } from './useStudentCatalog.ts'
@@ -27,7 +28,7 @@ const tones = { ready: 'info', submitted: 'positive', closed: 'neutral', schedul
 
 export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
   const location = useLocation()
-  const origin = { listPath: location.pathname, listSearch: location.search, listKey: location.key }
+  const origin = studentList({ listPath: location.pathname, listSearch: location.search, listKey: location.key })
   const query = useListQuery(Object.keys(filters))
   const overview = view === 'overview'
   const submit = view === 'submit'
@@ -73,7 +74,9 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
         : !data ? <FeedbackState kind="loading" title="Loading assignments" message="Checking your assignments…" />
         : <>
           {checking && <p role="status" className={page?.items.length ? 'sr-only' : undefined}>{checking}</p>}
-          {result?.incomplete && <p role="alert">Some assignments could not be verified. Refresh to check the full list.</p>}
+          {result?.incomplete && <p role="alert">{page?.items.some(row => row.retryAt)
+            ? 'Some checks are paused. Refresh after the time shown to check again.'
+            : 'Some assignments could not be verified. Refresh to check the full list.'}</p>}
           {page && (page.items.length > 0 || (!checking && !result?.incomplete)) && <PagedResults
             page={page.page} pages={page.pages} more={result?.more} loading={!!checking} setPage={query.setPage}>
             <DataTable rows={page.items} getRowKey={item => item.id}
@@ -90,6 +93,10 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
                   {state(row, now) === 'scheduled' && <span className="table-subtext">Opens {formatDateTime(row.opens_at)}</span>}
                 </> },
                 { key: 'status', label: 'Status', render: row => {
+                  if (row.retryAt) return <>
+                    <StatusBadge tone="neutral">Not verified</StatusBadge>
+                    <span className="table-subtext">Retry after {new Date(row.retryAt).toLocaleString()}</span>
+                  </>
                   if (row.checking) return <StatusBadge tone="neutral">Checking…</StatusBadge>
                   const status = state(row, now)
                   return <StatusBadge tone={tones[status]}>{status === 'unknown' ? 'Not verified' : filters[status]}</StatusBadge>

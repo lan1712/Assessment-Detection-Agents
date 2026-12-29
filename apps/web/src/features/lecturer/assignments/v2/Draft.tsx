@@ -6,6 +6,7 @@ import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
 import { ProblemPreview } from '../../../../shared/components/problem-editor/ProblemPreview.tsx'
 import { plainStatement, statementHtml } from '../../../../shared/components/problem-editor/statement.ts'
+import { useConfirmation } from '../../../../shared/components/Confirmation.tsx'
 import { useLeaveWarning } from '../../../../shared/hooks/useLeaveWarning.ts'
 import { blankDraft, draftStatement, revisionProgress, tabDraft, type Form } from './tabDraft.ts'
 import { SetupSteps } from './SetupSteps.tsx'
@@ -60,7 +61,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   const dirty = !savedId && JSON.stringify(form) !== JSON.stringify(blankDraft())
   const warning = failed ? 'Your draft could not be stored. Leave and lose your changes?'
     : 'Leave this assignment with unsaved changes?'
-  useLeaveWarning(dirty ? warning : '', 'Log out and discard your assignment draft?', busy)
+  const leaveDialog = useLeaveWarning(dirty ? warning : '', 'Logging out discards your assignment draft.', busy)
+  const { ask, dialog } = useConfirmation(leaveDialog || busy ? null : form)
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false }
@@ -79,10 +81,13 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
   function applyRubricTemplate(id: string) {
     const template = rubricTemplates.find(item => item.id === id)
     if (!template || template === rubricTemplate) return
-    if (!rubricTemplate && !window.confirm('Replace your edited criteria with this rubric template?')) return
-    setForm(prev => ({ ...prev, rubric: template.rows.map(row => ({ ...row })) }))
+    const apply = () => setForm(prev => ({ ...prev, rubric: template.rows.map(row => ({ ...row })) }))
+    if (rubricTemplate) return apply()
+    ask({ title: 'Replace criteria?', message: 'Your edited criteria will be replaced by “' + template.label + '”.',
+      action: 'Replace criteria', danger: true, accept: apply })
   }
   return <>
+    {leaveDialog ?? dialog}
     <PageHeader eyebrow="Lecturer workspace" title="Create assignment"
       description="Set up the assignment, review its tests, then assign it to a class."
       action={<Link className="text-link" to="/lecturer/assignments">All assignments</Link>} />
@@ -112,18 +117,22 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
         {dirty && <div className="problem-tools">
           {failed ? <span role="alert" className="field-error">Draft recovery unavailable. Copy your work before leaving.</span>
             : form === restored && <span role="status">Draft restored.</span>}
-          <button type="button" className="text-link" onClick={() => {
-            if (window.confirm('Discard this draft and start over?')) {
+          <button type="button" className="text-link" onClick={() => ask({
+            title: 'Discard draft?', message: 'This clears the statement, starter code and rubric from this tab.',
+            action: 'Discard draft', danger: true, accept: () => {
               setForm(blankDraft())
+              setTooLong(false)
               resetEditors(n => n + 1)
-            }
-          }}>Discard draft</button>
+            },
+          })}>Discard draft</button>
         </div>}
         {step === 0 ? <>
         <Panel title="Assignment details"
           action={richHtml === undefined && <button type="button" className="button button-secondary" onClick={() => {
-            if (statement.trim() && !window.confirm('Replace the current statement with the sum sample?')) return
-            setForm({ ...form, statement: sumStatement, title: title.trim() ? title : 'Sum of two integers' })
+            const apply = () => setForm({ ...form, statement: sumStatement, title: title.trim() ? title : 'Sum of two integers' })
+            if (!statement.trim()) return apply()
+            ask({ title: 'Replace statement?', message: 'The sum sample will replace the current problem statement.',
+              action: 'Replace statement', danger: true, accept: apply })
           }}>Use sum sample</button>}>
           <label className="field">Title<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
           {richHtml === undefined ? <>
@@ -145,12 +154,12 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
                 aria-describedby={tooLong ? conversionErrorId : undefined} onClick={() => {
                 const text = plainStatement(richHtml)
                 if (text.length > 20000) return setTooLong(true)
-                if (window.confirm('Replace the original text with this version? Formatting will be lost. Review the text before saving.'))
-                  setForm({ ...form, statement: text, richHtml: undefined })
+                ask({ title: 'Convert to plain text?', message: 'This replaces the original text and removes formatting. Review the text before saving.',
+                  action: 'Convert text', accept: () => setForm({ ...form, statement: text, richHtml: undefined }) })
               }}>Convert to plain text</button>
               <button type="button" className="text-link" onClick={() => {
-                if (window.confirm('Discard the formatted version and restore the original text?'))
-                  setForm({ ...form, richHtml: undefined })
+                ask({ title: 'Restore original text?', message: 'All edits made in the formatted version will be lost.',
+                  action: 'Restore text', danger: true, accept: () => setForm({ ...form, richHtml: undefined }) })
               }}>Restore original text</button>
             </div>
             {tooLong && <p id={conversionErrorId} className="field-error" role="alert">

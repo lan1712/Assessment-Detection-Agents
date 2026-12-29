@@ -498,3 +498,549 @@ test('the Overview can show its first three tasks before its counts, without dis
   assert.match(one('.metric-grid').textContent, /To submit7/)
   assert.match(one('.metric-grid').textContent, /Submitted1/)
 })
+
+for (const status of [403, 404]) {
+  test('page two rejects access immediately despite a pending sibling GET ' + status, async t => {
+    const late = Promise.withResolvers()
+    const { requests, signals } = await setup(t, { size: 10, custom: {
+      [receipt(9)]: () => fail(status, status === 403 ? 'FORBIDDEN' : 'NOT_FOUND'),
+      [detail(10)]: () => late.promise,
+    } })
+    await click('Next')
+    assert.match(text(), /Assignments unavailable/)
+    assert.equal(signals[requests.indexOf(detail(10))].aborted, true)
+    await act(async () => late.resolve(problem(10)))
+    assert.equal(rows().length, 0)
+    assert.doesNotMatch(text(), /Task 10|Open editor|View receipt/)
+  })
+}
+
+const alreadySent = count => Object.fromEntries(Array.from({ length: count }, (_, i) => [receipt(i + 1), accepted]))
+
+for (const count of [0, 99, 100]) {
+  test('returning to Submit solution reloads access but skips confirmed submissions: ' + count, async t => {
+    const { requests, visit, high } = await setup(t, { start: 'submit', custom: alreadySent(count) })
+    assert.equal(requests.length, count === 0 ? 18 : count === 99 ? 102 : 101)
+    assert.ok(high() <= 6)
+    await visit('classes')
+    const before = requests.length
+    await visit('submit')
+    assert.equal(requests[before], list)
+    assert.equal(requests.length - before, count === 0 ? 18 : count === 99 ? 3 : 1)
+    if (count === 99) assert.match(rows()[0].textContent, /Task 100/)
+    if (count === 100) assert.match(text(), /No assignments ready to submit/)
+  })
+}
+
+test('positive receipt history is scoped to the current client and unchanged authorized deliveries', async t => {
+  const { data, visit, requests, render } = await setup(t, { start: 'dashboard', size: 5, custom: alreadySent(5) })
+  await visit('classes')
+  data[list] = [delivery(1), { ...delivery(2), revision_id: id(899) }, { ...delivery(3), class_id: id(401) },
+    { ...delivery(4), revision: 2 }]
+  const before = requests.length
+  await visit('dashboard')
+  assert.deepEqual(requests.slice(before).sort(), [list, receipt(2), receipt(3), receipt(4)].sort())
+  assert.match(text(), /Submitted4/)
+  await visit('classes')
+  data[list] = [delivery(1), delivery(5)]
+  delete data[receipt(5)]
+  await visit('submit')
+  assert.match(rows()[0].textContent, /Task 5/)
+  delete data[receipt(1)]
+  await render(createV2Client('different-student'))
+  assert.equal(rows().length, 2)
+})
+
+test('manual refresh and failed authorization discard earlier confirmations', async t => {
+  const { data, visit, requests } = await setup(t, { start: 'dashboard', size: 2, custom: alreadySent(1) })
+  data[receipt(1)] = () => fail(403, 'FORBIDDEN')
+  await click('Refresh')
+  assert.match(text(), /Assignments unavailable/)
+  await visit('classes')
+  delete data[receipt(1)]
+  await visit('submit')
+  assert.equal(rows().length, 2)
+  assert.equal(requests.filter(p => p === receipt(1)).length, 3)
+})
+
+test('broad searches fetch only a page plus lookahead and can reach the final match', async t => {
+  const { requests } = await setup(t, { size: 23 })
+  await change(input, 'task')
+  await waitSearch()
+  assert.ok(requests.length <= 23, 'do not open all remaining assignments')
+  assert.equal(rows().length, 8)
+  assert.doesNotMatch(text(), /of 23/)
+  await click('Next')
+  await waitSearch()
+  assert.match(rows()[0].textContent, /Task 9/)
+  assert.ok(!requests.includes(detail(23)))
+  await click('Next')
+  await waitSearch()
+  assert.match(rows().at(-1).textContent, /Task 23/)
+  assert.match(text(), /17–23 of 23/)
+  assert.equal(requests.length, 47)
+  const before = requests.length
+  await click('Previous')
+  assert.equal(requests.length, before)
+})
+
+test('status filtering stops when Next is known and search skips ineligible rows', async t => {
+  const { requests } = await setup(t, { custom: alreadySent(100) })
+  await change(status, 'submitted')
+  assert.ok(requests.length <= 23)
+  assert.doesNotMatch(text(), /of 100/)
+  await click('Next')
+  assert.match(rows()[0].textContent, /Task 9/)
+  assert.ok(!requests.includes(receipt(100)))
+})
+
+test('search on the ready list never downloads titles of known submitted deliveries', async t => {
+  const { requests } = await setup(t, { start: 'submit', custom: alreadySent(99) })
+  const before = requests.length
+  await change(input, 'task 100')
+  await waitSearch()
+  assert.equal(requests.length, before)
+  assert.match(rows()[0].textContent, /Task 100/)
+})
+
+test('a ready assignment can be opened while remaining receipts are slow without claiming a final count', async t => {
+  const late = Promise.withResolvers()
+  const { requests } = await setup(t, { start: 'submit', size: 20, custom: {
+    ...alreadySent(20), [receipt(1)]: missing, [receipt(10)]: () => late.promise,
+  } })
+  assert.match(text(), /Open editor/)
+  assert.doesNotMatch(text(), /1 of 1|No assignments ready/)
+  await act(async () => late.resolve(accepted))
+  assert.match(text(), /1 of 1/)
+  assert.equal(requests.length, 22)
+})
+
+test('paging the same broad query skips the typing delay even before all titles are known', async t => {
+  const { requests } = await setup(t)
+  await change(input, 'task')
+  await waitSearch()
+  await click('Next')
+  assert.equal(rows().length, 8)
+  assert.match(rows()[0].textContent, /Task 9/)
+  const before = requests.length
+  await click('Previous')
+  assert.equal(rows().length, 8)
+  assert.match(rows()[0].textContent, /Task 1/)
+  assert.equal(requests.length, before)
+  assert.ok(!requests.includes(detail(100)))
+})
+
+test('all six verified editors are available before the next receipt batch finishes', async t => {
+  const late = Promise.withResolvers()
+  const { requests } = await setup(t, { start: 'submit', custom: { [receipt(7)]: () => late.promise } })
+  assert.equal(rows().length, 6)
+  assert.equal(all('a[aria-label^="Open editor"]').length, 6)
+  assert.doesNotMatch(text(), /of 6|No assignments ready/)
+  await act(async () => late.resolve(missing()))
+  assert.equal(rows().length, 8)
+  assert.equal(requests.length, 18)
+})
+
+test('a permission error after a partial ready list clears the editors and aborts siblings', async t => {
+  const late = Promise.withResolvers()
+  const { signals, requests } = await setup(t, { start: 'submit', custom: {
+    [receipt(7)]: () => late.promise, [receipt(8)]: () => fail(404, 'NOT_FOUND'),
+  } })
+  assert.match(text(), /Assignments unavailable/)
+  assert.doesNotMatch(text(), /Open editor|Task 1/)
+  assert.ok(signals[requests.indexOf(receipt(7))].aborted)
+  assert.ok(!requests.includes(receipt(10)))
+  await act(async () => late.resolve(missing()))
+  assert.doesNotMatch(text(), /Open editor/)
+})
+
+test('a rate limit halts single-part reads after the first batch', async t => {
+  const { requests } = await setup(t, { start: 'submit', custom: {
+    [receipt(2)]: () => Response.json({ code: 'LIMIT' }, { status: 429, headers: { 'Retry-After': '30' } }),
+  } })
+  assert.ok(requests.length <= 7)
+  assert.match(text(), /30 seconds/)
+  assert.ok(button('Refresh').disabled)
+  assert.doesNotMatch(text(), /Open editor/)
+})
+
+test('leaving mid-scan retains only confirmed submissions and cancels outstanding checks', async t => {
+  const late = Promise.withResolvers()
+  const { requests, visit, signals, data } = await setup(t, { size: 7, start: 'submit', custom: {
+    ...alreadySent(6), [receipt(7)]: () => late.promise,
+  } })
+  await visit('classes')
+  assert.ok(signals[requests.indexOf(receipt(7))].aborted)
+  await act(async () => late.resolve(accepted))
+  delete data[receipt(7)]
+  const before = requests.length
+  await visit('submit')
+  assert.deepEqual(requests.slice(before), [list, receipt(7), detail(7)])
+  assert.match(rows()[0].textContent, /Task 7/)
+})
+
+const limited = delay => Response.json({ code: 'LIMIT' }, {
+  status: 429, headers: delay == null ? {} : { 'Retry-After': String(delay) },
+})
+
+test('P3-05 IDE receipt limit follows the same GET through assignments, offline and results', async t => {
+  const { readPage } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+  let now = Date.parse('2027-01-01T00:00:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const { data, api, visit, requests, calls } = await setup(t, { start: 'classes', size: 2,
+    custom: { [receipt(1)]: () => limited(60), [detail(1) + '/result/me']: () => fail(404, 'NOT_FOUND') } })
+  const count = () => requests.filter(path => path === receipt(1)).length
+  const check = () => verifySubmission(api, delivery(1), new AbortController().signal)
+  await assert.rejects(check(), { status: 429, retryAfterMs: 60000 })
+  delete data[receipt(1)]
+  now += 132
+  await visit('assignments')
+  assert.equal(count(), 1)
+  assert.ok(rows()[0].textContent.includes('Not verified'))
+  assert.ok(rows()[1].textContent.includes('Open editor'))
+  assert.ok(requests.includes(detail(1)))
+  t.after(() => { delete window.navigator.onLine })
+  for (const online of [false, true]) {
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: online })
+    await act(async () => window.dispatchEvent(new window.Event(online ? 'online' : 'offline')))
+  }
+  assert.equal(count(), 1)
+  await visit('classes')
+  now += 5000
+  const result = await readPage(api, id(1), 1, new AbortController().signal)
+  assert.match(result.rows[0].error, /55 seconds/)
+  assert.equal(count(), 1)
+  await assert.rejects(check(), { status: 429, retryAfterMs: 54868 })
+  now += 54867
+  await assert.rejects(api.mySubmission(id(1)), { status: 429, retryAfterMs: 1 })
+  assert.equal(count(), 1)
+  now++
+  assert.equal(await check(), undefined)
+  assert.equal(count(), 2)
+  assert.ok(calls.every(call => call.startsWith('GET ')))
+})
+
+test('P3-05 catalog limits do not suppress an unrelated page or a new session', async t => {
+  const { api, requests, visit, data } = await setup(t, { size: 10, custom: { [receipt(1)]: () => limited(60) } })
+  assert.ok(button('Refresh').disabled)
+  await visit('classes')
+  delete data[receipt(1)]
+  await assert.rejects(api.mySubmission(id(1)), { status: 429 })
+  await visit('assignments?page=2')
+  assert.match(text(), /Task 9/)
+  assert.equal(requests.filter(p => p === receipt(1)).length, 1)
+  const other = createV2Client('second login')
+  await assert.rejects(other.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+  assert.equal(requests.filter(p => p === receipt(1)).length, 2)
+})
+
+for (const [name, path, read] of [
+  ['list', list, api => api.myDeliveries()],
+  ['assignment', detail(1), api => api.openAssignment(id(1))],
+  ['result', detail(1) + '/result/me', api => api.myResult(id(1))],
+  ['receipt', receipt(1), api => api.mySubmission(id(1))],
+]) {
+  test('P3-05 HTTP date protects only the limited ' + name + ' GET and respects aborts', async t => {
+    let now = Date.parse('2027-01-01T00:00:00Z')
+    t.mock.method(Date, 'now', () => now)
+    const { api, data, requests } = await setup(t, { start: 'classes', custom: {
+      [path]: () => limited(new Date(now + 10000).toUTCString()),
+    } })
+    const outcomes = await Promise.allSettled([read(api), read(api)])
+    assert.ok(outcomes.every(item => item.reason?.retryAfterMs === 10000))
+    now += 2500
+    await assert.rejects(read(api), { status: 429, retryAfterMs: 7500 })
+    await assert.rejects(api.mySubmission(id(1), AbortSignal.abort()), { name: 'AbortError' })
+    await api.openAssignment(id(2))
+    assert.equal(requests.filter(p => p === path).length, 1)
+    data[path] = () => fail(503, 'TEMPORARY')
+    now += 7500
+    await assert.rejects(read(api), { status: 503 })
+    assert.equal(requests.filter(p => p === path).length, 2)
+  })
+}
+
+test('P3-05 a POST wait cannot block reads or cause an upload replay', async t => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const target = 'POST ' + detail(1) + '/submissions'
+  const { api, calls, data } = await setup(t, { start: 'classes', custom: { [target]: () => limited(30) } })
+  const submit = () => api.submit(id(1), { language: 'cpp', file: new File(['demo'], 'demo.cpp') }, crypto.randomUUID())
+  await assert.rejects(submit(), { status: 429 })
+  data[target] = accepted
+  now += 14000
+  await api.openAssignment(id(1))
+  await assert.rejects(api.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+  await assert.rejects(submit(), { status: 429, retryAfterMs: 16000 })
+  now += 16000
+  assert.equal(calls.filter(c => c === target).length, 1)
+  assert.deepEqual(await submit(), accepted)
+  assert.equal(calls.filter(c => c === target).length, 2)
+})
+
+test('P3-05 no invented deadline without a positive valid Retry-After', async t => {
+  const { api, data, requests } = await setup(t, { start: 'classes' })
+  for (const delay of [undefined, 0, 'invalid', '2099-01-01', 'Thu, 01 Jan 1970 00:00:01 GMT']) {
+    data[receipt(1)] = () => limited(delay)
+    await assert.rejects(api.mySubmission(id(1)), { status: 429 })
+    delete data[receipt(1)]
+    await assert.rejects(api.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+  }
+  assert.equal(requests.length, 10)
+})
+
+test('P3-05 the current catalog can change page after a row returns 429', async t => {
+  const { requests, visit } = await setup(t, { size: 10, custom: { [receipt(1)]: () => limited(60) } })
+  assert.ok(button('Refresh').disabled)
+  await visit('assignments?page=2')
+  assert.match(text(), /Task 9/)
+  assert.ok(!button('Refresh').disabled)
+  assert.equal(requests.filter(path => path === receipt(1)).length, 1)
+})
+
+test('P3-05 one limited assignment does not hide another delivery of the same revision', async t => {
+  const { api, visit, requests } = await setup(t, { start: 'classes', size: 2,
+    transform: row => ({ ...row, revision_id: id(200) }),
+    custom: { [detail(1)]: () => limited(60) } })
+  await assert.rejects(api.openAssignment(id(1)), { status: 429 })
+  await visit('assignments')
+  assert.equal(requests.filter(path => path === detail(1)).length, 1)
+  assert.ok(requests.includes(detail(2)))
+  assert.match(rows()[1].textContent, /Task 2.*Open editor/)
+  assert.doesNotMatch(rows()[0].textContent, /Open editor/)
+  assert.match(text(), /Retry after/i)
+})
+
+test('P3-05 temporary waits end with a session even if a POST finishes late', async t => {
+  const pending = Promise.withResolvers()
+  const target = 'POST ' + detail(1) + '/submissions'
+  const { api, data } = await setup(t, { start: 'classes', custom: {
+    [receipt(1)]: () => limited(10), [target]: () => pending.promise,
+  } })
+  await assert.rejects(api.mySubmission(id(1)), { status: 429 })
+  const post = api.submit(id(1), { language: 'cpp', file: new File(['demo'], 'demo.cpp') }, crypto.randomUUID())
+  api.cancelReads()
+  pending.resolve(limited(60))
+  await assert.rejects(post, { status: 429 })
+  delete data[receipt(1)]
+  assert.equal(api.submitRetryAfter(id(1)), 0)
+  await assert.rejects(api.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+})
+
+test('P3-05 two waits on one row expire independently and advertise the later retry', async t => {
+  let now = Date.parse('2027-01-01T00:00:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const { api, visit, requests, data } = await setup(t, { start: 'classes', size: 1,
+    custom: { [detail(1)]: () => limited(45), [receipt(1)]: () => limited(10) } })
+  await assert.rejects(api.openAssignment(id(1)), { status: 429 })
+  await assert.rejects(api.mySubmission(id(1)), { status: 429 })
+  await visit('assignments')
+  assert.ok(text().includes(new Date(now + 45000).toLocaleString()))
+  delete data[receipt(1)]
+  now += 10000
+  await assert.rejects(api.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+  await assert.rejects(api.openAssignment(id(1)), { status: 429, retryAfterMs: 35000 })
+  assert.equal(requests.filter(path => path === detail(1)).length, 1)
+  assert.equal(requests.filter(path => path === receipt(1)).length, 2)
+})
+
+test('P3-05 a limited run cannot block a different run, its status read or a receipt', async t => {
+  const post = 'POST ' + detail(1) + '/runs'
+  const status = detail(1) + '/runs/' + id(99)
+  const { api, calls } = await setup(t, { start: 'classes',
+    custom: { [post]: () => limited(12), [status]: { status: 'PROCESSING' },
+      ['POST ' + detail(2) + '/runs']: { run_id: id(101) } } })
+  const run = n => api.tryCode(id(n), { language: 'cpp', source_code: 'synthetic', mode: 'RUN_TEST' }, crypto.randomUUID())
+  await assert.rejects(run(1), { status: 429 })
+  await assert.rejects(run(1), { status: 429 })
+  assert.equal((await api.runStatus(id(1), id(99))).status, 'PROCESSING')
+  await assert.rejects(api.mySubmission(id(1)), { code: 'NO_SUBMISSION' })
+  assert.equal((await run(2)).run_id, id(101))
+  assert.equal(calls.filter(path => path === post).length, 1)
+})
+
+test('P3-05 a 429 without a duration does not strand the next catalog page', async t => {
+  const { requests, visit } = await setup(t, { size: 10, custom: { [receipt(1)]: () => limited() } })
+  assert.match(text(), /Too many requests/)
+  assert.ok(!button('Refresh').disabled)
+  await visit('assignments?page=2')
+  assert.match(text(), /Task 9/)
+  assert.equal(requests.filter(path => path === receipt(1)).length, 1)
+})
+
+async function sharedRevision(t) {
+  const screen = await setup(t, {
+    size: 2, custom: alreadySent(2),
+    transform: (row, n) => ({ ...row, class_id: id(110 + n), revision_id: id(201) }),
+  })
+  assert.equal(rows().length, 2)
+  assert.match(rows()[1].textContent, /View receipt/)
+  await screen.visit('classes')
+  return screen
+}
+
+for (const source of ['IDE', 'Results']) {
+  for (const status of [403, 404]) {
+    test('P3-07 ' + source + ' receipt ' + status + ' invalidates only that delivery across navigation', async t => {
+      const { api, data, requests, visit, calls } = await sharedRevision(t)
+      data[receipt(2)] = () => fail(status, status === 403 ? 'FORBIDDEN' : 'NOT_FOUND')
+      const signal = new AbortController().signal
+      if (source === 'IDE') {
+        const { loadSubmission } = await vite.ssrLoadModule('/src/features/student/submissions/loadSubmission.ts')
+        await assert.rejects(loadSubmission(api, id(2), signal), { status })
+      } else {
+        const { readPage } = await vite.ssrLoadModule('/src/features/student/results/resultsV2.ts')
+        data[detail(2) + '/result/me'] = () => fail(404, 'NOT_FOUND')
+        const result = await readPage(api, id(2), 1, signal)
+        assert.equal(result.rows[0].restricted, true)
+      }
+      const before = requests.length
+      await visit('assignments')
+      assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+      assert.match(text(), /Assignments unavailable/)
+      assert.doesNotMatch(text(), /Task 1|View receipt|View result/)
+      assert.equal(rows().length, 0)
+      await visit('classes')
+      data[receipt(2)] = accepted
+      const retry = requests.length
+      await visit('assignments')
+      assert.deepEqual(requests.slice(retry).sort(), [list, detail(1), receipt(2)].sort())
+      assert.match(rows()[1].textContent, /View result/)
+      await visit('classes')
+      const restored = requests.length
+      await visit('submit')
+      assert.deepEqual(requests.slice(restored), [list])
+      assert.ok(calls.every(call => call.startsWith('GET ')))
+    })
+  }
+}
+
+for (const [method, path, status, code] of [
+  ['openAssignment', detail(2), 404, 'NOT_FOUND'],
+  ['myResult', detail(2) + '/result/me', 403, 'FORBIDDEN'],
+  ['mySubmission', receipt(2), 404, 'NO_SUBMISSION'],
+]) {
+  test('P3-07 ' + method + ' ' + code + ' requires fresh evidence before restoring submitted links', async t => {
+    const { api, data, requests, visit } = await sharedRevision(t)
+    data[path] = () => fail(status, code)
+    await assert.rejects(api[method](id(2)), { status, code })
+    data[receipt(2)] = missing
+    const before = requests.length
+    await visit('assignments')
+    assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+    assert.match(rows()[0].textContent, /View receipt/)
+    assert.match(rows()[1].textContent, /Open editor/)
+    assert.doesNotMatch(rows()[1].textContent, /View receipt|View result/)
+  })
+}
+
+test('P3-07 a withdrawn recipient observed outside the catalog cannot regain stale confirmation', async t => {
+  const { api, data, requests, visit } = await sharedRevision(t)
+  const original = data[list]
+  data[list] = original.filter(row => row.id !== id(2))
+  await api.myDeliveries()
+  data[list] = original
+  data[receipt(2)] = missing
+  const before = requests.length
+  await visit('assignments')
+  assert.deepEqual(requests.slice(before).sort(), [list, detail(1), receipt(2)].sort())
+  assert.match(rows()[1].textContent, /Open editor/)
+})
+
+test('P3-07 a denial received after the list reopens removes the visible confirmation', async t => {
+  const { api, data, visit, requests } = await sharedRevision(t)
+  const late = Promise.withResolvers()
+  data[receipt(2)] = () => late.promise
+  const check = assert.rejects(api.mySubmission(id(2)), { status: 403 })
+  await visit('assignments')
+  const before = requests.length
+  await act(async () => { late.resolve(fail(403, 'FORBIDDEN')); await check })
+  assert.match(text(), /Assignments unavailable/)
+  assert.doesNotMatch(text(), /View receipt|View result/)
+  assert.equal(requests.length, before)
+})
+
+test('P3-07 a late denial wins over a receipt request already in flight on return', async t => {
+  const late = Promise.withResolvers(), receiptRead = Promise.withResolvers()
+  const { api, visit, requests, data } = await setup(t, { size: 2, start: 'classes', custom: {
+    [receipt(1)]: accepted, [receipt(2)]: () => receiptRead.promise,
+    [detail(2) + '/result/me']: () => late.promise,
+  } })
+  const signal = new AbortController().signal
+  const check = assert.rejects(api.myResult(id(2), signal), { status: 403 })
+  await visit('assignments')
+  assert.ok(requests.includes(receipt(2)))
+  await act(async () => { late.resolve(fail(403, 'FORBIDDEN')); await check })
+  await act(async () => receiptRead.resolve(accepted))
+  assert.match(text(), /Assignments unavailable/)
+  assert.doesNotMatch(text(), /View receipt|View result/)
+  await visit('classes')
+  data[receipt(2)] = missing
+  await visit('assignments')
+  assert.equal(requests.filter(p => p === receipt(2)).length, 2)
+  assert.match(rows()[1].textContent, /Open editor/)
+})
+
+for (const [status, code] of [[409, 'NOT_OPEN'], [404, undefined]]) {
+  test('P3-07 hide the shared title on a denied receipt with ' + status + ' ' + (code ?? 'without code'), async t => {
+    const { api, data, visit } = await sharedRevision(t)
+    data[receipt(2)] = () => fail(status, code)
+    await assert.rejects(api.mySubmission(id(2)), { status })
+    await visit('assignments')
+    assert.match(text(), /Assignments unavailable/)
+    assert.equal(rows().length, 0)
+  })
+}
+
+test('P3-07 another recipient check can withdraw a visible confirmation', async t => {
+  const { api, data, visit } = await sharedRevision(t)
+  await visit('assignments')
+  data[list] = data[list].filter(row => row.id !== id(2))
+  await act(async () => { await api.myDeliveries() })
+  assert.ok(!one('a[href$="' + id(2) + '/result"]'))
+})
+
+test('P3-07 only a definitive denial invalidates history across screens', async t => {
+  const { api, data, visit, requests } = await sharedRevision(t)
+  data[detail(2) + '/result/me'] = () => fail(404, 'NOT_FOUND')
+  await assert.rejects(api.myResult(id(2)), { status: 404 })
+  data[receipt(1)] = () => fail(503, 'TEMPORARY')
+  await assert.rejects(api.mySubmission(id(1)), { status: 503 })
+  data[receipt(2)] = () => fail(429, 'LIMIT')
+  await assert.rejects(api.mySubmission(id(2)), { status: 429 })
+  const warm = requests.length
+  await visit('submit')
+  assert.deepEqual(requests.slice(warm), [list])
+  await visit('classes')
+  data[receipt(1)] = data[receipt(2)] = accepted
+  const original = data[list]
+  data[list] = () => fail(403, 'FORBIDDEN')
+  await assert.rejects(api.myDeliveries(), { status: 403 })
+  data[list] = original
+  const before = requests.length
+  await visit('submit')
+  assert.deepEqual(requests.slice(before).sort(), [list, receipt(1), receipt(2)].sort())
+})
+
+test('P3-07 withdrawal during the first receipt read cancels it without another list GET', async t => {
+  const receiptRead = Promise.withResolvers()
+  const { api, data, requests, signals, visit } = await setup(t, {
+    size: 1, custom: { [receipt(1)]: () => receiptRead.promise },
+  })
+  const pending = signals[requests.indexOf(receipt(1))]
+  assert.ok(pending && !pending.aborted)
+  const original = data[list]
+  data[list] = []
+  await act(async () => { await api.myDeliveries() })
+  await act(async () => receiptRead.resolve(accepted))
+  assert.equal(rows().length, 0)
+  assert.doesNotMatch(text(), /Task 1|View receipt|View result/)
+  assert.equal(pending.aborted, true)
+  assert.equal(requests.filter(p => p === list).length, 2)
+  await visit('classes')
+  data[list] = original
+  data[receipt(1)] = missing
+  await visit('assignments')
+  assert.equal(requests.filter(p => p === receipt(1)).length, 2)
+  assert.match(rows()[0].textContent, /Open editor/)
+})

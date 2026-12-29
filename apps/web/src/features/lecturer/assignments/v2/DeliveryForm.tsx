@@ -30,18 +30,18 @@ function ScheduleForm({ api, room, revision, title }: Props & { room: Classroom 
   const read = useCallback((signal: AbortSignal) => api.listDeliveries(room.id, signal), [api, room.id])
   const { value, error, reload } = useList(read)
   const [saved, setSaved] = useState(false)
-  const [changed, setChanged] = useState(false)
+  const [notice, setNotice] = useState('')
   const [open, setOpen] = useState(false)
   useEffect(() => api.onScheduleChange(room.id, () => {
     if (open) {
       setOpen(false)
-      setChanged(true)
+      setNotice('The schedule changed. Review it before assigning again.')
     }
     reload()
-  }), [api, room.id, reload, open])
+  }, 'both'), [api, room.id, reload, open])
   const existing = value?.filter(d => d.class_id === room.id && d.revision_id === revision)
   return <div className="delivery-feedback">
-    {changed && <p role="status">The schedule changed. Review it before assigning again.</p>}
+    {notice && <p role="status">{notice}</p>}
     {saved && <p role="status">Assigned to {room.name}.</p>}
     {error ? <p role="alert">{error} <button type="button" className="text-link" onClick={reload}>Retry</button></p>
       : !existing ? <p role="status">Loading deliveries…</p>
@@ -49,14 +49,16 @@ function ScheduleForm({ api, room, revision, title }: Props & { room: Classroom 
         {existing.map(d => <p key={d.id}>{d.status} · {d.mode} · Due {formatDateTime(d.deadline_at)}{' '}
           <Link className="text-link" to={'/lecturer/gradebook?class=' + room.id + '&delivery=' + d.id}>Open gradebook</Link></p>)}
         <div className="v2-actions">
-          {!saved && <button type="button" className="button button-primary" onClick={() => { setChanged(false); setOpen(true) }}>
+          {!saved && <button type="button" className="button button-primary" onClick={() => { setNotice(''); setOpen(true) }}>
             {existing.length ? 'Assign again' : 'Assign to class'}
           </button>}
           <button type="button" className="text-link" onClick={reload}>Refresh deliveries</button>
         </div>
         {open && <DeliveryDialog api={api} room={room} revision={revision} title={title}
-          repeat={existing.length > 0} close={() => setOpen(false)} check={() => { setOpen(false); reload() }}
-          saved={() => { setOpen(false); setChanged(false); setSaved(true) }} />}
+          repeat={existing.length > 0} close={() => setOpen(false)}
+          check={() => { setOpen(false); setNotice(''); reload() }}
+          unconfirmed={message => { setOpen(false); setNotice(message) }}
+          saved={() => { setOpen(false); setNotice(''); setSaved(true) }} />}
       </>}
   </div>
 }

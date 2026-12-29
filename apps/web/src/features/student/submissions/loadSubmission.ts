@@ -34,6 +34,15 @@ function findDelivery(list: Delivery[], id: string) {
   return matches[0]
 }
 
+// A missing receipt (NO_SUBMISSION) is handled only at the receipt endpoint.
+export function accessLost(cause: ApiError, readingRun = false) {
+  if (cause.status === 401) return cause.code !== 'SESSION_RENEWED'
+  if (cause.status === 403) return cause.code !== 'RUN_TEST_SCOPE_DENIED'
+  // A missing run does not imply that the assignment itself was withdrawn.
+  if (cause.status === 404) return !readingRun
+  return cause.code === 'ASSIGNMENT_CHANGED' || cause.code === 'NOT_OPEN'
+}
+
 export async function loadSubmission(api: Reads, id: string, signal: AbortSignal) {
   const list = await readAccess(() => api.myDeliveries(signal), signal)
   const row = findDelivery(list, id)
@@ -64,6 +73,7 @@ export async function verifySubmission(api: Pick<Reads, 'myDeliveries' | 'mySubm
   const row = findDelivery(deliveries, previous.id)
   if (row.revision_id !== previous.revision_id || row.class_id !== previous.class_id)
     throw new ApiError('', 409, 'ASSIGNMENT_CHANGED')
+  if (row.status === 'SCHEDULED') throw new ApiError('', 409, 'NOT_OPEN')
   if (!canSubmit(row, Date.now())) throw new ApiError('', 409, 'WINDOW_CLOSED')
   try {
     const receipt = await api.mySubmission(row.id, signal)

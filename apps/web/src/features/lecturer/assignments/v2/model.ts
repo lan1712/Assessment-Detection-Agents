@@ -26,10 +26,24 @@ export function canEditTest(test: TestDraft, approved: boolean) {
   return !approved && test.origin === 'GEMINI' && test.version !== undefined && test.version > 0
 }
 
+// The v2 Worker counts UTF-16 code units, including surrounding whitespace.
+export const testFieldLimit = { manual: 4096, gemini: 2048 } as const
+
+export function testFieldError(value: string, limit: number) {
+  if (value.includes('\0')) return 'Remove the NUL character.'
+  if (value.length > limit) return 'Character limit exceeded.'
+  if (!value.trim()) return 'A value is required.'
+  return ''
+}
+
+export function validTestCase(draft: ManualCase, limit: number) {
+  return !testFieldError(draft.input, limit) && !testFieldError(draft.expected_output, limit)
+}
+
 export function testActions(saved: TestDraft, draft: ManualCase) {
   const changed = saved.input !== draft.input || saved.expected_output !== draft.expected_output ||
     saved.visibility !== draft.visibility
-  const valid = [draft.input, draft.expected_output].every(text => text.trim() && text.length <= 4096)
+  const valid = validTestCase(draft, testFieldLimit.gemini)
   return { save: valid && changed, verify: valid && !changed && !saved.verified }
 }
 

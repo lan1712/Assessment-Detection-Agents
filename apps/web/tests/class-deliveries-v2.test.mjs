@@ -81,8 +81,10 @@ async function setup(t, { view = 'deliveries', query = '', initial = [row] } = {
     return view === 'author' ? h(DeliveryForm, { api, revision: revision.revision_id, title: revision.title })
       : h(Workspace, { api, deliveries: view === 'deliveries', evidence: view === 'viva', jobs: view === 'jobs' })
   }
-  await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen))))
-  return { reads, writes, data, handlers, location: () => location, api }
+  const render = (show = true) => act(async () => root.render(show
+    ? h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen)) : null))
+  await render()
+  return { reads, writes, data, handlers, location: () => location, api, render }
 }
 
 test('class picker searches 100 rooms locally and switching drops all dependent IDs', async t => {
@@ -348,4 +350,97 @@ test('the approved assignment view also prevents repeat POST after a failed sche
   assert.deepEqual(reads, ['/classes', path, members, path, path])
   assert.equal(writes.length, 1)
   assert.equal(button('Assign again'), undefined)
+})
+
+test('a wrong mode on create never reports success and checks the original schedule', async t => {
+  const { handlers, reads, writes } = await setup(t, { initial: [] })
+  await selectRevision()
+  await change('dialog select', 'AUTO')
+  await click('Review')
+  handlers['/deliveries'] = () => Response.json({ ...row, ...writes[0].body, revision: 0, mode: 'MANUAL' })
+  await click('Confirm delivery')
+  assert.doesNotMatch(text(), /Assigned to Room/)
+  assert.match(text(), /not confirm|unconfirmed/i)
+  assert.ok(!dialog())
+  assert.deepEqual(reads.slice(3), [members, path])
+  assert.equal(writes.length, 1)
+})
+
+test('a stale revision on PATCH re-reads once without replay or false success', async t => {
+  const { handlers, reads, writes } = await setup(t)
+  await click('Edit schedule')
+  await change('dialog select', 'AUTO')
+  handlers[patch] = () => Response.json({ ...row, mode: 'AUTO' })
+  await click('Save schedule')
+  assert.doesNotMatch(text(), /Schedule updated/)
+  assert.match(text(), /Update not confirmed/)
+  assert.deepEqual(reads.slice(3), [path])
+  assert.equal(writes.length, 1)
+})
+
+test('a mismatched delivery from the approved assignment also reconciles the original class', async t => {
+  const { handlers, reads, writes } = await setup(t, { view: 'author', initial: [] })
+  await click('Select a class')
+  await click(one('dialog .directory-row'))
+  await click('Assign to class')
+  await click('Review')
+  handlers['/deliveries'] = () => Response.json({ ...row, ...writes[0].body, class_id: id(2) })
+  await click('Confirm delivery')
+  assert.match(text(), /not confirm/i)
+  assert.deepEqual(reads, ['/classes', path, members, path])
+  assert.ok(!dialog())
+  assert.equal(writes.length, 1)
+})
+
+for (const method of ['POST', 'PATCH']) {
+  for (const view of ['deliveries', 'gradebook', 'author']) {
+    test('P3-08 late mismatched ' + method + ' rechecks the reopened ' + view + ' once', async t => {
+      const create = method === 'POST'
+      const { api, render, handlers, data, reads, writes } = await setup(t, { view, initial: create ? [] : [row] })
+      const late = Promise.withResolvers()
+      handlers[create ? '/deliveries' : patch] = () => late.promise
+      const { class_id, revision_id, opens_at, deadline_at } = row
+      const save = create
+        ? api.createDelivery({ class_id, revision_id, opens_at, deadline_at, mode: 'AUTO' }, crypto.randomUUID())
+        : api.changeSchedule(row.id, { revision: row.revision, mode: 'AUTO', deadline_at }, row)
+      await render(false)
+      await render()
+      if (view === 'author') {
+        await click('Select a class')
+        await click(one('dialog .directory-row'))
+      } else if (view === 'deliveries') await change('input[placeholder="Title or delivery ID"]', 'tim')
+      const before = reads.filter(p => p === path).length
+      data[path] = [{ ...row, mode: 'AUTO', revision: row.revision + 1 }]
+      await act(async () => {
+        late.resolve(Response.json({ ...row, class_id: rooms[1].id }, { status: create ? 201 : 200 }))
+        await assert.rejects(save, { code: 'INVALID_RESPONSE' })
+      })
+      assert.equal(reads.filter(p => p === path).length, before + 1)
+      assert.ok(!reads.includes('/classes/' + rooms[1].id + '/deliveries'))
+      assert.equal(writes.length, 1)
+      assert.doesNotMatch(text(), /Assigned to Room|Schedule updated/)
+      if (view === 'deliveries') assert.equal(one('input[placeholder="Title or delivery ID"]').value, 'tim')
+      if (view !== 'gradebook') assert.match(text(), /AUTO/)
+    })
+  }
+}
+
+test('P3-08 an unconfirmed schedule change cannot refresh the class named in the bad response', async t => {
+  const { api, handlers, reads, writes, location } = await setup(t)
+  const late = Promise.withResolvers()
+  handlers[patch] = () => late.promise
+  const save = api.changeSchedule(row.id, { revision: row.revision, mode: 'AUTO', deadline_at: row.deadline_at }, row)
+  await click('Change class')
+  await click(all('dialog .directory-row')[1])
+  const selected = location().search
+  const before = reads.length
+  await act(async () => {
+    late.resolve(Response.json({ ...row, class_id: rooms[1].id, mode: 'AUTO', revision: row.revision + 1 }))
+    await assert.rejects(save, { code: 'INVALID_RESPONSE' })
+  })
+  assert.equal(selected, '?class=' + rooms[1].id)
+  assert.equal(location().search, selected)
+  assert.equal(reads.length, before)
+  assert.equal(writes.length, 1)
+  assert.doesNotMatch(text(), /Schedule updated/)
 })

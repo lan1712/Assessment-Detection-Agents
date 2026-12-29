@@ -249,7 +249,7 @@ for (const [method, args, valid, ...malformed] of [
   ['approveTests', [id, { test_ids: [key] }, key], { revision_id: key }, { revision_id: 'bad' }],
   ['listDeliveries', [id], [delivery], [{ ...delivery, revision: -1 }]],
   ['createDelivery', [delivery, key], delivery, { ...delivery, opens_at: '2026-02-30T00:00:00Z' }],
-  ['changeSchedule', [id, delivery], delivery, { ...delivery, deadline_at: '2026-01-01' }],
+  ['changeSchedule', [id, delivery, delivery], { ...delivery, revision: 1 }, { ...delivery, deadline_at: '2026-01-01' }],
   ['tryCode', [id, {}, key], { run_id: key }, { run_id: '' }],
   ['previewGrade', [id], preview, { ...preview, will_close: 0 }],
   ['gradeNow', [id, { revision: 0, confirm_close: true }, key], batch, { ...batch, closed_at: 'bad' }],
@@ -338,6 +338,9 @@ for (const [name, write] of Object.entries(writes)) {
   test(name + ': 403, 429, 503 and expired session never replay a write', async t => {
     const renew = t.mock.fn(async () => ({ accessToken: 'rotated' }))
     t.after(onSessionExpired('synthetic', () => assert.fail(), renew))
+    const client = createClient('synthetic')
+    let now = Date.now()
+    t.mock.method(Date, 'now', () => now)
     const statuses = [403, 429, 503, 401]
     const send = t.mock.method(globalThis, 'fetch', async () => {
       const status = statuses.shift()
@@ -345,10 +348,13 @@ for (const [name, write] of Object.entries(writes)) {
         { status, headers: { 'Retry-After': '3' } })
     })
     for (const status of [...statuses]) {
-      await assert.rejects(write(api, key), error => {
+      await assert.rejects(write(client, key), error => {
         assert.equal(error.status, status)
         assert.doesNotMatch(error.message, /private/)
-        if (status === 429) assert.equal(error.retryAfterMs, 3000)
+        if (status === 429) {
+          assert.equal(error.retryAfterMs, 3000)
+          now += error.retryAfterMs
+        }
         if (status === 401) assert.equal(error.code, 'SESSION_RENEWED')
         return true
       })
@@ -436,3 +442,84 @@ test('verification rejects unrelated, stale or incomplete success responses', as
     await assert.rejects(api.verifyTest(id, key, { version: 1 }, crypto.randomUUID()), { code: 'INVALID_RESPONSE' })
   }
 })
+
+test('invalid classroom saves never update the directory with another class or name', async t => {
+  let saved = 0
+  const off = api.onClassSaved(() => saved++)
+  t.after(off)
+  let reply
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(reply))
+  reply = { ...classroom, id: key }
+  await assert.rejects(api.editClass(id, { name: 'Demo' }), { code: 'INVALID_RESPONSE' })
+  reply = { ...classroom, name: 'Different' }
+  await assert.rejects(api.editClass(id, { name: 'Demo' }), { code: 'INVALID_RESPONSE' })
+  await assert.rejects(api.createClass({ name: 'Demo' }, key), { code: 'INVALID_RESPONSE' })
+  assert.equal(saved, 0)
+  assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('validate the original schedule and revision before notifying any classroom', async t => {
+  let changes = 0, reply
+  const rechecks = []
+  t.after(api.onScheduleChange(id, () => rechecks.push(id), 'both'))
+  t.after(api.onScheduleChange(key, () => rechecks.push(key), 'both'))
+  t.after(api.onScheduleChange(id, () => changes++))
+  t.after(api.onScheduleChange(key, () => changes++))
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply))
+  const body = { mode: delivery.mode, deadline_at: delivery.deadline_at, revision: 0 }
+  for (const bad of [{ class_id: key }, { revision_id: id }, { opens_at: delivery.deadline_at },
+    { deadline_at: delivery.opens_at }, { mode: 'MANUAL' }]) {
+    reply = { ...delivery, ...bad }
+    await assert.rejects(api.createDelivery(delivery, key), { code: 'INVALID_RESPONSE' })
+    reply = { ...reply, revision: 1 }
+    await assert.rejects(api.changeSchedule(id, body, delivery), { code: 'INVALID_RESPONSE' })
+  }
+  for (const bad of [{ id: key }, { revision: 0 }, { revision: 2 }]) {
+    reply = { ...delivery, revision: 1, ...bad }
+    await assert.rejects(api.changeSchedule(id, body, delivery), { code: 'INVALID_RESPONSE' })
+  }
+  assert.equal(changes, 0)
+  assert.deepEqual(rechecks, Array(13).fill(id))
+  reply = { ...delivery, opens_at: '2026-01-01T00:00:00.000Z', revision: 1 }
+  await api.changeSchedule(id, body, delivery)
+  assert.equal(changes, 1)
+})
+
+for (const [name, write] of [
+  ['createClass', client => client.createClass({ name: 'New class' }, key)],
+  ['editClass', client => client.editClass(id, { name: 'New name' })],
+  ['createDelivery', client => client.createDelivery(delivery, key)],
+  ['changeSchedule', client => client.changeSchedule(id,
+    { mode: delivery.mode, deadline_at: delivery.deadline_at, revision: 0 }, delivery)],
+]) {
+  test('P3-08 ' + name + ' replaces an overlapping GET once for both readers on malformed success', async t => {
+    const client = createClient('synthetic')
+    const classes = name.endsWith('Class')
+    const read = () => classes ? client.listClasses() : client.listDeliveries(id)
+    const fresh = classes ? [classroom] : [delivery]
+    const late = Promise.withResolvers()
+    const reads = []
+    let writes = 0
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      if (init.method !== 'GET') {
+        writes++
+        return Response.json({ unexpected: true })
+      }
+      reads.push({ url, signal: init.signal })
+      if (reads.length === 1) return late.promise
+      return Response.json(fresh)
+    })
+    const duplicate = t.mock.fn()
+    t.after(classes ? client.onClassesChange(duplicate) : client.onScheduleChange(id, duplicate, 'both'))
+    const first = read(), second = read()
+    await assert.rejects(write(client), { code: 'INVALID_RESPONSE' })
+    assert.equal(duplicate.mock.callCount(), 0)
+    late.resolve(Response.json([]))
+    const results = await Promise.all([first, second])
+    assert.equal(reads.length, 2)
+    assert.equal(reads[0].signal.aborted, true)
+    assert.equal(reads[1].url, reads[0].url)
+    assert.deepEqual(results, [fresh, fresh])
+    assert.equal(writes, 1)
+  })
+}

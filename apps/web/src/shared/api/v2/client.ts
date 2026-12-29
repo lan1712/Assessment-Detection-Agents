@@ -3,6 +3,8 @@ import { ApiError } from '../errors.ts'
 import { gradebookRows, jobPage, isUuid, invalid, reviewResult } from './response.ts'
 import * as decode from './resources.ts'
 import { runResult, studentAssignment, studentResult } from './student.ts'
+import { submissionHistory } from './submissionHistory.ts'
+import { retryAfter } from './retryAfter.ts'
 import { pendingReads } from './pendingReads.ts'
 import type * as V from './types.ts'
 
@@ -57,7 +59,11 @@ export function createV2Client(token: string) {
       token, method, body, signal, cache: 'no-store',
       headers: method === 'POST' ? { 'Idempotency-Key': uuid(key ?? '') } : undefined,
     })
-  const { get, invalidate, cancelReads, watch } = pendingReads((path, signal) => request(path, 'GET', undefined, signal))
+  const { get, invalidate, recheck, replacePending, cancelReads, watch } = pendingReads((path, signal) => request(path, 'GET', undefined, signal))
+  const history = submissionHistory()
+  const waits = retryAfter()
+  const studentGet = <T>(path: string, signal?: AbortSignal) =>
+    waits.run('GET ' + path, () => get<T>(path, signal), signal)
   const post = <T>(path: string, key: string, body: Record<string, unknown> | FormData) =>
     request<T>(path, 'POST', body, undefined, key)
 
@@ -70,17 +76,38 @@ export function createV2Client(token: string) {
     return result
   }
 
+  // A malformed success can arrive after the editor unmounts. Re-read only
+  // the original request's list, without publishing an unverified write.
+  const recheckInvalid = (path: string) => (cause: unknown): never => {
+    if (cause instanceof ApiError && cause.code === 'INVALID_RESPONSE') recheck(path)
+    throw cause
+  }
+
+  // The editor may have closed while the user reopened setup or details.
+  const testUpdates = new Set<(revisionId: string, test: V.TestDraft) => void>()
+  const testSaved = (id: string) => (result: V.TestWriteResponse) => {
+    replacePending(revision(id) + '/tests')
+    testUpdates.forEach(update => update(id, result.test))
+    return result
+  }
+
   // Classroom screens can apply the validated write response without reloading the roster.
   const submissions = new Set<(delivery: string) => void>()
   const classUpdates = new Set<(room: V.Classroom) => void>()
-  const classSaved = (room: V.Classroom) => {
+  const classSaved = (name: string, id?: string) => (value: unknown) => {
+    const room = decode.classroom(value)
+    if (room.name !== name.trim() || (id !== undefined && room.id !== id)) return invalid()
     invalidate('/classes')
     classUpdates.forEach(update => update(room))
     return room
   }
 
   return {
+    submissionHistory: history.catalog,
     cancelReads() {
+      history.reset()
+      waits.clear()
+      testUpdates.clear()
       classUpdates.clear()
       submissions.clear()
       cancelReads()
@@ -94,16 +121,26 @@ export function createV2Client(token: string) {
       return () => { submissions.delete(update) }
     },
     onStudentCatalogChange: (reload: () => void) => watch('/deliveries/me', reload),
-    onClassesChange: (reload: () => void) => watch('/classes', reload),
+    onClassesChange: (reload: () => void, mode: 'both' | 'unconfirmed' = 'both') =>
+      watch('/classes', reload, mode),
+    onTestsChange: (id: string, reload: () => void, update: (test: V.TestDraft) => void) => {
+      const stop = watch(revision(id) + '/tests', reload)
+      const listener = (revisionId: string, test: V.TestDraft) => {
+        if (revisionId === id) update(test)
+      }
+      testUpdates.add(listener)
+      return () => { stop(); testUpdates.delete(listener) }
+    },
     onRevisionsChange: (reload: () => void) => watch('/revisions', reload),
     onMembersChange: (room: string, reload: () => void) => watch(classroom(room) + '/members', reload),
     onGradebookChange: (id: string, reload: () => void) => watch(delivery(id) + '/gradebook', reload),
-    onScheduleChange: (room: string, reload: () => void) => watch(classroom(room) + '/deliveries', reload),
+    onScheduleChange: (room: string, reload: () => void, mode: 'confirmed' | 'both' = 'confirmed') =>
+      watch(classroom(room) + '/deliveries', reload, mode),
     listClasses: (signal?: AbortSignal) => get<V.Classroom[]>('/classes', signal).then(decode.classes),
     createClass: (body: { name: string }, key: string) =>
-      write('/classes', 'POST', body, key).then(decode.classroom).then(classSaved),
+      write('/classes', 'POST', body, key).then(classSaved(body.name)).catch(recheckInvalid('/classes')),
     editClass: (id: string, body: { name: string }) =>
-      write(classroom(id), 'PATCH', body).then(decode.classroom).then(classSaved),
+      write(classroom(id), 'PATCH', body).then(classSaved(body.name, id)).catch(recheckInvalid('/classes')),
     listMembers: (id: string, signal?: AbortSignal) => get<V.Member[]>(classroom(id) + '/members', signal).then(decode.members),
     editMembers: (id: string, body: { action: 'ADD' | 'REMOVE'; student_codes: string[] }, key: string) =>
       write(classroom(id) + '/members', 'POST', body, key).then(decode.membership).then(changed(classroom(id) + '/members')),
@@ -142,52 +179,68 @@ export function createV2Client(token: string) {
       const path = revision(id) + '/tests/' + uuid(testId)
       return exclusiveWrite(token, path, () => request(path, 'PATCH', { version, input, expected_output, visibility })
         .then(data => decode.testWrite(data, testId, version, false)))
-        .then(changed(revision(id) + '/tests'))
+        .then(testSaved(id))
     },
     verifyTest: (id: string, testId: string, { version }: V.VerifyTestRequest, key: string) => {
       const path = revision(id) + '/tests/' + uuid(testId)
       return exclusiveWrite(token, path, () => post(path + '/verify', key, { version })
         .then(data => decode.testWrite(data, testId, version, true)))
-        .then(changed(revision(id) + '/tests'))
+        .then(testSaved(id))
     },
     dropTest: (id: string, testId: string) =>
       write(revision(id) + '/tests/' + uuid(testId), 'DELETE', {}).then(decode.removal).then(changed(revision(id) + '/tests')),
     approveTests: (id: string, body: { test_ids: string[] }, key: string) =>
       write(revision(id) + '/approve', 'POST', body, key).then(decode.approval)
-        .then(changed('/revisions', revision(id), revision(id) + '/tests')),
+        // Reloading the revision remounts the test list. Don't start a second list refresh here.
+        .then(result => {
+          replacePending(revision(id) + '/tests')
+          return result
+        }).then(changed('/revisions', revision(id))),
 
     listDeliveries: (id: string, signal?: AbortSignal) => get<V.Delivery[]>(classroom(id) + '/deliveries', signal).then(decode.deliveries),
     createDelivery: (body: V.CreateDelivery, key: string) => {
       const path = classroom(body.class_id) + '/deliveries'
-      return write('/deliveries', 'POST', body, key).then(decode.delivery).then(changed(path))
+      return write('/deliveries', 'POST', body, key).then(value =>
+        decode.savedDelivery(value, body, body)).then(changed(path)).catch(recheckInvalid(path))
     },
-    changeSchedule: (id: string, body: V.Schedule & { revision: number }) =>
-      write(delivery(id) + '/schedule', 'PATCH', body).then(decode.delivery).then(row => {
-        invalidate(classroom(row.class_id) + '/deliveries', delivery(id) + '/grade-preview')
+    changeSchedule: (id: string, body: V.Schedule & { revision: number }, current: V.Delivery) => {
+      const path = classroom(current.class_id) + '/deliveries'
+      return write(delivery(id) + '/schedule', 'PATCH', body).then(value => {
+        const row = decode.savedDelivery(value, current, body)
+        if (row.id !== id || row.revision !== body.revision + 1) return invalid()
+        invalidate(path, delivery(id) + '/grade-preview')
         return row
-      }),
-    myDeliveries: (signal?: AbortSignal) => get<V.Delivery[]>('/deliveries/me', signal).then(decode.deliveries),
+      }).catch(recheckInvalid(path))
+    },
+    myDeliveries: (signal?: AbortSignal) =>
+      studentGet<V.Delivery[]>('/deliveries/me', signal).then(decode.deliveries)
+        .then(history.retain, history.rejected('list')),
+    assignmentRetryAfter: (id: string) => waits.remaining('GET ' + delivery(id)),
     openAssignment: (id: string, signal?: AbortSignal) =>
-      get<V.StudentAssignment>(delivery(id), signal).then(studentAssignment),
-    tryCode: (id: string, body: V.RunInput, key: string) =>
-      write(delivery(id) + '/runs', 'POST', body, key).then(decode.run),
+      studentGet<V.StudentAssignment>(delivery(id), signal).then(studentAssignment, history.rejected('assignment', id)),
+    tryCode: (id: string, body: V.RunInput, key: string) => {
+      const path = delivery(id) + '/runs'
+      return waits.run('POST ' + path, () => write(path, 'POST', body, key)).then(decode.run)
+    },
     runStatus: (id: string, runId: string, signal?: AbortSignal) =>
-      get<V.RunResult>(delivery(id) + '/runs/' + uuid(runId), signal).then(runResult),
+      studentGet<V.RunResult>(delivery(id) + '/runs/' + uuid(runId), signal).then(runResult),
+    submitRetryAfter: (id: string) => waits.remaining('POST ' + delivery(id) + '/submissions'),
     submit(id: string, body: V.Submission, key: string) {
       const form = new FormData()
       form.set('language', body.language)
       form.set('file', body.file)
       const path = delivery(id) + '/submissions'
-      return exclusiveWrite(token, path, () => post<V.Receipt>(path, key, form).then(decode.receipt))
+      return waits.run('POST ' + path, () =>
+        exclusiveWrite(token, path, () => post<V.Receipt>(path, key, form).then(decode.receipt)))
         .then(changed(path + '/me')).then(receipt => {
           submissions.forEach(update => update(id))
           return receipt
         })
     },
     mySubmission: (id: string, signal?: AbortSignal) =>
-      get<V.Receipt>(delivery(id) + '/submissions/me', signal).then(decode.receipt),
+      studentGet<V.Receipt>(delivery(id) + '/submissions/me', signal).then(decode.receipt, history.rejected('receipt', id)),
     myResult: (id: string, signal?: AbortSignal) =>
-      get<V.StudentResult>(delivery(id) + '/result/me', signal).then(studentResult),
+      studentGet<V.StudentResult>(delivery(id) + '/result/me', signal).then(studentResult, history.rejected('result', id)),
 
     previewGrade: (id: string, signal?: AbortSignal) => get<V.GradePreview>(delivery(id) + '/grade-preview', signal).then(decode.preview),
     gradeNow: (id: string, body: { revision: number; confirm_close: true }, key: string, room?: string, expectedCount?: number) => {
