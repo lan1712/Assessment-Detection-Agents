@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../auth/useAuth.ts'
@@ -8,6 +9,7 @@ import { joinAssignment } from './assignment.api.ts'
 import type { StudentJoinResult } from './assignment.types.ts'
 
 export function JoinAssignmentPage() {
+  const { ui } = useLanguage()
   const { mode, accessToken } = useAuth()
   const [code, setCode] = useState('')
   const [joining, setJoining] = useState(false)
@@ -16,8 +18,8 @@ export function JoinAssignmentPage() {
 
   if (mode !== 'api' || !accessToken) {
     return <>
-      <PageHeader eyebrow="Student workspace" title="Join an assignment" description="Enter the code shared by your lecturer." />
-      <FeedbackState kind="error" title="Backend sign-in required" message="Sign in with a Student account using the backend API. This page does not simulate joining an assignment." />
+      <PageHeader eyebrow={ui('Student workspace')} title={ui('Join an assignment')} description={ui('Enter the code shared by your lecturer.')} />
+      <FeedbackState kind="error" title={ui('Backend sign-in required')} message={ui('Sign in with a Student account using the backend API. This page does not simulate joining an assignment.')} />
     </>
   }
   const apiToken = accessToken
@@ -42,19 +44,19 @@ export function JoinAssignmentPage() {
   }
 
   return <>
-    <PageHeader eyebrow="Student workspace" title="Join an assignment" description="Enter the 8-character code shared by your lecturer." />
-    <Panel title="Assignment code" description="Your Student account will be added to the assignment through the backend." className="join-panel">
+    <PageHeader eyebrow={ui('Student workspace')} title={ui('Join an assignment')} description={ui('Enter the 8-character code shared by your lecturer.')} />
+    <Panel title={ui('Assignment code')} description={ui('Your Student account will be added to the assignment through the backend.')} className="join-panel">
       <form className="join-form" onSubmit={handleSubmit}>
-        <label htmlFor="assignment-code">Join code</label>
-        <input autoComplete="off" id="assignment-code" maxLength={8} onChange={event => { setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setError(null); setResult(null) }} placeholder="8-character code" value={code} />
-        <p className="field-hint">Ask your lecturer for the code shown after opening the assignment.</p>
-        {error && <p className="assignment-error" role="alert">{error}</p>}
-        <button className="button button-primary" disabled={joining || code.length !== 8} type="submit">{joining ? 'Joining…' : 'Join assignment'}</button>
+        <label htmlFor="assignment-code">{ui('Join code')}</label>
+        <input autoComplete="off" id="assignment-code" maxLength={8} onChange={event => { setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setError(null); setResult(null) }} placeholder={ui('8-character code')} value={code} />
+        <p className="field-hint">{ui('Ask your lecturer for the code shown after opening the assignment.')}</p>
+        {error && <p className="assignment-error" role="alert">{ui(error)}</p>}
+        <button className="button button-primary" disabled={joining || code.length !== 8} type="submit">{joining ? ui('Joining…') : ui('Join assignment')}</button>
       </form>
       {result && <div className="join-result" role="status">
-        <strong>{result.membership_created ? 'Assignment joined' : 'Already joined'}</strong>
+        <strong>{result.membership_created ? ui('Assignment joined') : ui('Already joined')}</strong>
         <span>{result.assignment.title}</span>
-        <Link className="button button-secondary" to="/student/assignments">View my assignments <span aria-hidden="true">→</span></Link>
+        <Link className="button button-secondary" to="/student/assignments">{ui('View my assignments')} <span aria-hidden="true">→</span></Link>
       </div>}
     </Panel>
   </>

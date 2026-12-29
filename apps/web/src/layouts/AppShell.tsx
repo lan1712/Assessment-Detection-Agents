@@ -6,20 +6,23 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { homeFor, lecturerNavigation, studentNavigation, type UserRole } from '../app/navigation.ts'
 import { useAuth } from '../features/auth/useAuth.ts'
 import { useTheme } from '../shared/hooks/useTheme.ts'
+import { LanguagePicker, useLanguage } from '../i18n/LanguageProvider.tsx'
 
 type LogoutWarning = { message: string; busy: boolean }
 export const LeaveWarning = createContext<(warning?: LogoutWarning) => void>(() => {})
 
 export function WorkspaceError({ code, role }: { code: 403 | 404; role: UserRole }) {
+  const { ui } = useLanguage()
   return <section className="panel workspace-error">
-    <p className="eyebrow">Error {code}</p>
-    <h1>{code === 403 ? 'Access denied' : 'Page not found'}</h1>
-    <p>{code === 403 ? 'Your account does not have access to this page.' : 'Check the address or return to your workspace.'}</p>
-    <Link className="button button-primary" to={homeFor(role)}>Back to overview</Link>
+    <p className="eyebrow">{ui('Error')} {code}</p>
+    <h1>{code === 403 ? ui('Access denied') : ui('Page not found')}</h1>
+    <p>{code === 403 ? ui('Your account does not have access to this page.') : ui('Check the address or return to your workspace.')}</p>
+    <Link className="button button-primary" to={homeFor(role)}>{ui('Back to overview')}</Link>
   </section>
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { ui, t } = useLanguage()
   const navigate = useNavigate()
   const { user, signOut, mode, workspace, loading, error } = useAuth()
   const { isDark, toggleTheme } = useTheme()
@@ -45,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const baseGroups: typeof lecturerNavigation = staging ? [{
     label: 'Staging v1.4',
     items: role === 'student'
-      ? [{ to: '/student/dashboard', label: 'Bài tập của tôi', icon: '▤' }]
+      ? [{ to: '/student/dashboard', label: 'Bài tập', icon: '▤' }]
       : [
           { to: '/lecturer', end: true, label: 'Lớp và đề bài', icon: '▤' },
           { to: '/lecturer/gradebook', label: 'Bảng điểm', icon: '▦' },
@@ -77,55 +80,57 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const logout = <button className="button button-secondary logout-button" disabled={loading || warning?.busy}
-    onClick={handleLogout} type="button">Log out</button>
-  const navigation = <nav aria-label="Main navigation" className="sidebar-navigation">
+    onClick={handleLogout} type="button">{t('logout')}</button>
+  const navigation = <nav aria-label={ui('Main navigation')} className="sidebar-navigation">
     {groups.map(group => <section className="nav-group" key={group.label}>
-      <h2>{group.label}</h2>
+      <h2>{ui(group.label)}</h2>
       {group.items.map(item => <NavLink className={({ isActive }) => 'nav-link' + (isActive ? ' is-active' : '')}
         end={item.end} key={item.to} to={item.to} onClick={() => drawer.current?.close()}>
-        <span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{item.label}</span>
+        <span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{ui(item.label)}</span>
       </NavLink>)}
     </section>)}
   </nav>
   return (
     <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
       {dialog}
-      <a className="skip-link button button-primary" href="#main-content">Skip to content</a>
+      <a className="skip-link button button-primary" href="#main-content">{ui('Skip to content')}</a>
       <header className="topbar">
-        <button className="menu-trigger button button-ghost" aria-label="Menu" aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
+        <button className="menu-trigger button button-ghost" aria-label={ui('Menu')} aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
           onClick={() => drawer.current?.showModal()}>
           <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M3 6h18M3 12h18M3 18h18" />
           </svg>
         </button>
-        <Link aria-label="Codentity AI home" className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
+        <Link aria-label={ui('Codentity AI home')} className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? 'Explicit mock mode' : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'API v2 · Demo' : 'Auth PoC API'}</span>
-          <button aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} className="theme-toggle" onClick={toggleTheme} type="button">
+          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? ui('Explicit mock mode') : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'API v2 · Demo' : 'Auth PoC API'}</span>
+          <LanguagePicker />
+          <button aria-label={t(isDark ? 'switchLight' : 'switchDark')} className="theme-toggle" onClick={toggleTheme} type="button">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               {isDark ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>
                 : <path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z" />}
             </svg>
-            <span className="theme-toggle-label">{isDark ? 'Light' : 'Dark'}</span>
+            <span className="theme-toggle-label">{t(isDark ? 'light' : 'dark')}</span>
           </button>
           {logout}
         </div>
       </header>
-      <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label="Workspace menu">
+      <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label={ui('Workspace menu')}>
         <div className="menu-heading"><strong>Codentity AI</strong>
-          <button type="button" onClick={() => drawer.current?.close()}>Close</button></div>
+          <button type="button" onClick={() => drawer.current?.close()}>{t('close')}</button></div>
         {navigation}
-        {error && <p role="alert">{error}</p>}
+        <LanguagePicker />
+        {error && <p role="alert">{ui(error)}</p>}
         <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>
       </dialog>
       <div className="workspace-layout">
-        <aside aria-label={`${role} navigation`} className="sidebar">
-          <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>Every code has an identity.</span></div></div>
+        <aside aria-label={ui(`${role} navigation`)} className="sidebar">
+          <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>{ui('Every code has an identity.')}</span></div></div>
           {navigation}
           <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{ui(error)}</p>}
           <LeaveWarning.Provider value={setWarning}>
             <ListNavigation key={user.id}>{children}</ListNavigation>
           </LeaveWarning.Provider>

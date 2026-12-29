@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePhoneLayout } from '../../shared/usePhoneLayout.ts'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -17,6 +18,7 @@ import '../../mocks/classes.css'
 type Props = { api: V2Client; role: UserRole }
 
 function JoinClass({ api }: Pick<Props, 'api'>) {
+  const { ui } = useLanguage()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -46,29 +48,30 @@ function JoinClass({ api }: Pick<Props, 'api'>) {
     }
   }
   return <>
-    <PageHeader eyebrow="Student workspace" title="Join class"
-      description="Use the latest code from your lecturer. Joining a class does not add past assignments." />
-    <Panel title="Class invitation" className="v2-join">
+    <PageHeader eyebrow={ui('Student workspace')} title={ui('Join class')}
+      description={ui('Use the latest code from your lecturer. Joining a class does not add past assignments.')} />
+    <Panel title={ui('Class invitation')} className="v2-join">
       <form className="class-form" aria-busy={busy} onSubmit={event => { event.preventDefault(); void join() }}>
-        <label className="field">Class code
+        <label className="field">{ui('Class code')}
           <input ref={field} required autoComplete="off" spellCheck={false} disabled={busy} value={code}
             aria-invalid={!!error} aria-describedby={error ? 'join-error' : undefined}
-            placeholder="Paste the code from your lecturer" onChange={e => {
+            placeholder={ui('Paste the code from your lecturer')} onChange={e => {
               setError('')
               setMessage('')
               setCode(e.target.value)
             }} />
         </label>
-        {error && <p id="join-error" role="alert" className="field-error">{error}</p>}
-        <button className="button button-primary" disabled={busy || !code.trim()}>{busy ? 'Joining…' : 'Join class'}</button>
-        {message && <p role="status" className="class-notice">{message}</p>}
-        <Link className="text-link" to="/student/assignments">View my assignments</Link>
+        {error && <p id="join-error" role="alert" className="field-error">{ui(error)}</p>}
+        <button className="button button-primary" disabled={busy || !code.trim()}>{busy ? ui('Joining…') : ui('Join class')}</button>
+        {message && <p role="status" className="class-notice">{ui(message)}</p>}
+        <Link className="text-link" to="/student/assignments">{ui('View my assignments')}</Link>
       </form>
     </Panel>
   </>
 }
 
 function LecturerClasses({ api }: Pick<Props, 'api'>) {
+  const { ui } = useLanguage()
   const location = useLocation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -187,34 +190,34 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
 
   const missing = !!rooms && (selected !== null || !!last) && !active
   return <div className="class-workspace">
-    <PageHeader eyebrow="Lecturer workspace" title="Classrooms"
-      description="Manage students and invite them before assigning work."
+    <PageHeader eyebrow={ui('Lecturer workspace')} title={ui('Classrooms')}
+      description={ui('Manage students and invite them before assigning work.')}
       action={detail ? <button type="button" ref={back} className="button button-secondary" onClick={() => {
         if (location.state?.fromList) navigate(-1)
         else navigate('/lecturer/classes', { replace: true })
-      }}><ClassIcon name="back" />All classes</button> :
+      }}><ClassIcon name="back" />{ui('All classes')}</button> :
         <button type="button" className="button button-secondary" disabled={!rooms || loading} onClick={() => setCreating(true)}>
-          <ClassIcon name="add" />Create class
+          <ClassIcon name="add" />{ui('Create class')}
         </button>} />
     <div className="directory-layout">
       <section className="panel directory-classes" ref={list} hidden={detail} aria-busy={loading}>
         <div className="panel-heading">
-          <h2>Your classes{rooms && ' (' + matches.length + ')'}</h2>
-          <button type="button" aria-label="Refresh classes" title="Refresh classes" className="directory-icon"
+          <h2>{ui('Your classes')}{rooms && ' (' + matches.length + ')'}</h2>
+          <button type="button" aria-label={ui('Refresh classes')} title={ui('Refresh classes')} className="directory-icon"
             disabled={loading} onClick={reload}><ClassIcon name="refresh" /></button>
         </div>
-        {missing && <p className="directory-warning" role="alert">Class no longer available.{!!rooms.length && ' Select a class.'}</p>}
-        {error ? <DirectoryMessage error title="Could not load classes"><p>{error}</p>
-          <button className="button button-secondary" onClick={reload}>Retry</button>
-        </DirectoryMessage> : !rooms ? <DirectoryMessage title="Loading classes…" /> :
-        !rooms.length ? <DirectoryMessage title="No classes yet"><p>Create a class to add students.</p></DirectoryMessage> :
+        {missing && <p className="directory-warning" role="alert">{ui('Class no longer available.')}{!!rooms.length && ' ' + ui('Select a class.')}</p>}
+        {error ? <DirectoryMessage error title={ui('Could not load classes')}><p>{ui(error)}</p>
+          <button className="button button-secondary" onClick={reload}>{ui('Retry')}</button>
+        </DirectoryMessage> : !rooms ? <DirectoryMessage title={ui('Loading classes…')} /> :
+        !rooms.length ? <DirectoryMessage title={ui('No classes yet')}><p>{ui('Create a class to add students.')}</p></DirectoryMessage> :
         <>
-          <AssignmentSearch label="Search classes" placeholder="Search classes" value={search} onChange={filter} />
-          {!matches.length ? <DirectoryMessage title="No matching classes">
-            <button className="text-link" onClick={() => filter('')}>Clear search</button>
+          <AssignmentSearch label={ui('Search classes')} placeholder={ui('Search classes')} value={search} onChange={filter} />
+          {!matches.length ? <DirectoryMessage title={ui('No matching classes')}>
+            <button className="text-link" onClick={() => filter('')}>{ui('Clear search')}</button>
           </DirectoryMessage> :
           <PagedResults page={result.page} pages={result.pages} setPage={setPage} compact={{ item: 'class', range: result.range }}>
-            <div role="group" aria-label="Class list">
+            <div role="group" aria-label={ui('Class list')}>
               {result.items.map(room => <button key={room.id} type="button" className="directory-row"
                 aria-pressed={room.id === activeId} onClick={() => pick(room.id)}>
                 <ClassLabel name={room.label} active={room.id === activeId} />
@@ -223,15 +226,15 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
           </PagedResults>}
         </>}
       </section>
-      {(!phoneLayout || detail) && <section className="panel directory-roster" aria-label="Class roster">
-        {!visible && <DirectoryMessage title="Select a class">Choose a class from the list to view its students.</DirectoryMessage>}
+      {(!phoneLayout || detail) && <section className="panel directory-roster" aria-label={ui('Class roster')}>
+        {!visible && <DirectoryMessage title={ui('Select a class')}>{ui('Choose a class from the list to view its students.')}</DirectoryMessage>}
         {active && <div className="roster-container" hidden={!visible} inert={loading}>
           <ClassRoster key={active.id} room={active} api={api} done={done} />
         </div>}
       </section>}
     </div>
     {creating && <ClassDialog api={api} action={{ kind: 'create' }} close={() => setCreating(false)} refresh={recheckClasses} done={done} />}
-    <div className="class-toast" role="status">{notice}</div>
+    <div className="class-toast" role="status">{ui(notice)}</div>
   </div>
 }
 

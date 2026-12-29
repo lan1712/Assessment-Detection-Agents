@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { createContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { forgetTab, rememberTab, restoreTab } from './tabSession.ts'
 import { workspaceMode, type V2Client } from '../../app/workspace.ts'
@@ -32,6 +33,7 @@ const mode: AuthMode = import.meta.env.VITE_AUTH_MODE === 'mock' ? 'mock' : 'api
 const workspace = workspaceMode(mode, import.meta.env)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { ui } = useLanguage()
   const [session, setSession] = useState<AuthSession | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -139,12 +141,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearStatus: () => setStatusMessage(null),
   }), [session, loading, error, statusMessage, v2])
 
-  if (restoring) return <p role="status">Checking your session…</p>
-  if (restoreFailed) return <main role="alert">Could not restore your session. <button type="button" onClick={() => {
+  if (restoring) return <p role="status">{ui('Checking your session…')}</p>
+  if (restoreFailed) return <main role="alert">{ui('Could not restore your session.')} <button type="button" onClick={() => {
     setError(null)
     setRestoring(true)
     setRestoreFailed(false)
     setRestoreAttempt(n => n + 1)
-  }}>Try again</button></main>
+  }}>{ui('Try again')}</button></main>
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

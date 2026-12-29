@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { lazy, Suspense, useEffect, useId, useRef, useState, type SetStateAction } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
@@ -20,6 +21,7 @@ const StarterEditor = lazy(() => import('./StarterEditor.tsx'))
 const ProblemEditor = lazy(() => import('../../../../shared/components/problem-editor/ProblemEditor.tsx'))
 
 export function Draft({ api, userId }: { api: V2Client; userId: string }) {
+  const { ui } = useLanguage()
   const navigate = useNavigate()
   const [store] = useState(() => tabDraft(userId))
   const [restored] = useState(store.read)
@@ -83,14 +85,14 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
     if (!template || template === rubricTemplate) return
     const apply = () => setForm(prev => ({ ...prev, rubric: template.rows.map(row => ({ ...row })) }))
     if (rubricTemplate) return apply()
-    ask({ title: 'Replace criteria?', message: 'Your edited criteria will be replaced by “' + template.label + '”.',
+    ask({ title: 'Replace criteria?', message: ui('Your edited criteria will be replaced by “') + ui(template.label) + '”.',
       action: 'Replace criteria', danger: true, accept: apply })
   }
   return <>
     {leaveDialog ?? dialog}
-    <PageHeader eyebrow="Lecturer workspace" title="Create assignment"
-      description="Set up the assignment, review its tests, then assign it to a class."
-      action={<Link className="text-link" to="/lecturer/assignments">All assignments</Link>} />
+    <PageHeader eyebrow={ui('Lecturer workspace')} title={ui('Create assignment')}
+      description={ui('Set up the assignment, review its tests, then assign it to a class.')}
+      action={<Link className="text-link" to="/lecturer/assignments">{ui('All assignments')}</Link>} />
     <SetupSteps step={step} limit={1} busy={busy} go={go} />
     <form onSubmit={event => {
       event.preventDefault()
@@ -115,8 +117,8 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
     }}>
       <fieldset className="v2-author" disabled={busy || !!savedId}>
         {dirty && <div className="problem-tools">
-          {failed ? <span role="alert" className="field-error">Draft recovery unavailable. Copy your work before leaving.</span>
-            : form === restored && <span role="status">Draft restored.</span>}
+          {failed ? <span role="alert" className="field-error">{ui('Draft recovery unavailable. Copy your work before leaving.')}</span>
+            : form === restored && <span role="status">{ui('Draft restored.')}</span>}
           <button type="button" className="text-link" onClick={() => ask({
             title: 'Discard draft?', message: 'This clears the statement, starter code and rubric from this tab.',
             action: 'Discard draft', danger: true, accept: () => {
@@ -124,26 +126,26 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
               setTooLong(false)
               resetEditors(n => n + 1)
             },
-          })}>Discard draft</button>
+          })}>{ui('Discard draft')}</button>
         </div>}
         {step === 0 ? <>
-        <Panel title="Assignment details"
+        <Panel title={ui('Assignment details')}
           action={richHtml === undefined && <button type="button" className="button button-secondary" onClick={() => {
             const apply = () => setForm({ ...form, statement: sumStatement, title: title.trim() ? title : 'Sum of two integers' })
             if (!statement.trim()) return apply()
             ask({ title: 'Replace statement?', message: 'The sum sample will replace the current problem statement.',
               action: 'Replace statement', danger: true, accept: apply })
-          }}>Use sum sample</button>}>
-          <label className="field">Title<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
+          }}>{ui('Use sum sample')}</button>}>
+          <label className="field">{ui('Title')}<input required maxLength={160} value={title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
           {richHtml === undefined ? <>
-            <label className="field">Problem statement<textarea required rows={5} maxLength={20000} value={statement}
+            <label className="field">{ui('Problem statement')}<textarea required rows={5} maxLength={20000} value={statement}
               onChange={e => setForm({ ...form, statement: e.target.value })} /></label>
             <button type="button" className="text-link" onClick={() => {
               setTooLong(false)
               setForm({ ...form, richHtml: statementHtml(statement, 'TEXT') })
-            }}>Edit with CKEditor</button>
+            }}>{ui('Edit with CKEditor')}</button>
           </> : <>
-            <Suspense fallback={<p role="status">Loading CKEditor…</p>}>
+            <Suspense fallback={<p role="status">{ui('Loading CKEditor…')}</p>}>
               <ProblemEditor value={richHtml} onChange={html => {
                 setTooLong(false)
                 setForm(prev => prev.richHtml === undefined ? prev : { ...prev, richHtml: html })
@@ -156,54 +158,54 @@ export function Draft({ api, userId }: { api: V2Client; userId: string }) {
                 if (text.length > 20000) return setTooLong(true)
                 ask({ title: 'Convert to plain text?', message: 'This replaces the original text and removes formatting. Review the text before saving.',
                   action: 'Convert text', accept: () => setForm({ ...form, statement: text, richHtml: undefined }) })
-              }}>Convert to plain text</button>
+              }}>{ui('Convert to plain text')}</button>
               <button type="button" className="text-link" onClick={() => {
                 ask({ title: 'Restore original text?', message: 'All edits made in the formatted version will be lost.',
                   action: 'Restore text', danger: true, accept: () => setForm({ ...form, richHtml: undefined }) })
-              }}>Restore original text</button>
+              }}>{ui('Restore original text')}</button>
             </div>
             {tooLong && <p id={conversionErrorId} className="field-error" role="alert">
-              Shorten the statement to 20,000 characters or fewer before converting.
+              {ui('Shorten the statement to 20,000 characters or fewer before converting.')}
             </p>}
-            <h3>Formatted preview</h3>
+            <h3>{ui('Formatted preview')}</h3>
             <ProblemPreview title={title} html={richHtml} />
           </>}
         </Panel>
-        <Panel title="Languages and starter code" description="Select code or place the cursor on a line, then allow editing. Green lines are editable. Adding or removing lines clears permissions.">
+        <Panel title={ui('Languages and starter code')} description={ui('Select code or place the cursor on a line, then allow editing. Green lines are editable. Adding or removing lines clears permissions.')}>
           <div className="v2-options">{options.map(option => {
             const { language, enabled } = option
             const label = language === 'cpp' ? 'C++' : 'Python'
             return <div key={language + generation}>
               <label><input type="checkbox" checked={enabled} onChange={e => update(language, { enabled: e.target.checked })} /> {label}</label>
-              {enabled && <Suspense fallback={<p role="status">Loading editor...</p>}>
+              {enabled && <Suspense fallback={<p role="status">{ui('Loading editor...')}</p>}>
                 <StarterEditor starter={option} busy={busy} onChange={change => update(language, change)} />
               </Suspense>}
             </div>
           })}</div>
         </Panel>
-        </> : <Panel title="Rubric" description="Up to 12 criteria, totaling 10 points.">
+        </> : <Panel title={ui('Rubric')} description={ui('Up to 12 criteria, totaling 10 points.')}>
           <div className="field">
-            <label htmlFor="rubric-template">Rubric template</label>
+            <label htmlFor="rubric-template">{ui('Rubric template')}</label>
             <select id="rubric-template" value={rubricTemplate?.id ?? ''} onChange={event => applyRubricTemplate(event.target.value)}>
-              <option value="" disabled>Custom rubric</option>
-              {rubricTemplates.map(template => <option key={template.id} value={template.id}>{template.label}</option>)}
+              <option value="" disabled>{ui('Custom rubric')}</option>
+              {rubricTemplates.map(template => <option key={template.id} value={template.id}>{ui(template.label)}</option>)}
             </select>
           </div>
           <RubricEditor rows={rubric} maxRows={12} onChange={rubric => setForm({ ...form, rubric })} />
         </Panel>}
-        {error && <p ref={errorRef} role="alert" className="field-error">{error}</p>}
-        {form.saveKey && !busy && !savedId && <p role="status">Save not confirmed. Check All assignments before editing.</p>}
+        {error && <p ref={errorRef} role="alert" className="field-error">{ui(error)}</p>}
+        {form.saveKey && !busy && !savedId && <p role="status">{ui('Save not confirmed. Check All assignments before editing.')}</p>}
         {step === 1 && richHtml !== undefined && <details className="setup-summary">
-          <summary>Student preview</summary>
+          <summary>{ui('Student preview')}</summary>
           <ProblemPreview title={title} html={richHtml} />
         </details>}
         {step === 1 && <p className="setup-note" role="status">
-          Saving locks the assignment details and rubric. Review and verify the tests before assigning to a class.
+          {ui('Saving locks the assignment details and rubric. Review and verify the tests before assigning to a class.')}
         </p>}
         <div className="setup-actions">
-          {step === 1 && <button type="button" className="button button-secondary" onClick={() => go(0)}>Back</button>}
+          {step === 1 && <button type="button" className="button button-secondary" onClick={() => go(0)}>{ui('Back')}</button>}
           <button type="submit" className="button button-primary">
-            {step === 0 ? 'Next: Rubric' : busy ? 'Saving…' : 'Save draft & continue to Test cases'}
+            {step === 0 ? ui('Next: Rubric') : busy ? ui('Saving…') : ui('Save draft & continue to Test cases')}
           </button>
         </div>
       </fieldset>

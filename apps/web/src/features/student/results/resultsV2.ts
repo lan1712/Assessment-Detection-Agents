@@ -22,7 +22,7 @@ export function resultView(result: StudentResult): View {
   return { label: 'Published', score: result.final_score, ai: result.ai_feedback, teacher: result.teacher_feedback }
 }
 
-type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; view: View; restricted?: boolean; scheduled?: boolean; terminal?: boolean; error?: string }
+type ResultRow = Pick<Delivery, 'id' | 'deadline_at'> & { title: string; fallbackTitle?: boolean; view: View; restricted?: boolean; scheduled?: boolean; terminal?: boolean; error?: string }
 export function needsPolling(row: ResultRow) {
   return !row.scheduled && !row.terminal
 }
@@ -78,14 +78,15 @@ export async function refreshResults(api: ResultReads, rows: ResultRow[], signal
 async function readRow(api: Reads, row: Delivery, signal: AbortSignal): Promise<ResultRow> {
   const { id, deadline_at } = row
   const fallback = 'Delivery ' + id.slice(-8)
-  if (row.status === 'SCHEDULED') return { id, deadline_at, title: fallback, scheduled: true, view: { label: 'Not open yet' } }
+  if (row.status === 'SCHEDULED') return { id, deadline_at, title: fallback, fallbackTitle: true, scheduled: true, view: { label: 'Not open yet' } }
   // Review 05 staging lists IDs and dates only. Never retain the statement, templates or tests.
   const assignment = api.openAssignment(id, signal).then(
-    problem => ({ title: problem.title.trim() || fallback }), (error: unknown) => ({ error }))
+    problem => ({ title: problem.title.trim() }), (error: unknown) => ({ error }))
   const [access, result] = await Promise.all([assignment, readView(api, id, signal, assignment)])
-  const projected: ResultRow = { id, deadline_at, title: 'error' in access ? fallback : access.title, ...result }
+  const title = 'error' in access ? '' : access.title
+  const projected: ResultRow = { id, deadline_at, title: title || fallback, ...(!title && { fallbackTitle: true }), ...result }
   if ('error' in access && !projected.restricted)
-    return { id, deadline_at, title: fallback, ...unavailable(access.error, true) }
+    return { id, deadline_at, title: fallback, fallbackTitle: true, ...unavailable(access.error, true) }
   return projected
 }
 

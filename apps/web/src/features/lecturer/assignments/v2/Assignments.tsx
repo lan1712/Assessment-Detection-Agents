@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
@@ -27,6 +28,7 @@ export default function Assignments({ api, create, userId }: Props & { create: b
 }
 
 function Library({ api, userId }: Props & { userId: string }) {
+  const { ui } = useLanguage()
   const [params] = useSearchParams()
   const [search, setSearch] = useState('')
   const { value, error, reload } = useList(api.listRevisions)
@@ -35,39 +37,39 @@ function Library({ api, userId }: Props & { userId: string }) {
   const match = value?.find(row => row.revision_id === id)
   const rows = value?.filter(r => normalize(r.title).includes(normalize(search)))
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title={match?.title ?? 'Assignments'}
-      action={id ? <Link className="text-link" to="/lecturer/assignments">All assignments</Link>
-        : <Link className="button button-primary" to="/lecturer/assignments/new">Create assignment</Link>} />
-    {error || (id && value && !match) ? <FeedbackState kind="error" title="Assignments unavailable"
-        message={error || 'Revision not found. Choose another revision from All assignments.'}
-        action={{ label: 'Refresh assignments', onClick: reload }} />
-      : !rows ? <FeedbackState kind="loading" title="Loading assignments" message="Checking revisions and approval status…" />
+    <PageHeader eyebrow={ui('Lecturer workspace')} title={match?.title ?? ui('Assignments')}
+      action={id ? <Link className="text-link" to="/lecturer/assignments">{ui('All assignments')}</Link>
+        : <Link className="button button-primary" to="/lecturer/assignments/new">{ui('Create assignment')}</Link>} />
+    {error || (id && value && !match) ? <FeedbackState kind="error" title={ui('Assignments unavailable')}
+        message={ui(error) || ui('Revision not found. Choose another revision from All assignments.')}
+        action={{ label: ui('Refresh assignments'), onClick: reload }} />
+      : !rows ? <FeedbackState kind="loading" title={ui('Loading assignments')} message={ui('Checking revisions and approval status…')} />
       : match ? <ReadRevision key={match.revision_id + ':' + match.approved} api={api} userId={userId} summary={match}
           latest={!value?.some(item => item.assessment_id === match.assessment_id && item.version > match.version)}
           details={params.get('view') === 'details'} reload={reload} />
-      : <Panel title="Assignment library" action={<button className="text-link" onClick={reload}>Refresh assignments</button>}>
-          <label className="field">Search assignments<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
-          {search && <button className="text-link" onClick={() => setSearch('')}>Clear search</button>}
+      : <Panel title={ui('Assignment library')} action={<button className="text-link" onClick={reload}>{ui('Refresh assignments')}</button>}>
+          <label className="field">{ui('Search assignments')}<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          {search && <button className="text-link" onClick={() => setSearch('')}>{ui('Clear search')}</button>}
           <DataTable rows={rows} getRowKey={r => r.revision_id}
-            emptyTitle={search ? 'No matches' : 'No assignments yet'} emptyMessage={search ? 'Try another title.' : 'Create a draft to get started.'}
+            emptyTitle={search ? ui('No matches') : ui('No assignments yet')} emptyMessage={search ? ui('Try another title.') : ui('Create a draft to get started.')}
             columns={[
-              { key: 'title', label: 'Title', render: r => <Link className="text-link" to={'?revision=' + r.revision_id}>{r.title}</Link> },
-              { key: 'version', label: 'Revision', render: r => 'v' + r.version + ' · ' + r.revision_id.slice(-6) },
-              { key: 'state', label: 'Tests', render: r => r.approved ? 'Approved' : 'Draft' },
-              { key: 'details', label: 'Review', render: r => <Link className="text-link"
-                to={'?revision=' + r.revision_id + '&view=details'}>View details</Link> },
+              { key: 'title', label: ui('Title'), render: r => <Link className="text-link" to={'?revision=' + r.revision_id}>{r.title}</Link> },
+              { key: 'version', label: ui('Revision'), render: r => 'v' + r.version + ' · ' + r.revision_id.slice(-6) },
+              { key: 'state', label: ui('Tests'), render: r => ui(r.approved ? 'Approved' : 'Draft') },
+              { key: 'details', label: ui('Review'), render: r => <Link className="text-link"
+                to={'?revision=' + r.revision_id + '&view=details'}>{ui('View details')}</Link> },
             ]} />
         </Panel>}
   </>
 }
 
-const testColumns: DataColumn<TestDraft>[] = [
-  { key: 'type', label: 'Visibility', render: t => t.visibility === 'PUBLIC' ? 'Visible' : 'Hidden' },
-  { key: 'input', label: 'Input', render: t => <pre>{t.input}</pre> },
-  { key: 'output', label: 'Expected output', render: t => <pre>{t.expected_output}</pre> },
-  { key: 'verified', label: 'Source / verification', render: test => <div className="verification-info">
-    <span>{sourceLabel(test)}</span>
-    {test.verified && test.verified_by && <small>Verified by {test.verified_by}</small>}
+const testColumns = (ui: (text: string) => string): DataColumn<TestDraft>[] => [
+  { key: 'type', label: ui('Visibility'), render: t => ui(t.visibility === 'PUBLIC' ? 'Visible' : 'Hidden') },
+  { key: 'input', label: ui('Input'), render: t => <pre>{t.input}</pre> },
+  { key: 'output', label: ui('Expected output'), render: t => <pre>{t.expected_output}</pre> },
+  { key: 'verified', label: ui('Source / verification'), render: test => <div className="verification-info">
+    <span>{sourceLabel(test, ui)}</span>
+    {test.verified && test.verified_by && <small>{ui('Verified by')} {test.verified_by}</small>}
     {test.verified && test.verified_at && <time dateTime={test.verified_at} title={test.verified_at}>
       {new Date(test.verified_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}
     </time>}
@@ -114,42 +116,45 @@ const revisionError = (cause: unknown) => readbackError(cause, 'revision')
 function ReadRevision({ api, summary, userId, details, latest, reload }: Props & {
   latest: boolean; summary: RevisionSummary; userId: string; details: boolean; reload: () => void
 }) {
+  const { ui } = useLanguage()
   const read = useCallback((signal: AbortSignal) => api.getRevision(summary.revision_id, signal), [api, summary.revision_id])
   const { value, error, reload: retry } = useList(read, revisionError)
-  if (error) return <FeedbackState kind="error" title="Revision unavailable" message={error}
-    action={{ label: 'Retry', onClick: retry }} />
-  if (!value) return <FeedbackState kind="loading" title="Loading revision" message="Reading the saved assignment." />
+  if (error) return <FeedbackState kind="error" title={ui('Revision unavailable')} message={ui(error)}
+    action={{ label: ui('Retry'), onClick: retry }} />
+  if (!value) return <FeedbackState kind="loading" title={ui('Loading revision')} message={ui('Reading the saved assignment.')} />
   return details ? <RevisionDetails api={api} row={value} />
     : <Revision latest={latest} api={api} userId={userId} row={value} reload={reload} />
 }
 
 function RevisionDetails({ api, row }: RevisionProps) {
+  const { ui } = useLanguage()
   const id = row.revision_id
   const { value, error, reload } = useRevisionTests(api, id)
   const rows = value?.tests ?? []
   const publicCount = rows.filter(t => t.visibility === 'PUBLIC').length
   return <>
     <div className="setup-actions">
-      <strong>Revision v{row.version} · {id.slice(-6)} · {row.approved ? 'Approved' : 'Draft'}</strong>
-      <Link className="text-link" to={'?revision=' + id}>Open assignment setup</Link>
+      <strong>{ui('Revision v')}{row.version} · {id.slice(-6)} · {row.approved ? ui('Approved') : ui('Draft')}</strong>
+      <Link className="text-link" to={'?revision=' + id}>{ui('Open assignment setup')}</Link>
     </div>
     <SavedDetails revision={row} step={3} />
-    <Panel title={row.approved ? 'Approved test cases' : 'Draft test cases'} className="setup-summary"
+    <Panel title={row.approved ? ui('Approved test cases') : ui('Draft test cases')} className="setup-summary"
       description={value && value.state !== 'PROCESSING'
         ? publicCount + ' public · ' + (rows.length - publicCount) + ' hidden' : undefined}
-      action={<button className="text-link" onClick={reload}>Refresh tests</button>}>
-      {error ? <p role="alert">{error}</p>
-        : !value || value.state === 'PROCESSING' ? <p role="status">{value ? 'Generating tests…' : 'Loading tests…'}</p>
+      action={<button className="text-link" onClick={reload}>{ui('Refresh tests')}</button>}>
+      {error ? <p role="alert">{ui(error)}</p>
+        : !value || value.state === 'PROCESSING' ? <p role="status">{value ? ui('Generating tests…') : ui('Loading tests…')}</p>
         : <>
-          {value.state === 'FAILED' && <p role="alert">Test generation failed. Showing the saved cases.</p>}
-          <DataTable rows={rows} getRowKey={t => t.id} columns={testColumns}
-            emptyTitle="No tests returned" emptyMessage="Check the test cases in assignment setup." />
+          {value.state === 'FAILED' && <p role="alert">{ui('Test generation failed. Showing the saved cases.')}</p>}
+          <DataTable rows={rows} getRowKey={t => t.id} columns={testColumns(ui)}
+            emptyTitle={ui('No tests returned')} emptyMessage={ui('Check the test cases in assignment setup.')} />
         </>}
     </Panel>
   </>
 }
 
 function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest: boolean; userId: string; reload: () => void }) {
+  const { ui } = useLanguage()
   const id = row.revision_id
   const [store] = useState(() => revisionProgress(userId, id))
   const [saved] = useState(store.read)
@@ -223,17 +228,17 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
   return <>
     {dialog}
     <SetupSteps step={step} limit={ready ? 3 : 2} busy={busy} go={go} />
-    {storageFailed && <p role="status">This tab cannot store your progress. After reloading, recheck the test selection.</p>}
-    {review && <h2 className="setup-review">Review</h2>}
+    {storageFailed && <p role="status">{ui('This tab cannot store your progress. After reloading, recheck the test selection.')}</p>}
+    {review && <h2 className="setup-review">{ui('Review')}</h2>}
     {step !== 2 && <SavedDetails revision={row} step={step} />}
-    {step >= 2 && <Panel title={(review ? 'Selected tests · v' : 'Test cases · v') + row.version + (row.approved ? ' · Approved' : ' · Draft')}
-      description={row.approved ? 'Approved tests are locked.' : review ? 'Check the selected tests before locking this revision.' : 'Select up to 10 verified tests, including at least one visible to students.'}
-      action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>Refresh tests</button>}>
-      {locked && !row.approved && <p role="alert">This revision is read-only. <button type="button"
-        className="text-link" onClick={reload}>Reload assignments</button></p>}
-      {notice && <p role="status">{notice}</p>}
+    {step >= 2 && <Panel title={(review ? ui('Selected tests · v') : ui('Test cases · v')) + row.version + ' · ' + ui(row.approved ? 'Approved' : 'Draft')}
+      description={row.approved ? ui('Approved tests are locked.') : review ? ui('Check the selected tests before locking this revision.') : ui('Select up to 10 verified tests, including at least one visible to students.')}
+      action={<button type="button" disabled={busy} className="text-link" onClick={resetTests}>{ui('Refresh tests')}</button>}>
+      {locked && !row.approved && <p role="alert">{ui('This revision is read-only.')} <button type="button"
+        className="text-link" onClick={reload}>{ui('Reload assignments')}</button></p>}
+      {notice && <p role="status">{ui(notice)}</p>}
       {editable && !review && rows.some(t => t.origin === 'GEMINI' && !t.version) &&
-        <p className="setup-note">Gemini tests without a version are read-only until the server supports verification.</p>}
+        <p className="setup-note">{ui('Gemini tests without a version are read-only until the server supports verification.')}</p>}
       <fieldset className="v2-author" disabled={busy || locked}>
         {!review && !row.approved && remaining > 0 && <ManualTests sample={support !== 'draft'}
           disabled={busy || state !== 'DONE'} save={(data, key, reset) => {
@@ -243,36 +248,36 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
               reset()
             })
           }} />}
-        {error && <p className="field-error" role="alert">{error} <button type="button" className="text-link" onClick={reload}>Refresh assignments</button></p>}
-        {tests.error ? <p role="alert">{tests.error}</p>
-          : !state || state === 'PROCESSING' ? <p role="status">{state ? 'Generating tests…' : 'Loading tests…'}</p>
+        {error && <p className="field-error" role="alert">{ui(error)} <button type="button" className="text-link" onClick={reload}>{ui('Refresh assignments')}</button></p>}
+        {tests.error ? <p role="alert">{ui(tests.error)}</p>
+          : !state || state === 'PROCESSING' ? <p role="status">{state ? ui('Generating tests…') : ui('Loading tests…')}</p>
           : <>
-            {state === 'FAILED' && <p role="alert">Test generation failed. Check the test set before generating again.</p>}
-            {(stale || (review && !ready)) && <p role="alert">The selection is no longer valid. Refresh tests and select verified cases again.</p>}
+            {state === 'FAILED' && <p role="alert">{ui('Test generation failed. Check the test set before generating again.')}</p>}
+            {(stale || (review && !ready)) && <p role="alert">{ui('The selection is no longer valid. Refresh tests and select verified cases again.')}</p>}
             {!review && !row.approved && (remaining === 0
-              ? <p role="status">Draft full. Delete a test to add more.</p>
+              ? <p role="status">{ui('Draft full. Delete a test to add more.')}</p>
               : <>
                 <div className="v2-actions">
-                  <label className="field">Number of tests<input type="number" min={1} max={remaining} required value={quantity || ''}
+                  <label className="field">{ui('Number of tests')}<input type="number" min={1} max={remaining} required value={quantity || ''}
                     onChange={e => setCount(Number(e.target.value))} /></label>
                   <button type="button" className="button button-secondary" disabled={support === 'draft' || !Number.isInteger(quantity) || quantity < 1}
-                    onClick={() => generate('Mock')}>Generate Mock tests</button>
+                    onClick={() => generate('Mock')}>{ui('Generate Mock tests')}</button>
                   <button type="button" className="button button-secondary" disabled={!statement || !Number.isInteger(quantity) || quantity < 1}
-                    onClick={() => generate('Gemini')}>Generate with Gemini</button>
+                    onClick={() => generate('Gemini')}>{ui('Generate with Gemini')}</button>
                 </div>
-                {!statement && <p>Gemini requires the saved statement. Refresh the revision.</p>}
-                {generating && <p role="status">Generating tests with {generating}…</p>}
+                {!statement && <p>{ui('Gemini requires the saved statement. Refresh the revision.')}</p>}
+                {generating && <p role="status">{ui('Generating tests with')} {ui(generating)}…</p>}
               </>)}
-            <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle="No tests yet"
-              emptyMessage={support === 'draft' ? 'Only draft proposals are available for this statement.' : 'Enter a test manually or generate tests.'}
+            <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle={ui('No tests yet')}
+              emptyMessage={support === 'draft' ? ui('Only draft proposals are available for this statement.') : ui('Enter a test manually or generate tests.')}
               columns={[
-                ...testColumns,
-                { key: 'action', label: 'Selection', render: t => row.approved ? 'Approved' : review ? 'Selected' : <div className="v2-actions">
+                ...testColumns(ui),
+                { key: 'action', label: ui('Selection'), render: t => row.approved ? ui('Approved') : review ? ui('Selected') : <div className="v2-actions">
                   <label><input type="checkbox" disabled={!t.verified || (!ids.includes(t.id) && ids.length >= 10)} checked={ids.includes(t.id)}
-                    onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> Select</label>
+                    onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> {ui('Select')}</label>
                   {editable && canEditTest(t, row.approved) &&
                     <button type="button" className="text-link" onClick={() => { clear(); notify(''); edit(t) }}>
-                      {t.verified ? 'Edit' : 'Edit / Verify'}
+                      {t.verified ? ui('Edit') : ui('Edit / Verify')}
                     </button>}
                   <button type="button" className="text-link" onClick={() => ask({
                     title: 'Delete draft test?', message: 'This test will be removed from the draft and its selection.',
@@ -280,17 +285,17 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                       await api.dropTest(id, t.id)
                       select(current => current.filter(value => value !== t.id))
                     }),
-                  })}>Delete</button>
+                  })}>{ui('Delete')}</button>
                 </div> },
               ]} />
             {!review && !row.approved && state === 'DONE' && (support !== 'draft' || verificationAvailable || verified.length > 0) && !stale && <div className="v2-actions">
               {verified.length > 0 && <button type="button" className="button button-secondary"
                 disabled={verified.length > 10 || verified.every(t => ids.includes(t.id))}
-                onClick={() => select(verified.map(t => t.id))}>Select all verified tests</button>}
-              <p role="status">{selected.length} / 10 selected · {reviewHint(rows, ids, verificationAvailable)}</p>
+                onClick={() => select(verified.map(t => t.id))}>{ui('Select all verified tests')}</button>}
+              <p role="status">{selected.length} {ui('/ 10 selected ·')} {ui(reviewHint(rows, ids, verificationAvailable))}</p>
             </div>}
             {review && !row.approved && <button type="button" className="button button-primary" disabled={!ready || state !== 'DONE'} onClick={() => ask({
-              title: 'Approve tests?', message: 'Approving the selection locks revision v' + row.version + '. You will no longer be able to edit its tests.',
+              title: 'Approve tests?', message: ui('Approving the selection locks revision v') + row.version + '. ' + ui('You will no longer be able to edit its tests.'),
               action: 'Approve tests', accept: () => void run(async () => {
                 try {
                   await api.approveTests(id, { test_ids: approvalIds(rows, ids) }, crypto.randomUUID())
@@ -301,14 +306,14 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
                 }
                 lock(true)
               }),
-            })}>Approve selected ({selected.length})</button>}
+            })}>{ui('Approve selected (')}{selected.length})</button>}
           </>}
       </fieldset>
     </Panel>}
     <div className="setup-actions">
-      {step > 0 && <button type="button" disabled={busy} className="button button-secondary" onClick={() => go(step - 1)}>Back</button>}
+      {step > 0 && <button type="button" disabled={busy} className="button button-secondary" onClick={() => go(step - 1)}>{ui('Back')}</button>}
       {!review && <button type="button" className="button button-primary" disabled={busy || (step === 2 && !ready)}
-        onClick={() => go(step + 1)}>Next: {['Rubric', 'Test cases', 'Review'][step]}</button>}
+        onClick={() => go(step + 1)}>{ui('Next:')} {ui(['Rubric', 'Test cases', 'Review'][step])}</button>}
     </div>
     {recovery && <TestRecovery changes={recovery} close={() => recover(undefined)} />}
     {editing && !review && <TestEditor key={editing.id + '-' + editing.version}

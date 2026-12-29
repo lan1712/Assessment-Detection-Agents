@@ -651,8 +651,29 @@ body:has(.workspace-menu[open]){overflow:hidden}
   .topbar .demo-label { display: flex; font-size: 11px; }
   .demo-dot { flex: none; }
 }
-@media (max-width: 520px) {
-  .topbar:has(.language-picker) .demo-label { display: none; }
+.auth-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.language-picker { position: relative; display: inline-flex; flex: none; color: var(--text); }
+.language-picker svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.language-picker select {
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  padding: 0 6px 0 32px;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.language-picker select:hover { border-color: currentColor; }
+.language-picker select:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.workspace-menu .language-picker { color: white; margin-top: 20px; width: 100%; }
+.workspace-menu .language-picker select { width: 100%; border-color: #61728b; }
+.workspace-menu .language-picker select, [data-theme="dark"] .language-picker select { color-scheme: dark; }
+@media (max-width: 760px) {
+  .topbar .language-picker { display: none; }
+  .language-picker select { min-height: 44px; }
 }
 
 .paged-results { scroll-margin-block-start: 84px; }

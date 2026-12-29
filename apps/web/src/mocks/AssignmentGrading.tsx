@@ -1,29 +1,31 @@
+import { useLanguage } from '../i18n/LanguageProvider.tsx'
 import type { PublicTest } from '../shared/api/v2/types.ts'
 import { editTest, generateTests, newTest, rubricError, totalPoints, type Authoring, type Case, type RubricRow } from './authoring.ts'
 
 export function RubricEditor({ rows, onChange, maxRows = Infinity }: {
   rows: RubricRow[]; onChange: (rows: RubricRow[]) => void; maxRows?: number
 }) {
+  const { ui } = useLanguage()
   function update(index: number, patch: Partial<RubricRow>) {
     onChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row))
   }
   const error = rubricError(rows)
   return <>
     {rows.map((row, i) => <fieldset className="assignment-form-card" key={i}>
-      <legend>Criterion {i + 1}</legend>
-      <label className="field">Key<input value={row.key} onChange={e => update(i, { key: e.target.value })} /></label>
-      <label className="field">Points<input inputMode="decimal" value={row.points} onChange={e => update(i, { points: e.target.value })} /></label>
-      <label className="field field-wide">Description<textarea rows={2} value={row.description}
+      <legend>{ui('Criterion')} {i + 1}</legend>
+      <label className="field">{ui('Key')}<input value={row.key} onChange={e => update(i, { key: e.target.value })} /></label>
+      <label className="field">{ui('Points')}<input inputMode="decimal" value={row.points} onChange={e => update(i, { points: e.target.value })} /></label>
+      <label className="field field-wide">{ui('Description')}<textarea rows={2} value={row.description}
         onChange={e => update(i, { description: e.target.value })} /></label>
       <button type="button" className="text-link" disabled={rows.length === 1}
-        onClick={() => onChange(rows.filter((_, j) => j !== i))}>Remove criterion</button>
+        onClick={() => onChange(rows.filter((_, j) => j !== i))}>{ui('Remove criterion')}</button>
     </fieldset>)}
     <div className="problem-tools">
       <button type="button" className="button button-secondary" disabled={rows.length >= maxRows} onClick={() => onChange([...rows,
-        { key: '', description: '', points: '' }])}>+ Add criterion</button>
-      <p role="status" className={'rubric-total' + (error ? '' : ' is-valid')}>Total: {(totalPoints(rows) / 100).toFixed(2)} / 10.00 points</p>
+        { key: '', description: '', points: '' }])}>{ui('+ Add criterion')}</button>
+      <p role="status" className={'rubric-total' + (error ? '' : ' is-valid')}>{ui('Total:')} {(totalPoints(rows) / 100).toFixed(2)} {ui('/ 10.00 points')}</p>
     </div>
-    {error && <p role="alert" className="field-error">{error}</p>}
+    {error && <p role="alert" className="field-error">{ui(error)}</p>}
   </>
 }
 
@@ -62,11 +64,12 @@ export function TestEditor({ tests, onChange }: { tests: Case[]; onChange: (rows
 }
 
 export function Examples({ tests }: { tests: PublicTest[] }) {
+  const { ui } = useLanguage()
   return <div className="assignment-form-list">{tests.map((test, i) =>
     <fieldset className="assignment-form-card mock-example" key={i}>
-      <legend>Test case {i + 1}{'visibility' in test && (test.visibility === 'PUBLIC' ? ' · Public' : ' · Hidden')}</legend>
-      <div>Input<pre>{test.input || '(empty)'}</pre></div>
-      <div>Expected output<pre>{test.expected_output}</pre></div>
+      <legend>{ui('Test case')} {i + 1}{'visibility' in test && (test.visibility === 'PUBLIC' ? ' ' + ui('· Public') : ' ' + ui('· Hidden'))}</legend>
+      <div>{ui('Input')}<pre>{test.input || ui('(empty)')}</pre></div>
+      <div>{ui('Expected output')}<pre>{test.expected_output}</pre></div>
     </fieldset>)}</div>
 }
 

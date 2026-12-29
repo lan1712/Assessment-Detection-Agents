@@ -6,7 +6,7 @@ import { ApiError } from '../../../shared/api/errors.ts'
 import { normalize } from '../../../shared/normalize.ts'
 import { canSubmit } from '../submissions/solution.ts'
 
-export type Entry = Delivery & { title: string; submitted?: boolean; checking?: boolean; titleVerified?: boolean; retryAt?: number }
+export type Entry = Delivery & { title: string; fallbackTitle?: boolean; submitted?: boolean; checking?: boolean; titleVerified?: boolean; retryAt?: number }
 export const filters = { all: 'All assignments', ready: 'To submit', scheduled: 'Upcoming', submitted: 'Submitted', closed: 'Closed' }
 export type Filter = keyof typeof filters
 
@@ -32,6 +32,7 @@ export function createCatalog(rows: Delivery[], now = Date.now(), history?: Subm
     return {
       ...row,
       title: title || 'Delivery ' + row.id.slice(-8),
+      ...(!title && { fallbackTitle: true }),
       titleVerified: !!title && !until,
       retryAt: until,
       checking: !until && !scheduled && (!submitted.has(row.id) || !titles.has(row.revision_id)),

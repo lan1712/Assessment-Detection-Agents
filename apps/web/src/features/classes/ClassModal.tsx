@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ClassIcon } from './ClassDirectory.tsx'
 
@@ -9,6 +10,7 @@ type Props = {
 }
 
 export function ClassModal({ title, close, busy = false, children }: Props) {
+  const { ui } = useLanguage()
   const ref = useRef<HTMLDialogElement>(null)
   const label = useId()
   useLayoutEffect(() => {
@@ -30,7 +32,7 @@ export function ClassModal({ title, close, busy = false, children }: Props) {
     onCancel={event => { event.preventDefault(); if (!busy) close() }}>
     <header>
       <h2 id={label}>{title}</h2>
-      <button type="button" disabled={busy} className="directory-icon" aria-label="Close" onClick={close}>
+      <button type="button" disabled={busy} className="directory-icon" aria-label={ui('Close')} onClick={close}>
         <ClassIcon name="close" />
       </button>
     </header>

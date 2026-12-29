@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import type { GradebookRow } from '../../../shared/api/v2/types.ts'
@@ -25,6 +26,7 @@ type Props = {
 }
 
 export function SubmissionList({ rows, base, filter, setFilter }: Props) {
+  const { ui } = useLanguage()
   const size = usePhoneLayout() ? 10 : 20
   const container = useRef<HTMLDivElement>(null)
   const { code, status, offset, review } = filter
@@ -49,41 +51,41 @@ export function SubmissionList({ rows, base, filter, setFilter }: Props) {
   }, [review, code, status, offset, start, position, setFilter])
 
   return <div ref={container} className="submission-list">
-    <Panel title={'Submissions (' + rows.length + ')'} description="Risk, proposed scores and similarity percentages are simulated.">
+    <Panel title={ui('Submissions (') + rows.length + ')'} description={ui('Risk, proposed scores and similarity percentages are simulated.')}>
       <div className="submission-tools">
-        <AssignmentSearch label="Student code" placeholder="Search by student code" value={code}
+        <AssignmentSearch label={ui('Student code')} placeholder={ui('Search by student code')} value={code}
           onChange={value => setFilter({ code: value, status, offset: 0 })} />
-        <select className="submission-status" aria-label="Submission status" value={status}
+        <select className="submission-status" aria-label={ui('Submission status')} value={status}
           onChange={e => setFilter({ code, status: e.target.value, offset: 0 })}>
-          <option value="">All statuses</option>
+          <option value="">{ui('All statuses')}</option>
           {Object.entries(statusLabel).map(([key, label]) => (key === status || statuses.has(key as GradebookRow['status'])) &&
-            <option key={key} value={key}>{label}</option>)}
+            <option key={key} value={key}>{ui(label)}</option>)}
         </select>
       </div>
       {(term || status) && <div className="submission-count">
-        <span role="status">{matches.length} of {rows.length} submissions</span>
-        <button className="text-link" type="button" onClick={() => setFilter(initialFilter)}>Clear filters</button>
+        <span role="status">{matches.length} {ui('of')} {rows.length} {ui('submissions')}</span>
+        <button className="text-link" type="button" onClick={() => setFilter(initialFilter)}>{ui('Clear filters')}</button>
       </div>}
       <PagedResults page={result.page} pages={result.pages}
         compact={{ item: 'submission', range: result.range, scrollPage: true }}
         setPage={page => setFilter({ code, status, offset: (page - 1) * size })}>
         <DataTable rows={result.items} getRowKey={r => r.submission_id}
-          emptyTitle={rows.length ? 'No matching students' : 'No submissions yet'}
-          emptyMessage={rows.length ? 'Check the student code or submission status.' : 'Refresh after a student submits.'}
+          emptyTitle={rows.length ? ui('No matching students') : ui('No submissions yet')}
+          emptyMessage={rows.length ? ui('Check the student code or submission status.') : ui('Refresh after a student submits.')}
           columns={[
-            { key: 'student', label: 'Student code', render: r => r.student_code },
-            { key: 'language', label: 'Language', render: r => r.language === 'cpp' ? 'C++' : 'Python' },
-            { key: 'status', label: 'Status', render: r => <>{statusLabel[r.status]}{r.blocker_code && <div>{r.blocker_code}</div>}</> },
-            { key: 'risk', label: 'Risk', render: r => r.risk ?? (r.reason === 'NO_PEER' ? 'No peer' : '—') },
-            { key: 'proposed', label: 'Proposed', render: r => r.proposed_score ?? '—' },
-            { key: 'review', label: 'Similarity & Viva', render: r =>
+            { key: 'student', label: ui('Student code'), render: r => r.student_code },
+            { key: 'language', label: ui('Language'), render: r => r.language === 'cpp' ? 'C++' : 'Python' },
+            { key: 'status', label: ui('Status'), render: r => <>{ui(statusLabel[r.status])}{r.blocker_code && <div>{r.blocker_code}</div>}</> },
+            { key: 'risk', label: ui('Risk'), render: r => ui(r.risk ?? (r.reason === 'NO_PEER' ? 'No peer' : '—')) },
+            { key: 'proposed', label: ui('Proposed'), render: r => r.proposed_score ?? '—' },
+            { key: 'review', label: ui('Similarity & Viva'), render: r =>
               <Link className="text-link" to={base + '&submission=' + r.submission_id}
                 state={{ fromSubmissions: base, rowIndex: start + result.items.indexOf(r) }}
-                aria-label={'Review ' + r.student_code}>
-                {r.max_similarity !== undefined ? r.max_similarity + '% · ' : ''}Review
+                aria-label={ui('Review') + ' ' + r.student_code}>
+                {r.max_similarity !== undefined ? r.max_similarity + '% · ' : ''}{ui('Review')}
               </Link> },
-            { key: 'final', label: 'Published score', render: r => r.status === 'PUBLISHED'
-              ? <>{r.final_score ?? '—'}<span className="table-subtext">{publicationLabel(r)}</span></> : '—' },
+            { key: 'final', label: ui('Published score'), render: r => r.status === 'PUBLISHED'
+              ? <>{r.final_score ?? '—'}<span className="table-subtext">{ui(publicationLabel(r) ?? '')}</span></> : '—' },
           ]} />
       </PagedResults>
     </Panel>

@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/LanguageProvider.tsx'
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter, matchPath, Link, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
@@ -48,12 +49,13 @@ function AssignmentLink({ target }: { target: 'gradebook' | 'jobs' | 'review' | 
 const Stage = lazy(()=>import('./Stage.tsx').then(m=>({default:m.Stage})))
 
 function WorkspaceRoutes() {
+  const { ui } = useLanguage()
   const { user, mode, workspace, v2 } = useAuth()
   const location = useLocation()
   if (!user) return null
   if (workspace === 'stage') {
     const denied = location.pathname.startsWith(user.role==='student'?'/lecturer':'/student')
-    return <AppShell>{denied ? <WorkspaceError role={user.role} code={403}/> : <Suspense fallback={<p>Đang tải…</p>}><Stage key={user.id}/></Suspense>}</AppShell>
+    return <AppShell>{denied ? <WorkspaceError role={user.role} code={403}/> : <Suspense fallback={<p>{ui('Loading…')}</p>}><Stage key={user.id}/></Suspense>}</AppShell>
   }
 
   if (workspace === 'v2') {
@@ -67,40 +69,40 @@ function WorkspaceRoutes() {
         : location.pathname === '/student/join' ? <Navigate replace to="/student/classes" />
         : location.pathname === '/lecturer/batch-upload' ? <Navigate replace to="/lecturer/assignments" />
         : v2 && user.role === 'student' && (location.pathname === '/student/results' || isUuid(resultId))
-          ? <Suspense fallback={<p role="status">Loading results…</p>}>
+          ? <Suspense fallback={<p role="status">{ui('Loading results…')}</p>}>
               <V2Results key={user.id + location.pathname} api={v2} id={resultId} />
             </Suspense>
         : v2 && user.role === 'student' && isUuid(deliveryId)
-          ? <Suspense fallback={<p role="status">Loading assignment…</p>}>
+          ? <Suspense fallback={<p role="status">{ui('Loading assignment…')}</p>}>
               <V2Submission userId={user.id} key={JSON.stringify([user.id, deliveryId])} api={v2} id={deliveryId} />
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs', '/lecturer/deliveries'].includes(location.pathname)
-          ? <Suspense fallback={<p role="status">Loading workspace…</p>}>
+          ? <Suspense fallback={<p role="status">{ui('Loading workspace…')}</p>}>
               <V2Gradebook key={user.id} api={v2} jobs={location.pathname.endsWith('/jobs')}
                 deliveries={location.pathname.endsWith('/deliveries')} evidence={location.pathname.endsWith('/similarity-viva')} />
             </Suspense>
         : v2 && user.role === 'lecturer' && ['/lecturer/assignments', '/lecturer/assignments/new'].includes(location.pathname)
-          ? <Suspense fallback={<p role="status">Loading assignments…</p>}>
+          ? <Suspense fallback={<p role="status">{ui('Loading assignments…')}</p>}>
               <V2Assignments key={user.id} userId={user.id} api={v2} create={location.pathname.endsWith('/new')} />
             </Suspense>
-        : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">Loading classes…</p>}>
+        : v2 && location.pathname === '/' + user.role + '/classes' ? <Suspense fallback={<p role="status">{ui('Loading classes…')}</p>}>
             <V2Classes key={user.id} api={v2} role={user.role} />
           </Suspense>
         : v2 && (location.pathname === home || (user.role === 'student' && ['/student/assignments', '/student/submit'].includes(location.pathname))) ? <V2Overview key={user.id} api={v2} role={user.role}
             view={location.pathname === '/student/submit' ? 'submit' : location.pathname === '/student/assignments' ? 'assignments' : 'overview'} />
         : <section className="panel workspace-error">
-            <h1>Not available in TV5 v2 yet</h1>
-            <p>This page is not connected to the v2 API.</p>
-            <Link className="button button-primary" to={home}>Back to overview</Link>
+            <h1>{ui('Not available in TV5 v2 yet')}</h1>
+            <p>{ui('This page is not connected to the v2 API.')}</p>
+            <Link className="button button-primary" to={home}>{ui('Back to overview')}</Link>
           </section>}
     </AppShell>
   }
 
-  const results = mode === 'mock' ? <Suspense fallback={<p role="status">Loading results...</p>}>
+  const results = mode === 'mock' ? <Suspense fallback={<p role="status">{ui('Loading results...')}</p>}>
     <LanguageWorkspace results />
   </Suspense> : <MyResultsPage />
 
-  const mockAssignments = (create = false) => <Suspense fallback={<p role="status">Loading mock assignments...</p>}>
+  const mockAssignments = (create = false) => <Suspense fallback={<p role="status">{ui('Loading mock assignments...')}</p>}>
     <LanguageWorkspace create={create} />
   </Suspense>
 
@@ -108,12 +110,12 @@ function WorkspaceRoutes() {
     <Routes>
         <Route path="/" element={<Navigate to={homeFor(user.role)} replace />} />
         {mode === 'mock' && <Route path={'/' + user.role + '/classes'} element={
-          <Suspense fallback={<p role="status">Loading classes...</p>}>
+          <Suspense fallback={<p role="status">{ui('Loading classes...')}</p>}>
             <ClassWorkspace key={user.role + ':' + user.username} actor={user} />
           </Suspense>
         } />}
         {mode === 'mock' && user.role === 'lecturer' && <Route path="/lecturer/deliveries" element={
-          <Suspense fallback={<p role="status">Loading schedule...</p>}>
+          <Suspense fallback={<p role="status">{ui('Loading schedule...')}</p>}>
             <DeliveryWorkspace key={user.username} owner={user.username.toLowerCase()} />
           </Suspense>
         } />}
@@ -143,12 +145,12 @@ function WorkspaceRoutes() {
         <Route path="/lecturer/similarity-viva" element={<RoleGuard role="lecturer"><GradebookPage key="similarity" evidence /></RoleGuard>} />
         <Route path="/lecturer/assignments/:assignmentId/submissions/:submissionId" element={
           <RoleGuard role="lecturer">
-            <Suspense fallback={<FeedbackState kind="loading" title="Loading review" message="Fetching review tools." />}>
+            <Suspense fallback={<FeedbackState kind="loading" title={ui('Loading review')} message={ui('Fetching review tools.')} />}>
               <SubmissionReviewPage />
             </Suspense>
           </RoleGuard>
         } />
-        <Route path="/lecturer/submissions/:submissionId" element={<RoleGuard role="lecturer"><Suspense fallback={<FeedbackState kind="loading" title="Loading review tools" message="Preparing the Lecturer-only review workspace." />}><SubmissionReviewPage /></Suspense></RoleGuard>} />
+        <Route path="/lecturer/submissions/:submissionId" element={<RoleGuard role="lecturer"><Suspense fallback={<FeedbackState kind="loading" title={ui('Loading review tools')} message={ui('Preparing the Lecturer-only review workspace.')} />}><SubmissionReviewPage /></Suspense></RoleGuard>} />
         <Route path="/lecturer/batch-upload" element={<RoleGuard role="lecturer"><BatchUploadPage /></RoleGuard>} />
         <Route path="/lecturer/jobs" element={<RoleGuard role="lecturer">{mode === 'mock' ? <JobMonitoringPage /> : <GradebookPage jobs />}</RoleGuard>} />
         <Route path="*" element={<WorkspaceError role={user.role} code={404} />} />

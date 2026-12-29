@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { waitForActivePage } from '../../../shared/usePageActivity.ts'
 import { useLeaveWarning } from '../../../shared/hooks/useLeaveWarning.ts'
@@ -78,6 +79,7 @@ function useSubmissionWait() {
 }
 
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
+  const { ui } = useLanguage()
   const origin = studentList(useLocation().state)
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const submissionWait = useSubmissionWait()
@@ -131,22 +133,22 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
   return <>
     <StudentListBack origin={origin} />
     {error ? <>
-        <FeedbackState kind="error" title="Assignment unavailable" message={message || error}
-          action={message ? undefined : { label: 'Refresh', onClick: () => retry({ revision: snapshot?.revision }) }} />
-        <Link className="text-link" to="/student/results">My results</Link>
+        <FeedbackState kind="error" title={ui('Assignment unavailable')} message={ui(message || error)}
+          action={message ? undefined : { label: ui('Refresh'), onClick: () => retry({ revision: snapshot?.revision }) }} />
+        <Link className="text-link" to="/student/results">{ui('My results')}</Link>
       </>
-      : !data ? <FeedbackState kind="loading" title="Opening assignment" message="Checking submission status…" />
-      : changed ? <FeedbackState kind="empty" title="Assignment changed"
-          message="Copy your previous edits now. Opening the updated assignment will discard this copy."
-          action={{ label: 'Open updated assignment', onClick: () => setSnapshot(undefined) }} />
+      : !data ? <FeedbackState kind="loading" title={ui('Opening assignment')} message={ui('Checking submission status…')} />
+      : changed ? <FeedbackState kind="empty" title={ui('Assignment changed')}
+          message={ui('Copy your previous edits now. Opening the updated assignment will discard this copy.')}
+          action={{ label: ui('Open updated assignment'), onClick: () => setSnapshot(undefined) }} />
       : <>
-        <PageHeader title={data.problem.title} description={'Due ' + formatDateTime(data.row.deadline_at)} />
+        <PageHeader title={data.problem.title} description={ui('Due') + ' ' + formatDateTime(data.row.deadline_at)} />
         <div className="solution-workspace">
-          <Panel title="Problem statement" className="submit-panel">
+          <Panel title={ui('Problem statement')} className="submit-panel">
             <ProblemViewer value={data.problem.statement} format={data.problem.format} />
-            {!!data.problem.public_tests.length && <><h3>Public test cases</h3><Examples tests={data.problem.public_tests} /></>}
+            {!!data.problem.public_tests.length && <><h3>{ui('Public test cases')}</h3><Examples tests={data.problem.public_tests} /></>}
           </Panel>
-          <Panel title="Your solution" className="submit-panel">
+          <Panel title={ui('Your solution')} className="submit-panel">
             {data.receipt ? <>
               <SubmissionReceipt receipt={data.receipt} id={id} notSent={data.notSent} origin={origin} />
               {current && Object.keys(current.edits).length > 0 &&
@@ -173,16 +175,18 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
 function SubmissionReceipt({ receipt, id, notSent, origin }: {
   receipt: Receipt; id: string; notSent?: boolean; origin?: StudentList
 }) {
+  const { ui } = useLanguage()
   return <div role="status" className="mock-example">
-    <h3>{notSent ? 'Already submitted' : 'Submission received'}</h3>
-    {notSent && <p>Your current solution was not sent. This receipt is for the earlier submission.</p>}
+    <h3>{notSent ? ui('Already submitted') : ui('Submission received')}</h3>
+    {notSent && <p>{ui('Your current solution was not sent. This receipt is for the earlier submission.')}</p>}
     <p>{receipt.submission_id}</p>
     <p>{labels[receipt.language]} - <time dateTime={receipt.accepted_at}>{formatDateTime(receipt.accepted_at)}</time></p>
-    <Link className="text-link" state={origin} to={'/student/assignments/' + id + '/result'}>View result</Link>
+    <Link className="text-link" state={origin} to={'/student/assignments/' + id + '/result'}>{ui('View result')}</Link>
   </div>
 }
 
 function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: LanguageConfig[] }) {
+  const { ui } = useLanguage()
   const available = (languages?.map(item => item.language) ?? supportedLanguages).filter(lang => draft.edits[lang])
   const [selected, select] = useState<string>(draft.language)
   const language = available.find(lang => lang === selected) ?? available[0]
@@ -212,10 +216,10 @@ function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: Language
 
   return <div className="solution-tools solution-recovery">
     {leaveDialog}
-    <p>{config ? 'Your local draft may differ from the submitted code.' : 'Only the editable parts you changed are shown. Without starter code, this copy may be incomplete.'}
-      {' '}Copy your code before leaving or reloading this page.</p>
+    <p>{config ? ui('Your local draft may differ from the submitted code.') : ui('Only the editable parts you changed are shown. Without starter code, this copy may be incomplete.')}
+      {' '}{ui('Copy your code before leaving or reloading this page.')}</p>
     <div className="solution-actions">
-      {available.length > 1 && <label className="field">Draft language
+      {available.length > 1 && <label className="field">{ui('Draft language')}
         <select value={language} onChange={event => {
           select(event.target.value)
           setFeedback('')
@@ -223,10 +227,10 @@ function DraftCopy({ draft, languages }: { draft: Snapshot; languages?: Language
           {available.map(lang => <option key={lang} value={lang}>{labels[lang]}</option>)}
         </select>
       </label>}
-      <button type="button" className="button button-secondary" onClick={copy}>Copy code</button>
-      <span role="status">{feedback}</span>
+      <button type="button" className="button button-secondary" onClick={copy}>{ui('Copy code')}</button>
+      <span role="status">{ui(feedback)}</span>
     </div>
-    <label className="field">Local draft ({labels[language]})
+    <label className="field">{ui('Local draft (')}{labels[language]})
       <textarea key={language} ref={area} readOnly rows={10} wrap="off" spellCheck={false} value={code} />
     </label>
   </div>
@@ -238,6 +242,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   finish: (receipt: Receipt, unsent?: Snapshot) => void
   userId: string; api: V2Client; data: Loaded; snapshot?: Snapshot; refresh: (current: Snapshot) => void
 }) {
+  const { ui } = useLanguage()
   const { limit, message: waitMessage, readMessage } = submissionWait
   const [store] = useState(() => solutionDrafts(userId, row))
   const [initial] = useState(() => snapshot
@@ -270,7 +275,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   const [drafts, setDrafts] = useState(initial.edits)
   const edits = drafts[language] ?? {}
   const [input, setInput] = useState('2 3')
-  const [output, setOutput] = useState('')
+  const [output, setOutput] = useState<string>()
   const [tests, setTests] = useState('')
   const workspace = useRef<HTMLDivElement>(null)
   const [expanded, expand] = useState(false)
@@ -300,7 +305,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
 
   function clear() {
     setError('')
-    setOutput('')
+    setOutput(undefined)
     setTests('')
     setInvalidUpload(false)
   }
@@ -335,7 +340,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   async function perform(action: 'RUN_CODE' | 'RUN_TEST' | 'SUBMIT') {
     if (active.current || busy || uncertain || invalidUpload || (action === 'SUBMIT' && waitMessage)) return
     setError('')
-    if (action === 'RUN_CODE') setOutput('')
+    if (action === 'RUN_CODE') setOutput(undefined)
     if (action === 'RUN_TEST') setTests('')
     let source_code: string
     try {
@@ -387,7 +392,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError(runErrors.get(result.error_code ?? '') ?? 'Run failed.')
         if (result.status === 'DONE') {
-          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output || 'No output.')
+          if (action === 'RUN_CODE' && result.output !== undefined) return setOutput(result.output)
           if (action === 'RUN_TEST' && result.passed !== undefined)
             return setTests('Passed ' + result.passed + '/' + result.total + ' (' + percentage(result.passed, result.total) + ')')
           return setError('Unexpected run result.')
@@ -420,7 +425,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   }
 
   const languageSelector = (
-    <label className="field">Language <select aria-label="Language" value={index} onChange={event => {
+    <label className="field">{ui('Language')} <select aria-label={ui('Language')} value={index} onChange={event => {
       clear()
       const next = Number(event.target.value)
       store.select(problem.languages[next].language)
@@ -430,89 +435,89 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     </select></label>
   )
   try { sections(config) } catch {
-    return <>{leaveDialog}{languageSelector}<p role="alert">Invalid editable lines. Ask your lecturer to check the template.</p></>
+    return <>{leaveDialog}{languageSelector}<p role="alert">{ui('Invalid editable lines. Ask your lecturer to check the template.')}</p></>
   }
   if (uncertain || (!open && !busy)) return <div className="solution-tools">
     {leaveDialog}
-    {warning && <p role="alert">{warning}</p>}
-    <p role="status">{uncertain ? 'Submission not confirmed. Check the server before trying again.' : 'Submissions closed.'}</p>
+    {warning && <p role="alert">{ui(warning)}</p>}
+    <p role="status">{uncertain ? ui('Submission not confirmed. Check the server before trying again.') : ui('Submissions closed.')}</p>
     <div className="solution-actions">
       {languageSelector}
-      <button className="button button-secondary" disabled={!!readMessage} onClick={() => refresh(capture())}>Check status</button>
+      <button className="button button-secondary" disabled={!!readMessage} onClick={() => refresh(capture())}>{ui('Check status')}</button>
     </div>
-    {readMessage && <p role="status">{readMessage}</p>}
-    <label className="field">Read-only solution
+    {readMessage && <p role="status">{ui(readMessage)}</p>}
+    <label className="field">{ui('Read-only solution')}
       <textarea readOnly rows={14} wrap="off" spellCheck={false} value={assemble(sections(config), edits)} />
     </label>
-    {failed && <p role="alert">A draft could not be saved in this tab. Copy your code before leaving.</p>}
+    {failed && <p role="alert">{ui('A draft could not be saved in this tab. Copy your code before leaving.')}</p>}
   </div>
   return <div className="solution-tools" ref={workspace}>
     {leaveDialog}
     <div className="solution-actions">
-      <span className="solution-mode">Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.</span>
+      <span className="solution-mode">{ui('Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.')}</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
           else await workspace.current!.requestFullscreen()
         } catch { setError('Full screen is unavailable in this browser.') }
-      }}>{expanded ? 'Exit full screen' : 'Full screen'}</button>
+      }}>{expanded ? ui('Exit full screen') : ui('Full screen')}</button>
     </div>
     <fieldset className="mock-fields" disabled={!!busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="solution-actions">
         {languageSelector}
-        <button className="button button-secondary" onClick={() => setConfirm('reset')}>Reset code</button>
+        <button className="button button-secondary" onClick={() => setConfirm('reset')}>{ui('Reset code')}</button>
         {options.map(({ index, edits }) => (
           <button key={index} className="button button-secondary" onClick={() => update(edits)}>
-            Load sample {String.fromCharCode(65 + index)}
+            {ui('Load sample')} {String.fromCharCode(65 + index)}
           </button>
         ))}
-        {sampleHint && <p role="status">{sampleHint}</p>}
-        <label className="button button-secondary solution-import">Load file
-          <input type="file" aria-label="Load file into editor (UTF-8, up to 256 KiB)" accept={extension(config)} onChange={event => {
+        {sampleHint && <p role="status">{ui(sampleHint)}</p>}
+        <label className="button button-secondary solution-import">{ui('Load file')}
+          <input type="file" aria-label={ui('Load file into editor (UTF-8, up to 256 KiB)')} accept={extension(config)} onChange={event => {
             const file = event.target.files?.[0]
             event.target.value = ''
             if (file) void upload(file)
           }} />
         </label>
       </div>
-      {invalidUpload && <button className="button button-secondary" onClick={clear}>Keep previous code</button>}
-      {failed && <p role="alert" className="field-error">A draft could not be saved in this tab. Copy your code before leaving.</p>}
+      {invalidUpload && <button className="button button-secondary" onClick={clear}>{ui('Keep previous code')}</button>}
+      {failed && <p role="alert" className="field-error">{ui('A draft could not be saved in this tab. Copy your code before leaving.')}</p>}
       {!submitting && drafts[language] && !unsaved[language] && <p role="status" className="solution-mode">
-        {restored.has(language) ? 'Draft restored from this tab.' : 'Draft saved in this tab.'} Not submitted.
+        {restored.has(language) ? ui('Draft restored from this tab.') : ui('Draft saved in this tab.')} {ui('Not submitted.')}
       </p>}
-      <Suspense fallback={<p role="status">Loading code editor...</p>}>
+      <Suspense fallback={<p role="status">{ui('Loading code editor...')}</p>}>
         <SolutionEditor key={language} config={config} edits={edits} onChange={update} busy={!!busy} />
       </Suspense>
       <div className="solution-console">
-        <label className="field">Standard input <input maxLength={64} value={input} onChange={event => {
-          setInput(event.target.value); setOutput(''); setError('')
+        <label className="field">{ui('Standard input')} <input maxLength={64} value={input} onChange={event => {
+          setInput(event.target.value); setOutput(undefined); setError('')
         }} /></label>
-        <div>Standard output<pre aria-live="polite">{output || 'Run code to see output.'}</pre></div>
-        <div>Public test results<pre aria-live="polite">{tests || 'No tests run yet.'}</pre></div>
+        <div>{ui('Standard output')}<pre aria-live="polite">{output === undefined ? ui('Run code to see output.') : output || ui('No output.')}</pre></div>
+        <div>{ui('Public test results')}<pre aria-live="polite">{ui(tests) || ui('No tests run yet.')}</pre></div>
       </div>
       <div className="solution-actions">
-        <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>Run code</button>
-        <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_TEST')}>Run public tests</button>
-        <button className="button button-primary" disabled={invalidUpload || !!waitMessage} onClick={() => setConfirm('submit')}>Submit solution</button>
+        <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_CODE')}>{ui('Run code')}</button>
+        <button className="button button-secondary" disabled={invalidUpload} onClick={() => perform('RUN_TEST')}>{ui('Run public tests')}</button>
+        <button className="button button-primary" disabled={invalidUpload || !!waitMessage} onClick={() => setConfirm('submit')}>{ui('Submit solution')}</button>
       </div>
     </fieldset>
-    {confirm && <ClassModal title={confirm === 'submit' ? 'Submit solution?' : 'Reset code?'} close={() => setConfirm(undefined)}>
+    {confirm && <ClassModal title={confirm === 'submit' ? ui('Submit solution?') : ui('Reset code?')} close={() => setConfirm(undefined)}>
       <strong>{problem.title} · {deliveryCode(row.id)}</strong>
       <p className="class-info solution-confirm">{confirm === 'submit'
-        ? 'Submit this ' + labels[language] + ' solution? You cannot replace it after submission.'
-        : 'Discard your changes to the ' + labels[language] + ' draft? This cannot be undone.'}</p>
+        ? ui('Submit this') + ' ' + labels[language] + ' ' + ui('solution? You cannot replace it after submission.')
+        : ui('Discard your changes to the {language} draft? This cannot be undone.').replace('{language}', labels[language])}</p>
       <div className="class-dialog-actions">
-        <button type="button" data-initial className="button button-secondary" onClick={() => setConfirm(undefined)}>Cancel</button>
+        <button type="button" data-initial className="button button-secondary" onClick={() => setConfirm(undefined)}>{ui('Cancel')}</button>
         <button type="button" className={'button ' + (confirm === 'submit' ? 'button-primary' : 'class-danger')}
           onClick={() => {
             setConfirm(undefined)
             if (confirm === 'submit') void perform('SUBMIT')
             else update({})
-          }}>{confirm === 'submit' ? 'Confirm submission' : 'Reset draft'}</button>
+          }}>{confirm === 'submit' ? ui('Confirm submission') : ui('Reset draft')}</button>
       </div>
     </ClassModal>}
-    {error && <p role="alert" className="field-error">{error}</p>}
-    {waitMessage && <p role="status">{waitMessage}</p>}
-    {busy && <p className="page-description" role="status">{busy}</p>}
+    {error && <p role="alert" className="field-error">{ui(error)}</p>}
+    {waitMessage && <p role="status">{ui(waitMessage)}</p>}
+    {busy && <p className="page-description" role="status">{ui(busy)}</p>}
   </div>
 }

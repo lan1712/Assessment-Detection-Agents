@@ -1,3 +1,4 @@
+import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
@@ -27,6 +28,7 @@ type Props = { api: V2Client }
 type ReviewHistory = { history: Map<string, SubmissionFilter> }
 
 export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props & { evidence: boolean; jobs: boolean; deliveries: boolean }) {
+  const { ui } = useLanguage()
   const [params, navigate] = useSearchParams()
   const view = deliveries ? 'deliveries' : jobs ? 'jobs' : evidence ? 'similarity-viva' : 'gradebook'
   const { value, error, reload } = useSelectorList(api.listClasses, view)
@@ -36,15 +38,15 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
   const missingClass = params.has('submission') && !params.get('class')
   const room = missingClass ? undefined : params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
   return <>
-    <PageHeader eyebrow="Lecturer workspace" title={deliveries ? 'Class deliveries' : jobs ? 'Job monitoring' : evidence ? 'Similarity & Viva' : 'Gradebook'}
-      description={deliveries ? 'Schedule approved assignments and manage deadlines in your local time.'
-        : jobs ? 'A completed job does not mean a grade is published.' : evidence ? 'Select a submission to compare code and review sample questions.' : 'Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.'}
-      action={<Link className="text-link" to="/lecturer/assignments">Assignments</Link>} />
-    <Panel title="Select class">
-      {missingClass && <p role="alert">Incomplete review link. Select a class and assignment.</p>}
-      {error ? <FeedbackState kind="error" title="Classes unavailable" message={error} action={{ label: 'Retry', onClick: reload }} />
-        : !value ? <FeedbackState kind="loading" title="Loading classes" message="Checking your class list…" />
-        : !value.length ? <Link className="text-link" to="/lecturer/classes">Create a class first</Link>
+    <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : jobs ? ui('Job monitoring') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
+      description={deliveries ? ui('Schedule approved assignments and manage deadlines in your local time.')
+        : jobs ? ui('A completed job does not mean a grade is published.') : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
+      action={<Link className="text-link" to="/lecturer/assignments">{ui('Assignments')}</Link>} />
+    <Panel title={ui('Select class')}>
+      {missingClass && <p role="alert">{ui('Incomplete review link. Select a class and assignment.')}</p>}
+      {error ? <FeedbackState kind="error" title={ui('Classes unavailable')} message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} />
+        : !value ? <FeedbackState kind="loading" title={ui('Loading classes')} message={ui('Checking your class list…')} />
+        : !value.length ? <Link className="text-link" to="/lecturer/classes">{ui('Create a class first')}</Link>
         : <ClassPicker rooms={value} current={params.get('class') ?? room?.id}
             onSelect={id => navigate({ class: id })} />}
     </Panel>
@@ -82,17 +84,19 @@ function useSchedule(api: V2Client, room: string, view: string) {
 type Selector = ReturnType<typeof useSchedule>
 
 function ScheduleSelector({ api, room, view, history }: Props & ReviewHistory & { room: Classroom; view: string }) {
+  const { ui } = useLanguage()
   const selection = useSchedule(api, room.id, view)
   const { revisions } = selection
   return <>
-    {revisions.error && <p role="alert">Assignment titles unavailable. {revisions.error}{' '}
-      <button type="button" className="text-link" onClick={revisions.reload}>Retry titles</button></p>}
+    {revisions.error && <p role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
+      <button type="button" className="text-link" onClick={revisions.reload}>{ui('Retry titles')}</button></p>}
     {view === 'deliveries' ? <ClassSchedule key={room.id} api={api} room={room} selection={selection} />
       : <Deliveries history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
   </>
 }
 
 function ClassSchedule({ api, room, selection }: Props & { room: Classroom; selection: Selector }) {
+  const { ui } = useLanguage()
   const { value, error, reload, revisions } = selection
   const [filter, setFilter] = useState({ query: '', page: 1 })
   const [revision, setRevision] = useState('')
@@ -116,10 +120,10 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
       setNotice('The schedule or assignment list changed. Review it before continuing.')
     }
   }, [revision, selected, editing, current])
-  const receipt = notice && <p className="delivery-notice" role="status">{notice}</p>
-  if (error) return <>{receipt}<FeedbackState kind="error" title="Could not load the delivery schedule"
-    message={error} action={{ label: 'Retry', onClick: reload }} /></>
-  if (!value) return <>{receipt}<p role="status">Loading deliveries…</p></>
+  const receipt = notice && <p className="delivery-notice" role="status">{ui(notice)}</p>
+  if (error) return <>{receipt}<FeedbackState kind="error" title={ui('Could not load the delivery schedule')}
+    message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} /></>
+  if (!value) return <>{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
   const { rows, approved } = value
   return <>
     {receipt}
@@ -133,7 +137,7 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
         setFilter({ query: '', page: 1 })
         reset('Assigned to ' + room.name + '.')
       }} />}
-    {current && <ClassModal title="Edit schedule" busy={action.busy} close={() => reset()}>
+    {current && <ClassModal title={ui('Edit schedule')} busy={action.busy} close={() => reset()}>
       <Controls key={current.id} api={api} row={current} refresh={reset} action={action}
         title={current.title + ' · ' + deliveryCode(current.id)} />
     </ClassModal>}
@@ -141,6 +145,7 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
 }
 
 function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHistory & { room: string; jobs: boolean; selection: Selector }) {
+  const { ui } = useLanguage()
   const [params, navigate] = useSearchParams()
   const { value: scheduleData, error, reload } = selection
   const value = scheduleData?.rows
@@ -166,43 +171,43 @@ function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHisto
     if (row && !params.has('delivery')) navigate({ class: room, delivery: row.id }, { replace: true })
   }, [row, room, params, navigate])
   const receipt = notice && notice.id === params.get('delivery') && notice.submission === submission &&
-    <p role="status">{notice.message}</p>
-  if (error) return <>{receipt}<p role="alert">{error} <button className="text-link" onClick={reload}>Retry</button></p></>
-  if (!value) return <>{receipt}<p role="status">Loading deliveries…</p></>
+    <p role="status">{ui(notice.message)}</p>
+  if (error) return <>{receipt}<p role="alert">{ui(error)} <button className="text-link" onClick={reload}>{ui('Retry')}</button></p></>
+  if (!value) return <>{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
   const matches = filterDeliveries(value, query)
   const selectedOutsideFilter = row && !matches.includes(row)
   return <>
-    <Panel title="Assignment delivery" action={<button className="button button-secondary" onClick={() => {
+    <Panel title={ui('Assignment delivery')} action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
-    }}>{jobs ? 'Refresh deliveries' : 'Refresh gradebook'}</button>}>
-      {missingDelivery && <p role="alert" className="field-error">Incomplete review link. Select an assignment.</p>}
-      {!missingDelivery && params.has('delivery') && !row && <p role="alert" className="field-error">Delivery no longer available. Select another assignment.</p>}
-      {!value.length ? <p>No assignments have been delivered to this class.{' '}
-        <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>Assign to this class</Link></p>
+    }}>{jobs ? ui('Refresh deliveries') : ui('Refresh gradebook')}</button>}>
+      {missingDelivery && <p role="alert" className="field-error">{ui('Incomplete review link. Select an assignment.')}</p>}
+      {!missingDelivery && params.has('delivery') && !row && <p role="alert" className="field-error">{ui('Delivery no longer available. Select another assignment.')}</p>}
+      {!value.length ? <p>{ui('No assignments have been delivered to this class.')}{' '}
+        <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>{ui('Assign to this class')}</Link></p>
         : <>
           <div className="v2-options">
-            <label className="field">Search assignments
-              <input type="search" placeholder="Title or delivery ID" value={query}
+            <label className="field">{ui('Search assignments')}
+              <input type="search" placeholder={ui('Title or delivery ID')} value={query}
                 onChange={e => setQuery(e.target.value)} />
             </label>
-            <label className="field">Assignment<select aria-label="Assignment" value={row?.id ?? ''}
+            <label className="field">{ui('Assignment')}<select aria-label={ui('Assignment')} value={row?.id ?? ''}
               onChange={e => {
                 setNotice(undefined)
                 setQuery('')
                 navigate({ class: room, delivery: e.target.value })
               }}>
-              {!row && <option disabled value="">Select an available delivery</option>}
-              {selectedOutsideFilter && <option disabled value={row.id}>Current: {row.title} · {deliveryCode(row.id)}</option>}
+              {!row && <option disabled value="">{ui('Select an available delivery')}</option>}
+              {selectedOutsideFilter && <option disabled value={row.id}>{ui('Current:')} {row.title} · {deliveryCode(row.id)}</option>}
               {matches.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {deliveryCode(d.id)}</option>)}
             </select></label>
           </div>
           {query && <div className="v2-actions">
-            <span role="status">{matches.length ? matches.length + ' of ' + value.length + ' assignments' : 'No matching assignments.'}
-              {selectedOutsideFilter && ' The current assignment is still displayed below.'}</span>
-            <button type="button" className="text-link" onClick={() => setQuery('')}>Clear search</button>
+            <span role="status">{matches.length ? matches.length + ' of ' + value.length + ' assignments' : ui('No matching assignments.')}
+              {selectedOutsideFilter && ' ' + ui('The current assignment is still displayed below.')}</span>
+            <button type="button" className="text-link" onClick={() => setQuery('')}>{ui('Clear search')}</button>
           </div>}
         </>}
-      {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{notice.message}</p>}
+      {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{ui(notice.message)}</p>}
     </Panel>
     {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
     {row && !jobs && <Board api={api} key={row.id} row={row} filter={filter} setFilter={setFilter}
@@ -218,6 +223,7 @@ type BoardProps = Props & { row: Delivery; refresh: (message: string, recover?: 
 function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
   filter: SubmissionFilter; setFilter: (next: SubmissionFilter) => void
 }) {
+  const { ui } = useLanguage()
   const [params] = useSearchParams()
   const { state } = useLocation()
   const navigate = useNavigate()
@@ -260,10 +266,10 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
       backLink.current?.scrollIntoView({ block: 'start' })
     }
   }, [reviewing, ready, state])
-  if (!data && activity === 'offline') return <p role="status">Offline. The gradebook will refresh when you reconnect.</p>
-  if (error || (!data && paused)) return <FeedbackState kind="error" title="Gradebook unavailable" message={error || blocked}
-    action={{ label: 'Try again', onClick: reload }} />
-  if (!data) return <FeedbackState kind="loading" title="Loading submissions" message="Checking the latest grading status…" />
+  if (!data && activity === 'offline') return <p role="status">{ui('Offline. The gradebook will refresh when you reconnect.')}</p>
+  if (error || (!data && paused)) return <FeedbackState kind="error" title={ui('Gradebook unavailable')} message={ui(error) || ui(blocked)}
+    action={{ label: ui('Try again'), onClick: reload }} />
+  if (!data) return <FeedbackState kind="loading" title={ui('Loading submissions')} message={ui('Checking the latest grading status…')} />
   const { rows, progress } = data
   const base = '?class=' + row.class_id + '&delivery=' + row.id
   if (params.has('submission')) {
@@ -274,23 +280,23 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
         if (state?.fromSubmissions !== base || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         navigate(-1)
-      }}>Back to submissions</Link>
-      {message && (!blocked || polling) && <p role="status">{message}</p>}
+      }}>{ui('Back to submissions')}</Link>
+      {message && (!blocked || polling) && <p role="status">{ui(message)}</p>}
       {confirming && confirming !== decisionKey && <p role="alert">
-        This submission changed. Review the latest evidence before confirming again.
+        {ui('This submission changed. Review the latest evidence before confirming again.')}
       </p>}
       {selected ? <V2Review key={decisionKey}
         api={api} delivery={row.id} row={selected} rows={rows} beginDecision={beginDecision}
         guard={{ ...guard, confirming: open => setConfirming(open ? decisionKey : undefined) }} />
-        : <p role="alert">Submission not found in this delivery.</p>}
+        : <p role="alert">{ui('Submission not found in this delivery.')}</p>}
     </>
   }
   return <>
-    {progress ? <Panel title="Grading progress" action={<Link className="text-link" to={'/lecturer/jobs' + base}>View jobs</Link>} description={'Closed ' + formatDateTime(progress.batch.closed_at)}>
-      <p role="status"><strong>{progress.status.replaceAll('_', ' ')}</strong> · {progress.batch.accepted_count} accepted · {progress.published} published · {progress.blocked} blocked</p>
-      {paused && <p role="status">Automatic updates paused. Refresh the gradebook to check progress.</p>}
+    {progress ? <Panel title={ui('Grading progress')} action={<Link className="text-link" to={'/lecturer/jobs' + base}>{ui('View jobs')}</Link>} description={ui('Closed') + ' ' + formatDateTime(progress.batch.closed_at)}>
+      <p role="status"><strong>{ui(progress.status.replaceAll('_', ' '))}</strong> · {progress.batch.accepted_count} {ui('accepted ·')} {progress.published} {ui('published ·')} {progress.blocked} {ui('blocked')}</p>
+      {paused && <p role="status">{ui('Automatic updates paused. Refresh the gradebook to check progress.')}</p>}
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&
-        <p>Scores waiting for the deadline are not visible to students. Refresh after the deadline.</p>}
+        <p>{ui('Scores waiting for the deadline are not visible to students. Refresh after the deadline.')}</p>}
     </Panel> : <Controls api={api} row={row} refresh={refresh} rows={rows} guard={guard} />}
     <SubmissionList rows={rows} base={base} filter={filter} setFilter={setFilter} />
   </>
@@ -310,6 +316,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
   guard?: GradebookGuard
   rows?: GradebookRow[]; title?: string; action?: ReturnType<typeof useAction>
 }) {
+  const { ui } = useLanguage()
   const ownAction = useAction()
   const action = sharedAction ?? ownAction
   const mounted = useRef(false)
@@ -386,30 +393,30 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
     }
   }
 
-  return <Panel title={title ?? 'Grading schedule'} description={row.status + ' · ' + row.mode + ' · Due ' + formatDateTime(row.deadline_at)}>
+  return <Panel title={title ?? ui('Grading schedule')} description={ui(row.status) + ' · ' + ui(row.mode) + ' ' + ui('· Due') + ' ' + formatDateTime(row.deadline_at)}>
     <fieldset className="v2-author" disabled={((action.busy || checking) && !preview) || locked}>
       {canEdit(row) && !preview && <div className="v2-options">
-        <label className="field">Deadline (local time)<input type="datetime-local" step="1" value={deadline}
+        <label className="field">{ui('Deadline (local time)')}<input type="datetime-local" step="1" value={deadline}
           onChange={e => { action.clear(); setDeadline(e.target.value) }} /></label>
-        <label className="field">Grading mode<select aria-label="Grading mode" value={mode}
+        <label className="field">{ui('Grading mode')}<select aria-label={ui('Grading mode')} value={mode}
           onChange={e => { action.clear(); setMode(e.target.value as Schedule['mode']) }}>
-          <option value="AUTO">Automatic at deadline</option><option value="MANUAL">Manual</option>
+          <option value="AUTO">{ui('Automatic at deadline')}</option><option value="MANUAL">{ui('Manual')}</option>
         </select></label>
       </div>}
-      {preview && !guard?.warning && count !== undefined ? <ClassModal title="Start grading?" busy={writing} close={() => setRequest(undefined)}>
+      {preview && !guard?.warning && count !== undefined ? <ClassModal title={ui('Start grading?')} busy={writing} close={() => setRequest(undefined)}>
         <div className="grade-confirm">
           <strong>{preview.title} · {preview.class_name}</strong>
-          <p>{preview.received} of {preview.eligible} students submitted. Confirming closes submissions immediately for the entire class. This cannot be undone.</p>
-          {blocked && !writing && <p role="status">{blocked}</p>}
+          <p>{preview.received} {ui('of')} {preview.eligible} {ui('students submitted. Confirming closes submissions immediately for the entire class. This cannot be undone.')}</p>
+          {blocked && !writing && <p role="status">{ui(blocked)}</p>}
           <div className="class-dialog-actions">
-            <button type="button" data-initial className="button button-secondary" disabled={locked} onClick={() => setRequest(undefined)}>Cancel</button>
+            <button type="button" data-initial className="button button-secondary" disabled={locked} onClick={() => setRequest(undefined)}>{ui('Cancel')}</button>
             <button type="button" className="button button-primary" disabled={locked || changed || !!blocked} onClick={() => action.run(async () => {
               if (changed || blocked || !guard?.canWrite()) return
               const body = confirmBody(row, preview, count)
               await mutate(async () => {
                 await api.gradeNow(row.id, body, crypto.randomUUID(), row.class_id, preview.received)
               }, 'Grading batch accepted.')
-            })}>Confirm and close submissions</button>
+            })}>{ui('Confirm and close submissions')}</button>
           </div>
         </div>
       </ClassModal> : <div className="v2-actions">
@@ -419,21 +426,21 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
           await mutate(async () => {
             await api.changeSchedule(row.id, { revision: row.revision, deadline_at, mode }, row)
           }, 'Schedule updated.', true)
-        })}>Save schedule</button>}
+        })}>{ui('Save schedule')}</button>}
         {count !== undefined && <button className="button button-primary" disabled={!!blocked || !canGrade(row, count) || changed}
           onClick={() => {
             if (changed || blocked || !guard?.canWrite()) return
             action.clear()
             setPreviewError('')
             setRequest({})
-          }}>Grade Now</button>}
-        {count === undefined && <button type="button" className="button button-secondary" onClick={() => refresh('')}>Cancel</button>}
-        {count !== undefined && changed && <span>Save the schedule or refresh before grading.</span>}
+          }}>{ui('Grade Now')}</button>}
+        {count === undefined && <button type="button" className="button button-secondary" onClick={() => refresh('')}>{ui('Cancel')}</button>}
+        {count !== undefined && changed && <span>{ui('Save the schedule or refresh before grading.')}</span>}
       </div>}
     </fieldset>
-    {!preview && blocked && <p role="status">{blocked}</p>}
-    {previewError && <p role="alert" className="field-error">{previewError}</p>}
-    {action.busy && <p role="status">Checking delivery…</p>}
-    {(guard?.warning || action.error) && <p role="alert" className="field-error">{guard?.warning || action.error}</p>}
+    {!preview && blocked && <p role="status">{ui(blocked)}</p>}
+    {previewError && <p role="alert" className="field-error">{ui(previewError)}</p>}
+    {action.busy && <p role="status">{ui('Checking delivery…')}</p>}
+    {(guard?.warning || action.error) && <p role="alert" className="field-error">{ui(guard?.warning || action.error)}</p>}
   </Panel>
 }

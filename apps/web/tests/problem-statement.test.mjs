@@ -5,7 +5,15 @@ import { JSDOM } from 'jsdom'
 const dom = new JSDOM('')
 globalThis.window = dom.window
 globalThis.document = dom.window.document
-const { statementHtml, statementText, outline } = await import('../src/shared/components/problem-editor/statement.ts')
+const { statementHtml, statementText, outline, vietnameseOutline } = await import('../src/shared/components/problem-editor/statement.ts')
+
+test('the Vietnamese statement template preserves example input and output in the preview', () => {
+  const preview = document.createElement('div')
+  preview.innerHTML = statementHtml(vietnameseOutline, 'HTML')
+  assert.deepEqual([...preview.querySelectorAll('th')].map(cell => cell.textContent), ['Đầu vào', 'Đầu ra'])
+  assert.deepEqual([...preview.querySelectorAll('td')].map(cell => cell.textContent), ['2 3', '5'])
+  assert.match(outline, /<h2>Description<\/h2>/)
+})
 
 test('AC03: Rubric restores the formatted draft and saves current HTML, never stale input', async t => {
   const { tabDraft, blankDraft, draftStatement } = await import('../src/features/lecturer/assignments/v2/tabDraft.ts')
