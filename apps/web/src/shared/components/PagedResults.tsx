@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { createContext, useContext, useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useLocation } from 'react-router'
 
@@ -22,6 +23,7 @@ type Props = {
 }
 
 export function PagedResults({ page, pages, setPage, children, compact, more, loading }: Props) {
+  const { ui } = useLanguage()
   const shared = useContext(Pending)
   // Two independently scrolling directories must never consume each other's focus.
   const local = useRef<Intent | null>(null)
@@ -72,21 +74,21 @@ export function PagedResults({ page, pages, setPage, children, compact, more, lo
   }
 
   return <>
-    <div ref={results} id={id} className="paged-results" role="group" aria-label={label} tabIndex={-1} onClickCapture={remember}>
+    <div ref={results} id={id} className="paged-results" role="group" aria-label={ui(label)} tabIndex={-1} onClickCapture={remember}>
       {children}
     </div>
-    {pages > 1 && compact && <nav className="directory-pagination" aria-label={compact.item + ' pages'}>
-      <span role="status">{compact.range}</span>
-      <button type="button" aria-label={'Previous ' + compact.item + ' page'} aria-controls={id}
+    {pages > 1 && compact && <nav className="directory-pagination" aria-label={ui(compact.item + ' pages')}>
+      <span role="status">{ui(compact.range)}</span>
+      <button type="button" aria-label={ui('Previous ' + compact.item + ' page')} aria-controls={id}
         disabled={page <= 1} onClick={() => move(page - 1)}><PageArrow previous /></button>
       <span>{page} / {pages}</span>
-      <button type="button" aria-label={'Next ' + compact.item + ' page'} aria-controls={id}
+      <button type="button" aria-label={ui('Next ' + compact.item + ' page')} aria-controls={id}
         disabled={page >= pages} onClick={() => move(page + 1)}><PageArrow /></button>
     </nav>}
-    {pages > 1 && !compact && <nav className="list-pagination" aria-label="Assignment pages">
-      <button className="button button-secondary" type="button" aria-controls={id} disabled={page <= 1} onClick={() => move(page - 1)}>Previous</button>
-      <span aria-live="polite" aria-atomic="true">{label}</span>
-      <button className="button button-secondary" type="button" aria-controls={id} disabled={page >= pages} onClick={() => move(page + 1)}>Next</button>
+    {pages > 1 && !compact && <nav className="list-pagination" aria-label={ui('Assignment pages')}>
+      <button className="button button-secondary" type="button" aria-controls={id} disabled={page <= 1} onClick={() => move(page - 1)}>{ui('Previous')}</button>
+      <span aria-live="polite" aria-atomic="true">{ui(label)}</span>
+      <button className="button button-secondary" type="button" aria-controls={id} disabled={page >= pages} onClick={() => move(page + 1)}>{ui('Next')}</button>
     </nav>}
   </>
 }

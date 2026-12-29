@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
 import './confirmation.css'
@@ -12,6 +13,7 @@ type Question = {
 }
 
 export function Confirmation({ title, message, action, danger, preview, accept, cancel }: Question & { cancel: () => void }) {
+  const { ui } = useLanguage()
   const ref = useRef<HTMLDialogElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const decided = useRef(false)
@@ -36,13 +38,13 @@ export function Confirmation({ title, message, action, danger, preview, accept, 
 
   return <dialog className="confirmation" ref={ref} aria-labelledby={heading} aria-describedby={description}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); decide(cancel) }}>
-    <h2 id={heading}>{title}</h2>
-    <p id={description}>{message}</p>
+    <h2 id={heading}>{ui(title)}</h2>
+    <p id={description}>{ui(message)}</p>
     {preview && <pre tabIndex={0}>{preview}</pre>}
     <div className="confirmation-actions">
-      <button type="button" ref={cancelButton} className="button button-secondary" onClick={() => decide(cancel)}>Cancel</button>
+      <button type="button" ref={cancelButton} className="button button-secondary" onClick={() => decide(cancel)}>{ui('Cancel')}</button>
       <button type="button" className={'button ' + (danger ? 'button-danger' : 'button-primary')}
-        onClick={() => decide(accept)}>{action}</button>
+        onClick={() => decide(accept)}>{ui(action)}</button>
     </div>
   </dialog>
 }

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { V2Client } from '../../app/workspace.ts'
@@ -26,6 +27,7 @@ const submitLabels = {
 }
 
 export function ClassDialog({ api, action, close, refresh, done }: Props) {
+  const { ui } = useLanguage()
   const { key } = useLocation()
   const openedAt = useRef(key)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -38,7 +40,7 @@ export function ClassDialog({ api, action, close, refresh, done }: Props) {
   const [invite, setInvite] = useState('')
   const [copy, setCopy] = useState('')
   const room = action.kind === 'create' ? undefined : action.room
-  const title = mode === 'options' ? room?.label : titles[mode]
+  const title = mode === 'options' ? room?.label : ui(titles[mode])
   const rename = mode === 'rename'
 
   useLayoutEffect(() => {
@@ -109,51 +111,51 @@ export function ClassDialog({ api, action, close, refresh, done }: Props) {
     onCancel={event => { event.preventDefault(); if (!locked.current) close() }}>
     <form onSubmit={submit} noValidate aria-busy={pending}>
       <header><h2 id="class-dialog-title">{title}</h2>
-        <button className="directory-icon" type="button" aria-label="Close" onClick={close} disabled={pending}><ClassIcon name="close" /></button>
+        <button className="directory-icon" type="button" aria-label={ui('Close')} onClick={close} disabled={pending}><ClassIcon name="close" /></button>
       </header>
       {mode === 'options' && room && <div className="class-options">
-        <button type="button" data-first onClick={() => show('rename')}>Rename class<ClassIcon name="right" /></button>
+        <button type="button" data-first onClick={() => show('rename')}>{ui('Rename class')}<ClassIcon name="right" /></button>
         <button type="button" onClick={() => show('invite')}>
-          <span>Generate code<small>Valid for 24 hours</small></span><ClassIcon name="right" />
+          <span>{ui('Generate code')}<small>{ui('Valid for 24 hours')}</small></span><ClassIcon name="right" />
         </button>
-        <button type="button" onClick={() => { close(); refresh() }}>Refresh roster<ClassIcon name="refresh" /></button>
-        <Link to={'/lecturer/deliveries?class=' + room.id}>Class deliveries<ClassIcon name="right" /></Link>
-        <Link to={'/lecturer/gradebook?class=' + room.id}>Gradebook<ClassIcon name="right" /></Link>
+        <button type="button" onClick={() => { close(); refresh() }}>{ui('Refresh roster')}<ClassIcon name="refresh" /></button>
+        <Link to={'/lecturer/deliveries?class=' + room.id}>{ui('Class deliveries')}<ClassIcon name="right" /></Link>
+        <Link to={'/lecturer/gradebook?class=' + room.id}>{ui('Gradebook')}<ClassIcon name="right" /></Link>
       </div>}
       {(mode === 'create' || rename) && <>
-        <label className="field">Class name
-          <input required value={name} autoComplete="off" placeholder="e.g. Algorithms 01" disabled={pending}
+        <label className="field">{ui('Class name')}
+          <input required value={name} autoComplete="off" placeholder={ui('e.g. Algorithms 01')} disabled={pending}
             aria-invalid={!!error || name.trim().length > 160} aria-describedby="class-hint class-error"
             onChange={e => { setName(e.target.value); setError('') }} />
         </label>
-        <p id="class-hint">Up to 160 characters.</p>
+        <p id="class-hint">{ui('Up to 160 characters.')}</p>
       </>}
       {mode === 'add' && <>
         <strong>{room?.label}</strong>
-        <label className="field">Student codes
+        <label className="field">{ui('Student codes')}
           <textarea autoComplete="off" required rows={4} value={codes} placeholder="SV101, SV102"
             aria-invalid={!!error} aria-describedby="class-hint class-error" disabled={pending}
             onChange={e => { setCodes(e.target.value); setError('') }} />
         </label>
-        <p id="class-hint">Enter up to 40 different codes, up to 40 characters each. Separate them with commas, semicolons, spaces or new lines.</p>
-        <p className="class-info">Joining a class does not add past assignments.</p>
+        <p id="class-hint">{ui('Enter up to 40 different codes, up to 40 characters each. Separate them with commas, semicolons, spaces or new lines.')}</p>
+        <p className="class-info">{ui('Joining a class does not add past assignments.')}</p>
       </>}
-      {mode === 'invite' && <p className="class-info warning">A new code for <strong>{room?.label}</strong> replaces the previous code immediately. It expires in 24 hours.</p>}
+      {mode === 'invite' && <p className="class-info warning">{ui('A new code for')} <strong>{room?.label}</strong> {ui('replaces the previous code immediately. It expires in 24 hours.')}</p>}
       {mode === 'code' && <>
-        <label className="field">{room?.label}<input aria-label="Class code" readOnly value={invite} onFocus={e => e.target.select()} /></label>
-        <p>Valid for 24 hours. Copy this code before closing.</p>
-        <div className="class-dialog-actions"><span role="status">{copy}</span>
-          <button type="button" className="button button-primary" onClick={copyCode}>Copy code</button></div>
+        <label className="field">{room?.label}<input aria-label={ui('Class code')} readOnly value={invite} onFocus={e => e.target.select()} /></label>
+        <p>{ui('Valid for 24 hours. Copy this code before closing.')}</p>
+        <div className="class-dialog-actions"><span role="status">{ui(copy)}</span>
+          <button type="button" className="button button-primary" onClick={copyCode}>{ui('Copy code')}</button></div>
       </>}
       {action.kind === 'remove' && <>
         <p className="class-info"><strong>{action.member.display_name}</strong> · {action.member.student_code}<br />{action.room.label}</p>
-        <p>Removing this student will not change existing deliveries.</p>
+        <p>{ui('Removing this student will not change existing deliveries.')}</p>
       </>}
-      <p id="class-error" role="alert">{error}</p>
+      <p id="class-error" role="alert">{ui(error)}</p>
       {mode !== 'options' && mode !== 'code' && <div className="class-dialog-actions">
-        <button data-first type="button" className="button button-secondary" onClick={close} disabled={pending}>Cancel</button>
+        <button data-first type="button" className="button button-secondary" onClick={close} disabled={pending}>{ui('Cancel')}</button>
         <button type="submit" className={'button ' + (mode === 'remove' ? 'class-danger' : 'button-primary')}
-          disabled={pending || (rename && name.trim() === room?.name)}>{pending ? 'Saving…' : submitLabels[mode]}</button>
+          disabled={pending || (rename && name.trim() === room?.name)}>{pending ? ui('Saving…') : ui(submitLabels[mode])}</button>
       </div>}
     </form>
   </dialog>

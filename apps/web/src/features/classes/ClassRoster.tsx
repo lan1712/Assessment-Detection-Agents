@@ -1,3 +1,4 @@
+import { useLanguage } from '../../i18n/LanguageProvider.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { V2Client } from '../../app/workspace.ts'
 import type { Classroom, Member } from '../../shared/api/v2/types.ts'
@@ -18,6 +19,7 @@ function initials(name: string) {
 }
 
 export function ClassRoster({ room, api, done }: Props) {
+  const { ui } = useLanguage()
   const [members, setMembers] = useState<Member[]>()
   const [error, setError] = useState('')
   const [version, refresh] = useState(0)
@@ -70,37 +72,37 @@ export function ClassRoster({ room, api, done }: Props) {
       <div>
         <div className="directory-title">
           <h2>{room.label}</h2>
-          <button type="button" className="directory-icon" aria-label={'Class options for ' + room.label}
-            title="Class options" onClick={() => setAction({ kind: 'options', room })}><ClassIcon name="more" /></button>
+          <button type="button" className="directory-icon" aria-label={ui('Class options for') + ' ' + room.label}
+            title={ui('Class options')} onClick={() => setAction({ kind: 'options', room })}><ClassIcon name="more" /></button>
         </div>
-        <p>{members ? members.length + (members.length === 1 ? ' student' : ' students') : 'Class roster'}</p>
+        <p>{members ? members.length + ' ' + ui(members.length === 1 ? 'student' : 'students') : ui('Class roster')}</p>
       </div>
       <button type="button" className="button button-primary" disabled={!members}
-        onClick={() => setAction({ kind: 'add', room })}><ClassIcon name="student" />Add students</button>
+        onClick={() => setAction({ kind: 'add', room })}><ClassIcon name="student" />{ui('Add students')}</button>
     </div>
-    {error ? <DirectoryMessage error title="Could not load students"><p>{error}</p>
-      <button className="button button-secondary" onClick={reload}>Retry</button>
-    </DirectoryMessage> : !members ? <DirectoryMessage title="Loading students…">Checking the class roster.</DirectoryMessage>
-    : members.length === 0 ? <DirectoryMessage title="No students yet">
-      <p>Add students by code or invite them with a class code.</p>
-      <button className="button button-secondary" onClick={() => setAction({ kind: 'invite', room })}>Generate code</button>
+    {error ? <DirectoryMessage error title={ui('Could not load students')}><p>{ui(error)}</p>
+      <button className="button button-secondary" onClick={reload}>{ui('Retry')}</button>
+    </DirectoryMessage> : !members ? <DirectoryMessage title={ui('Loading students…')}>{ui('Checking the class roster.')}</DirectoryMessage>
+    : members.length === 0 ? <DirectoryMessage title={ui('No students yet')}>
+      <p>{ui('Add students by code or invite them with a class code.')}</p>
+      <button className="button button-secondary" onClick={() => setAction({ kind: 'invite', room })}>{ui('Generate code')}</button>
     </DirectoryMessage> : <>
-      <AssignmentSearch label="Search by name or student code" placeholder="Search by name or student code"
+      <AssignmentSearch label={ui('Search by name or student code')} placeholder={ui('Search by name or student code')}
         value={search} onChange={filter} />
-      {!matches.length ? <DirectoryMessage title="No matching students">
-        <button className="text-link" onClick={() => filter('')}>Clear search</button>
+      {!matches.length ? <DirectoryMessage title={ui('No matching students')}>
+        <button className="text-link" onClick={() => filter('')}>{ui('Clear search')}</button>
       </DirectoryMessage> :
       <PagedResults page={result.page} pages={result.pages} setPage={setPage} compact={{ item: 'student', range: result.range }}>
-        <table className="directory-table" aria-label="Students">
-          <thead><tr><th scope="col">Name</th><th scope="col">Student code</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+        <table className="directory-table" aria-label={ui('Students')}>
+          <thead><tr><th scope="col">{ui('Name')}</th><th scope="col">{ui('Student code')}</th><th scope="col"><span className="sr-only">{ui('Actions')}</span></th></tr></thead>
           <tbody>{result.items.map(member => <tr key={member.student_id}>
             <td><span className="roster-person">
               <span className={'roster-initial tone-' + member.tone} aria-hidden="true">{initials(member.display_name)}</span>
               {member.display_name}
             </span></td>
             <td>{member.student_code}</td>
-            <td><button type="button" className="directory-icon" aria-label={'Remove ' + member.student_code}
-              title="Remove student" onClick={() => setAction({ kind: 'remove', room, member })}><ClassIcon name="more" /></button></td>
+            <td><button type="button" className="directory-icon" aria-label={ui('Remove') + ' ' + member.student_code}
+              title={ui('Remove student')} onClick={() => setAction({ kind: 'remove', room, member })}><ClassIcon name="more" /></button></td>
           </tr>)}</tbody>
         </table>
       </PagedResults>}
