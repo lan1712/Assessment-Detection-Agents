@@ -1,0 +1,72 @@
+# Synthetic PR validation; intentionally read-only and deployment-free.
+name: Codentity PR CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codentity-pr-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-validation:
+    name: Synthetic validation (local only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUN_HTTP_INTEGRATION: '0'
+      VITE_AUTH_MODE: api
+      VITE_API_BASE_URL: /
+      VITE_TV5_V2: '1'
+      VITE_STAGE_AUTH: '0'
+    steps:
+      # Pull request event checks the integration/merge ref, not the live deployment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Record revision and toolchain
+        run: |
+          git rev-parse HEAD
+          node --version
+          npm --version
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Frontend tests including explicit nested readback
+        working-directory: apps/web
+        run: |
+          export REVIEW05_DIR="$(realpath ../../docs/v1.4/review05)"
+          node --test --test-concurrency=1 tests/*.test.mjs tests/integration/readback.test.mjs
+      - name: Worker staging tests (synthetic, no remote D1)
+        run: |
+          export REVIEW05_DIR="$(realpath docs/v1.4/review05)"
+          node --test --test-concurrency=1 apps/backend/staging/*.test.mjs
+      - name: Generate local Prisma client (no database connection or migration)
+        env:
+          DATABASE_URL: mysql://synthetic:synthetic@127.0.0.1:3308/synthetic
+        run: npm run prisma:generate --workspace=apps/backend
+      - name: Backend unit and local integration tests
+        run: npm test --workspace=apps/backend
+      - name: Frontend typecheck and builds
+        run: |
+          npm run build:cloudflare --workspace=apps/web
+          npm run build:cloudflare-production --workspace=apps/web
+      - name: Backend typecheck and build
+        run: |
+          npm run typecheck --workspace=apps/backend
+          npm run build --workspace=apps/backend
+      - name: Evidence scope
+        if: always()
+        run: |
+          echo 'Synthetic local validation only. No production deploy, remote D1, live AI or native Judge.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Gated external-service tests may be skipped; inspect test output before acceptance.' >> "$GITHUB_STEP_SUMMARY"
