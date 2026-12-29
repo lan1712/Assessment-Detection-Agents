@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createWorker } from './worker.mjs'
 import { setup, revisionFixture, schedule } from './v14-test-support.mjs'
 import { samples, statement } from '../../../contracts/staging-samples.mjs'
 
-async function fixture(t) {
+async function fixture(t, problemStatement = statement) {
   const s = setup()
   t.after(s.close)
   const revision = revisionFixture(s, { approved: false })
-  s.db.prepare('UPDATE revisions SET statement=? WHERE id=?').run(statement, revision)
+  s.db.prepare('UPDATE revisions SET statement=? WHERE id=?').run(problemStatement, revision)
   s.db.prepare('INSERT INTO languages VALUES (?,?,?,?,?)').run(revision, 'python', 'SYNTHETIC', '', '[]')
   s.db.prepare("UPDATE languages SET template='' WHERE revision_id=?").run(revision)
   const add = s.db.prepare('INSERT INTO tests VALUES (?,?,?,?,?,?,?,?,?)')
@@ -230,7 +231,7 @@ for (const scenario of [
 
 test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit', async t => {
   const { s, worker, headers, url } = await fixture(t)
-  const delivery = s.db.prepare('SELECT id, revision_id FROM deliveries').get()
+  const delivery = s.db.prepare('SELECT id, revision_id, class_id FROM deliveries').get()
   const source = samples.python[1]
   const { hash } = await import('./core.mjs')
   const session = {
@@ -241,6 +242,8 @@ test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit
   let calls = 0
   const env = {
     DB: s.DB, QA114_RUN_TEST_SESSION: session, JUDGE_API_KEY: 'general', JUDGE_QA114_RUN_TEST_KEY: 'scoped',
+    IDE_JUDGE_API_KEY: 'candidate',
+    IDE_JUDGE_PRIVATE: { fetch() { assert.fail('QA114 must use the original Judge') } },
     JUDGE_PRIVATE: { async fetch(_url, init) {
       assert.equal(init.headers['X-Internal-API-Key'], 'scoped')
       calls++
@@ -262,6 +265,7 @@ test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit
   session.delivery_id = crypto.randomUUID()
   await rejected(post(), 'RUN_TEST_SCOPE_DENIED')
   session.delivery_id = delivery.id
+  env.IDE_RUN_CLASS_ID = delivery.class_id
   session.revision_id = crypto.randomUUID()
   await rejected(post(), 'RUN_TEST_SCOPE_DENIED')
   session.revision_id = delivery.revision_id
@@ -283,4 +287,96 @@ test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit
   s.advance(117)
   await rejected(post(), 'RUN_TEST_SESSION_EXPIRED')
   assert.equal(calls, 20)
+})
+
+for (const deferred of [false, true]) test('IDE queue runs two students in order and deduplicates clicks (' +
+  (deferred ? 'async Judge' : 'sync Judge') + ')', async t => {
+  const { s, worker, headers, url, before, totals } = await fixture(t, 'New synthetic IDE exercise')
+  s.db.exec(readFileSync(new URL('./migrations/0004-ide-run-queue.sql', import.meta.url), 'utf8'))
+  const delivery = s.db.prepare('SELECT class_id FROM deliveries').get()
+  const calls = []
+  const lookups = []
+  let completeFirst
+  let entered
+  const started = new Promise(resolve => { entered = resolve })
+  const env = {
+    DB: s.DB, IDE_RUN_CLASS_ID: delivery.class_id,
+    JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114', IDE_JUDGE_API_KEY: 'candidate',
+    JUDGE_PRIVATE: { fetch() { assert.fail('Legacy Judge must not be called by the IDE queue') } },
+    IDE_JUDGE_PRIVATE: { async fetch(_url, init) {
+      assert.equal(init.headers['X-Internal-API-Key'], 'candidate')
+      if (init.method === 'GET') {
+        lookups.push(_url.split('/').at(-1))
+        return Response.json({ run_id: lookups.at(-1), mode: 'RUN_CODE', status: 'DONE', output: 'alice\n' })
+      }
+      calls.push(JSON.parse(init.body))
+      const { run_id, mode, test_cases } = calls.at(-1)
+      if (mode === 'RUN_CODE') {
+        entered()
+        await new Promise(resolve => { completeFirst = resolve })
+        if (deferred) return Response.json({ run_id, mode, status: 'PROCESSING' }, { status: 202 })
+        return Response.json({ run_id, mode, status: 'DONE', output: 'alice\n' })
+      }
+      assert.deepEqual(test_cases.map(test => test.input), ['1', '2 3'])
+      return Response.json({ run_id, mode, status: 'DONE', passed: 2, total: 2,
+        test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) })
+    } },
+  }
+  const work = []
+  const call = (actor, suffix = '', body, key = crypto.randomUUID()) => worker.fetch(
+    new Request(url + suffix, {
+      method: body ? 'POST' : 'GET',
+      headers: { ...headers, Authorization: 'Bearer ' + s.people[actor].token, 'Idempotency-Key': key },
+      body: body && JSON.stringify(body),
+    }), env, { waitUntil: promise => work.push(promise) },
+  )
+  const code = { language: 'python', mode: 'RUN_CODE', input: 'custom\ninput', source_code: 'print("alice")' }
+  const tests = { language: 'python', mode: 'RUN_TEST', source_code: 'print("bob")' }
+  const key = crypto.randomUUID()
+  const duplicateKey = crypto.randomUUID()
+  const [first, duplicate, replay] = await Promise.all([
+    call('alice', '', code, key), call('alice', '', code, duplicateKey), call('alice', '', code, key),
+  ])
+  assert.deepEqual([first.status, duplicate.status, replay.status], [202, 202, 202])
+  const alice = (await first.json()).run_id
+  assert.deepEqual(await duplicate.json(), { run_id: alice })
+  assert.deepEqual(await replay.json(), { run_id: alice })
+  assert.equal((await call('alice', '', tests)).status, 409)
+  assert.equal((await call('outsider', '', code)).status, 404)
+  const [second, concurrentAlice] = await Promise.all([
+    call('bob', '', tests), call('alice', '', code, crypto.randomUUID()),
+  ])
+  assert.equal(second.status, 202)
+  assert.deepEqual(await concurrentAlice.json(), { run_id: alice })
+  const bob = (await second.json()).run_id
+  assert.equal((await call('bob', '/' + alice)).status, 404)
+  assert.deepEqual(await (await call('alice', '/' + alice)).json(), { status: 'QUEUED' })
+  await started
+  try {
+    assert.deepEqual(await (await call('alice', '/' + alice)).json(), { status: 'PROCESSING' })
+    assert.deepEqual(await (await call('bob', '/' + bob)).json(), { status: 'QUEUED' })
+    await work.at(-1)
+    assert.equal(calls.length, 1)
+  } finally {
+    completeFirst()
+  }
+  await Promise.all(work)
+  if (deferred) {
+    s.advance(3)
+    assert.deepEqual(await (await call('alice', '/' + alice)).json(), { status: 'PROCESSING' })
+    await Promise.all(work)
+  } else {
+    assert.deepEqual(await (await call('bob', '/' + bob)).json(), { status: 'QUEUED' })
+    await Promise.all(work)
+  }
+  assert.deepEqual(await (await call('alice', '/' + alice)).json(), { status: 'DONE', output: 'alice\n' })
+  assert.deepEqual(await (await call('bob', '/' + bob)).json(), { status: 'DONE', passed: 2, total: 2 })
+  assert.deepEqual(await (await call('alice', '', code, duplicateKey)).json(), { run_id: alice })
+  assert.deepEqual(calls.map(run => run.run_id), [alice, bob])
+  assert.deepEqual(lookups, deferred ? [alice] : [])
+  assert.equal(calls[0].input, 'custom\ninput')
+  assert.equal(s.db.prepare('SELECT count(*) n FROM runs').get().n, 2)
+  assert.equal(s.db.prepare('SELECT count(*) n FROM runs WHERE source_code IS NOT NULL').get().n, 0)
+  assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get().n, 0)
+  assert.deepEqual(totals(), before)
 })

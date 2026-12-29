@@ -1,6 +1,7 @@
 import {api} from './api.mjs'
 import {tick} from './grading.mjs'
 import {error} from './core.mjs'
+import {drainIdeQueue} from './ide-run-queue.mjs'
 const cookieName = '__Host-codentity_stage'
 const profile = 'u.id,u.username,u.display_name,u.student_code,s.role'
 const users = 'demo_users u JOIN demo_slots s ON s.username=u.username'
@@ -105,12 +106,25 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
 
 const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
   runTestSession:env.QA114_RUN_TEST_SESSION,runTestKey:env.JUDGE_QA114_RUN_TEST_KEY,
+  ide: env.IDE_JUDGE_PRIVATE && env.IDE_JUDGE_PRIVATE !== env.JUDGE_PRIVATE &&
+    env.IDE_JUDGE_API_KEY && env.IDE_JUDGE_API_KEY !== env.JUDGE_API_KEY &&
+    env.IDE_JUDGE_API_KEY !== env.JUDGE_QA114_RUN_TEST_KEY && env.IDE_RUN_CLASS_ID
+    ? {service:env.IDE_JUDGE_PRIVATE,key:env.IDE_JUDGE_API_KEY,classId:env.IDE_RUN_CLASS_ID}
+    : undefined,
   delivery:env.JUDGE_GRADE_DELIVERY,epoch:env.JUDGE_DEPLOYMENT_EPOCH})
 export function createWorker(handleV2 = api) { return {
-  async scheduled(controller,env){await tick(env.DB,nativeJudge(env))},
-  async fetch(request,env) {
-    if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
-    try { return await handle(request,env.DB,env.GEMINI_REGIONAL ?? env.GEMINI_TEST_GEN,handleV2,nativeJudge(env)) }
+  async scheduled(controller,env){
+    const judge = nativeJudge(env)
+    await Promise.all([tick(env.DB,judge), judge.ide && drainIdeQueue(env.DB,judge.ide)])
+  },
+  async fetch(request,env,execution) {
+    const path = new URL(request.url).pathname
+    if (!path.startsWith('/api/')) return new Response('Not found',{status:404})
+    try {
+      const judge = nativeJudge(env)
+      if (judge.ide && execution) judge.ide.kick = () => execution.waitUntil(drainIdeQueue(env.DB,judge.ide))
+      return await handle(request,env.DB,env.GEMINI_REGIONAL ?? env.GEMINI_TEST_GEN,handleV2,judge)
+    }
     catch { return fail(503,'STORAGE_UNAVAILABLE','Staging authentication unavailable.') }
   }
 } }

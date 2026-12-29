@@ -200,3 +200,16 @@ and replaces the evaluation in one D1 transaction. The decision history stays
 intact and a Lecturer must publish the result manually. This action is scoped
 to the synthetic simulator. Until the migration is applied, the action is hidden
 and its API rejects requests.
+## Hàng đợi chạy IDE
+
+Candidate dùng migration `0004-ide-run-queue.sql` trên D1 local khi kiểm thử.
+Luồng này chỉ bật cho lớp được chỉ định bằng `IDE_RUN_CLASS_ID`, có
+`IDE_JUDGE_PRIVATE` và `IDE_JUDGE_API_KEY` riêng. Delivery của QA114 tiếp tục
+dùng luồng hiện có. Các tài khoản phải nằm trong danh sách nhận bài và bài còn mở.
+
+Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 1 lượt đang chạy.
+Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới trong 60 giây.
+Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
+Worker không gửi lại POST khi kết quả chưa rõ.
+
+Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

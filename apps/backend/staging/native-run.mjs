@@ -34,7 +34,7 @@ function testSummary(result, cases) {
   return { status: 'DONE', passed, total: cases.length }
 }
 
-async function requestJudge(judge, runId, cases, body) {
+export async function requestJudge(judge, runId, cases, body, queued = false) {
   const method = body ? 'POST' : 'GET'
   const url = 'http://judge.internal/internal/v1/runs' + (body ? '' : '/' + runId)
   const headers = { 'X-Internal-API-Key': judge.key, 'X-Request-ID': id() }
@@ -57,6 +57,7 @@ async function requestJudge(judge, runId, cases, body) {
     result = await response.json()
   } catch {
     // The POST might have reached the sandbox. Only look up its original ID.
+    if (body && queued) return { status: 'PROCESSING' }
     return body ? requestJudge(judge, runId, cases) : unknown
   }
   if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
@@ -78,10 +79,11 @@ async function requestJudge(judge, runId, cases, body) {
   return unknown
 }
 
-async function finish(ctx, runId, result) {
+export async function finish(ctx, runId, result) {
   if (result.status === 'PROCESSING') return
   const update = ctx.q(
-    "UPDATE runs SET state=?,output=?,passed=?,total=? WHERE id=? AND student_id=? AND state='PROCESSING'",
+    'UPDATE runs SET state=?,output=?,passed=?,total=?' +
+      (ctx.ideRun ? ',source_code=NULL' : '') + " WHERE id=? AND student_id=? AND state='PROCESSING'",
     result.status,
     result.output ?? null,
     result.passed ?? null,
@@ -196,6 +198,8 @@ export async function startRun(ctx, delivery) {
 }
 
 export async function readRun(ctx, run) {
+  if (run.ide_queued_at != null && run.state === 'PROCESSING')
+    return json({ status: run.ide_started_at == null ? 'QUEUED' : 'PROCESSING' })
   if (run.state === 'PROCESSING') {
     // Allow the reserving request to reach Judge before a concurrent replay polls it.
     if (run.expires_at > run.checked_at + runLifetime - 2) return json({ status: 'PROCESSING' })
