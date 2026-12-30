@@ -1,5 +1,17 @@
 # Codentity web
 
+## API v2 lecturer overview
+
+On `/lecturer`, use the class picker for one class or the class pager for groups of five. Search checks all loaded class names locally. Selecting a name scopes the dashboard. The arrow opens the class roster. The open filter applies to the current group. The assignment library is independent of class scope and shows the highest version of each assessment.
+
+The three submission counts cover the indicated group of up to five deliveries. The queue shows five action groups per page. Check the next delivery group even when this group is empty. Manual closed deliveries past their deadline and grading deliveries come first. Completed deliveries come last because revocation can reopen a review. Gradebook and Similarity & Viva links carry the class and delivery IDs. The dashboard never starts grading or publishes results.
+
+Due today uses the profile time zone and shows three open deadlines per page. Progress uses the delivery's eligible recipients. Refresh to reconcile changes from other sessions and schedule transitions. Missing totals show a dash.
+
+One normal initial load reads classes and revisions once, up to five schedules, five gradebooks and three previews. The v2 API returns full lists for these resources. Cross-class totals and bounded response sizes need backend support. Do not sum partial results as workspace totals.
+
+Run `node --test tests/class-directory-v2.test.mjs` for the synthetic dashboard and directory checks.
+
 ## API v2 workspace and lecturer assignment library
 
 Open the existing profile dialog from the header avatar. On desktop the sidebar toggle switches between icons and full labels. Between 761 and 1023 px it opens the full menu over the workspace. On smaller screens use the header menu. Escape dismisses a compact navigation hint or closes the open dialog.
