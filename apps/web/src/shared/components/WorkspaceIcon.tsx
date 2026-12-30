@@ -1,4 +1,6 @@
 const icons = {
+  pause: 'M8 5v14 M16 5v14',
+  play: 'M6 4v16l13-8z',
   overview: 'M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z',
   tasks: 'M9 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-4 M9 3h6v4H9z M8 12h8 M8 16h6',
   plusbox: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z M12 8v8 M8 12h8',

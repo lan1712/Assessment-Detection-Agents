@@ -21,7 +21,7 @@ const routeIcons: Record<string, WorkspaceIconName> = {
 }
 
 const deliveryList = '/lecturer/deliveries'
-const assessment = new Set(['/lecturer/gradebook', '/lecturer/similarity-viva'])
+const assessment = new Set(['/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/jobs'])
 
 // Carry only validated list context, never the selected student, filter or review pane.
 function scopedDestination(from: string, params: URLSearchParams, to: string) {

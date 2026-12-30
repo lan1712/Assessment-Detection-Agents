@@ -62,7 +62,7 @@ export function createV2Client(token: string) {
   const { get, invalidate, recheck, replacePending, cancelReads, watch } = pendingReads((path, signal) => request(path, 'GET', undefined, signal))
   const history = submissionHistory()
   const waits = retryAfter()
-  const studentGet = <T>(path: string, signal?: AbortSignal) =>
+  const rateLimitedGet = <T>(path: string, signal?: AbortSignal) =>
     waits.run('GET ' + path, () => get<T>(path, signal), signal)
   const post = <T>(path: string, key: string, body: Record<string, unknown> | FormData) =>
     request<T>(path, 'POST', body, undefined, key)
@@ -214,17 +214,17 @@ export function createV2Client(token: string) {
       }).catch(recheckInvalid(path))
     },
     myDeliveries: (signal?: AbortSignal) =>
-      studentGet<V.Delivery[]>('/deliveries/me', signal).then(decode.deliveries)
+      rateLimitedGet<V.Delivery[]>('/deliveries/me', signal).then(decode.deliveries)
         .then(history.retain, history.rejected('list')),
     assignmentRetryAfter: (id: string) => waits.remaining('GET ' + delivery(id)),
     openAssignment: (id: string, signal?: AbortSignal) =>
-      studentGet<V.StudentAssignment>(delivery(id), signal).then(studentAssignment, history.rejected('assignment', id)),
+      rateLimitedGet<V.StudentAssignment>(delivery(id), signal).then(studentAssignment, history.rejected('assignment', id)),
     tryCode: (id: string, body: V.RunInput, key: string) => {
       const path = delivery(id) + '/runs'
       return waits.run('POST ' + path, () => write(path, 'POST', body, key)).then(decode.run)
     },
     runStatus: (id: string, runId: string, signal?: AbortSignal) =>
-      studentGet<V.RunResult>(delivery(id) + '/runs/' + uuid(runId), signal).then(runResult),
+      rateLimitedGet<V.RunResult>(delivery(id) + '/runs/' + uuid(runId), signal).then(runResult),
     submitRetryAfter: (id: string) => waits.remaining('POST ' + delivery(id) + '/submissions'),
     submit(id: string, body: V.Submission, key: string) {
       const form = new FormData()
@@ -239,9 +239,9 @@ export function createV2Client(token: string) {
         })
     },
     mySubmission: (id: string, signal?: AbortSignal) =>
-      studentGet<V.Receipt>(delivery(id) + '/submissions/me', signal).then(decode.receipt, history.rejected('receipt', id)),
+      rateLimitedGet<V.Receipt>(delivery(id) + '/submissions/me', signal).then(decode.receipt, history.rejected('receipt', id)),
     myResult: (id: string, signal?: AbortSignal) =>
-      studentGet<V.StudentResult>(delivery(id) + '/result/me', signal).then(studentResult, history.rejected('result', id)),
+      rateLimitedGet<V.StudentResult>(delivery(id) + '/result/me', signal).then(studentResult, history.rejected('result', id)),
 
     previewGrade: (id: string, signal?: AbortSignal) => get<V.GradePreview>(delivery(id) + '/grade-preview', signal).then(decode.preview),
     gradeNow: (id: string, body: { revision: number; confirm_close: true }, key: string, room?: string, expectedCount?: number) => {
@@ -254,9 +254,9 @@ export function createV2Client(token: string) {
         })
         .then(changed(...affected))
     },
-    getBatch: (id: string, signal?: AbortSignal) => get<V.BatchProgress>(delivery(id) + '/batch', signal).then(decode.progress),
+    getBatch: (id: string, signal?: AbortSignal) => rateLimitedGet<V.BatchProgress>(delivery(id) + '/batch', signal).then(decode.progress),
     listJobs: (id: string, query: V.JobQuery = {}, signal?: AbortSignal) =>
-      get<V.JobPage>(delivery(id) + '/jobs' + jobFilters(query), signal).then(jobPage),
+      rateLimitedGet<V.JobPage>(delivery(id) + '/jobs' + jobFilters(query), signal).then(jobPage),
     gradebook: (id: string, signal?: AbortSignal) =>
       get<V.GradebookRow[]>(delivery(id) + '/gradebook', signal).then(gradebookRows),
     pairs: (id: string, sid: string, signal?: AbortSignal) =>

@@ -101,7 +101,7 @@ async function setup(t, { view = 'gradebook', size = 100, mobile = false, frozen
   function Screen() {
     navigate = useNavigate()
     location = useLocation()
-    return h(Workspace, { api, deliveries: false, evidence: location.pathname.endsWith('/similarity-viva'), jobs: view === 'jobs' })
+    return h(Workspace, { api, deliveries: false, evidence: location.pathname.endsWith('/similarity-viva'), jobs: location.pathname.endsWith('/jobs') })
   }
   await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen))))
   return {
@@ -1142,6 +1142,9 @@ test('v2 navigation keeps the scope across assessment screens without copying re
   }
   assert.deepEqual(paths(links[1] + entry + '&submission=' + id(1001) + '#compare'),
     [links[0] + '?class=' + room.id, links[1] + entry, links[2] + entry, links[3]])
+  links.push('/lecturer/jobs')
+  assert.equal(paths(links[1] + entry + '&submission=' + id(1001))[4], links[4] + entry)
+  assert.equal(paths(links[4] + entry + '&stage=JUDGE')[1], links[1] + entry)
   assert.equal(paths(links[2] + entry)[1], links[1] + entry)
   assert.equal(paths(links[0] + '?class=' + room.id)[1], links[1] + '?class=' + room.id)
   assert.deepEqual(paths(links[2] + '?class=invalid&delivery=' + delivery.id), links)
@@ -1164,4 +1167,225 @@ test('reversed duplicate pairs use the same highest match and oriented evidence 
   await click(one('a.review-back'))
   assert.equal(one('.gb-stats strong').textContent, '1')
   assert.equal(reads.filter(s => s.endsWith('/source')).length, 2)
+})
+
+const monitorJob = { job_id: id(3000), submission_id: id(1001), stage: 'JUDGE', language: 'cpp',
+  state: 'RUNNING', recovery_action: 'NONE', attempts: 1, max_attempts: 3, generation: 1 }
+const firstJobs = jobs + '?limit=8'
+const progressPath = base + '/batch'
+
+function jobClock(t) {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const timers = new Map()
+  const set = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window)
+  let seq = 8000
+  t.mock.method(window, 'setTimeout', (cb, delay, ...args) => {
+    if (delay < 4900 || delay > 65000) return set(cb, delay, ...args)
+    timers.set(++seq, { cb, delay })
+    return seq
+  })
+  t.mock.method(window, 'clearTimeout', key => { if (!timers.delete(key)) clear(key) })
+  return {
+    size: () => timers.size,
+    async advance(ms) {
+      assert.equal(timers.size, 1)
+      const [[key, timer]] = timers
+      assert.ok(Math.abs(timer.delay - ms) < 300, 'unexpected interval ' + timer.delay)
+      timers.delete(key)
+      now += timer.delay
+      await act(async () => timer.cb())
+    },
+  }
+}
+
+test('L9 jobs distinguish published submissions from jobs, without reading the roster or posting', async t => {
+  const { reads, writes } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [progressPath]: { batch, status: 'BLOCKED', published: 7, blocked: 1 },
+    [firstJobs]: { items: [{ ...monitorJob, state: 'BLOCKED', recovery_action: 'CONTACT_SUPPORT',
+      blocker_code: 'EVIDENCE_INVALID' }, { ...monitorJob, stage: 'STATIC', job_id: id(3100) }] },
+  } })
+  assert.equal(reads.filter(p => p === progressPath).length, 1)
+  assert.equal(one('.job-summary progress').value, 7)
+  assert.equal(one('.job-summary progress').max, 100)
+  const before = reads.length
+  await change('.v2-jobs input[type=search]', '003000')
+  assert.equal(all('.v2-jobs tbody tr').length, 1)
+  await click(one('.v2-jobs tbody button'))
+  assert.match(dialog().textContent, /EVIDENCE_INVALID/)
+  assert.match(dialog().textContent, /Static analysis/)
+  assert.ok(button('Copy job ID'))
+  assert.equal(reads.length, before)
+  assert.ok(!reads.includes(book))
+  assert.deepEqual(writes, [])
+})
+
+test('L9 polling backs off, pauses in the drawer, and never reads Gradebook', async t => {
+  const timer = jobClock(t)
+  const { reads } = await setup(t, { view: 'jobs', frozen: true, custom: { [firstJobs]: { items: [monitorJob] } } })
+  await timer.advance(5000)
+  await timer.advance(10000)
+  assert.equal(reads.filter(p => p === firstJobs).length, 3)
+  assert.equal(reads.filter(p => p === progressPath).length, 1)
+  await click(one('.v2-jobs tbody button'))
+  assert.equal(timer.size(), 0)
+  await click('Close')
+  await click('Pause automatic updates')
+  assert.equal(timer.size(), 0)
+  await click('Resume automatic updates')
+  assert.equal(timer.size(), 1)
+  assert.ok(!reads.includes(book))
+})
+
+test('L9 a queued automatic retry respects server time and cannot be triggered from the drawer', async t => {
+  const timer = jobClock(t)
+  const { writes } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [firstJobs]: { items: [{ ...monitorJob, state: 'QUEUED', recovery_action: 'AUTO_RETRY',
+      reason_code: 'AI_LIMIT_REACHED', next_retry_at: new Date(Date.now() + 17000).toISOString() }] },
+  } })
+  await timer.advance(17000)
+  await click(one('.v2-jobs tbody button'))
+  assert.match(dialog().textContent, /Next attempt/)
+  assert.match(dialog().textContent, /AI_LIMIT_REACHED/)
+  assert.deepEqual(writes, [])
+})
+
+test('L9 a stable batch stops polling and links back to the same class and delivery', async t => {
+  const timer = jobClock(t)
+  const { reads, location } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [progressPath]: { batch, status: 'AWAITING_REVIEW', published: 3, blocked: 0 },
+    [firstJobs]: { items: [{ ...monitorJob, state: 'SUCCEEDED' }] },
+  } })
+  assert.match(text(), /Awaiting review/)
+  assert.equal(timer.size(), 0)
+  assert.ok(!reads.includes(book))
+  await click(one('a[href^="/lecturer/gradebook"]'))
+  assert.equal(location().search, entry)
+  assert.equal(reads.filter(p => p === book).length, 1)
+  await click(one('a[href^="/lecturer/jobs"]'))
+  assert.equal(location().search, entry)
+  assert.equal(location().pathname, '/lecturer/jobs')
+})
+
+test('L9 rejects batch data from another delivery', async t => {
+  await setup(t, { view: 'jobs', frozen: true, custom: {
+    [progressPath]: { batch: { ...batch, delivery_id: id(88) }, status: 'BLOCKED', published: 3, blocked: 1 },
+    [firstJobs]: { items: [] },
+  } })
+  assert.ok(!one('.job-summary progress'))
+  assert.match(text(), /unexpected response/i)
+})
+
+test('L9 rate limits expire without replaying an error in the background', async t => {
+  const timer = jobClock(t)
+  const { reads, data } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [firstJobs]: () => new Response(null, { status: 429, headers: { 'Retry-After': '15' } }),
+  } })
+  assert.equal(reads.filter(p => p === firstJobs).length, 1)
+  await timer.advance(15000)
+  assert.equal(reads.filter(p => p === firstJobs).length, 1)
+  data[firstJobs] = { items: [monitorJob] }
+  await click('Retry')
+  assert.equal(reads.filter(p => p === firstJobs).length, 2)
+})
+
+test('L9 a newly blocked batch refreshes a filtered page of failures', async t => {
+  const timer = jobClock(t)
+  const key = jobs + '?state=BLOCKED&limit=8'
+  const { data, reads } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [firstJobs]: { items: [monitorJob] }, [key]: { items: [] },
+  } })
+  await change('select[aria-label="Status"]', 'BLOCKED')
+  data[progressPath] = { batch, status: 'BLOCKED', published: 0, blocked: 1 }
+  data[key] = { items: [{ ...monitorJob, state: 'BLOCKED', recovery_action: 'CONTACT_SUPPORT', blocker_code: 'EVIDENCE_INVALID' }] }
+  await timer.advance(30000)
+  assert.equal(reads.filter(p => p === key).length, 2)
+  assert.equal(timer.size(), 0)
+  assert.ok(one('.job-open'))
+})
+
+test('L9 keeping a paused monitor offline or hidden never resumes reads', async t => {
+  const timer = jobClock(t)
+  const { reads } = await setup(t, { view: 'jobs', frozen: true, custom: { [firstJobs]: { items: [monitorJob] } } })
+  await click('Pause automatic updates')
+  const count = reads.length
+  try {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await act(async () => window.dispatchEvent(new window.Event('offline')))
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    await act(async () => document.dispatchEvent(new window.Event('visibilitychange')))
+    assert.equal(timer.size(), 0)
+    assert.equal(reads.length, count)
+  } finally {
+    delete document.hidden
+    delete navigator.onLine
+  }
+})
+
+test('L9 switching between Jobs and Gradebook retains scoped filters without exposing searches in URLs', async t => {
+  const { location, reads } = await setup(t, { frozen: true, custom: {
+    [firstJobs]: { items: [monitorJob] },
+    [jobs + '?stage=JUDGE&limit=8']: { items: [monitorJob] },
+  } })
+  await change(code, '00001')
+  await click(one('a[href^="/lecturer/jobs"]'))
+  await change('select[aria-label="Stage"]', 'JUDGE')
+  await change('.v2-jobs input[type=search]', '03000')
+  assert.equal(location().search, entry)
+  await click(one('a[href^="/lecturer/gradebook"]'))
+  assert.equal(one(code).value, '00001')
+  assert.equal(location().search, entry)
+  await click(one('a[href^="/lecturer/jobs"]'))
+  assert.equal(one('select[aria-label="Stage"]').value, 'JUDGE')
+  assert.equal(one('.v2-jobs input[type=search]').value, '03000')
+  assert.equal(reads.filter(p => p === firstJobs).length, 1)
+})
+
+test('L9 active jobs have a finite polling budget and end with an explicit resume control', async t => {
+  const timer = jobClock(t)
+  const { reads } = await setup(t, { view: 'jobs', frozen: true, custom: { [firstJobs]: { items: [monitorJob] } } })
+  for (const ms of [5000, 10000, 20000, ...Array(7).fill(30000)]) await timer.advance(ms)
+  assert.equal(timer.size(), 0)
+  assert.ok(button('Resume automatic updates'))
+  assert.ok(reads.filter(p => p === firstJobs).length <= 11)
+})
+
+test('L9-01 returning from Gradebook respects the original jobs deadline', async t => {
+  const timer = jobClock(t)
+  const { reads, data } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [firstJobs]: () => new Response(null, { status: 429, headers: { 'Retry-After': '15' } }),
+  } })
+  data[firstJobs] = { items: [monitorJob] }
+  await click(one('a[href^="/lecturer/gradebook"]'))
+  await click(one('a[href^="/lecturer/jobs"]'))
+  const count = () => reads.filter(p => p === firstJobs).length
+  assert.equal(count(), 1)
+  assert.ok(one('button[aria-label="Refresh jobs"]').disabled)
+  await timer.advance(15000)
+  assert.equal(count(), 1)
+  await click('Retry')
+  assert.equal(count(), 2)
+})
+
+test('L9-01 a batch rate limit also applies to Gradebook on the same client', async t => {
+  const key = base + '/batch'
+  const { reads, api } = await setup(t, { view: 'jobs', frozen: true, custom: {
+    [firstJobs]: { items: [monitorJob] },
+    [key]: () => new Response(null, { status: 429, headers: { 'Retry-After': '30' } }),
+  } })
+  await click(one('a[href^="/lecturer/gradebook"]'))
+  await assert.rejects(api.getBatch(delivery.id), e => e.status === 429)
+  assert.equal(reads.filter(p => p === key).length, 1)
+  const separate = createV2Client('other-synthetic-session')
+  await assert.rejects(separate.getBatch(delivery.id), e => e.status === 429)
+  assert.equal(reads.filter(p => p === key).length, 2)
+})
+
+test('L9-02 an unavailable delivery has no gradebook shortcut or job reads', async t => {
+  const { reads } = await setup(t, { view: 'jobs', query: entry, custom: {
+    [path]: [{ ...delivery, class_id: id(6) }],
+  } })
+  assert.match(document.body.textContent, /Delivery no longer available/)
+  assert.ok(!document.querySelector('a[href^="/lecturer/gradebook"]'))
+  assert.ok(!reads.some(p => p.startsWith(jobs) || p === base + '/batch'))
 })
