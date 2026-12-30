@@ -1,5 +1,17 @@
 # Codentity web
 
+## API v2 lecturer classrooms
+
+On `/lecturer/classes`, search the loaded class list or the selected class roster. The two pagers show up to ten classes and twenty students respectively. On phones, select a class to open its roster and use **All classes** to return. **Invite** asks for confirmation before generating a code. Generating one immediately replaces the previous code and the new code expires after 24 hours.
+
+### L3 backlog · Delete class
+
+**Delete class** is disabled at the end of the menu beside **Invite**. Neither the v2 client nor the staging classroom handler supports deletion. Removing a student only changes membership.
+
+Before enabling deletion, agree with the backend owners on ownership checks, restrictions for existing members and deliveries, retention of submissions and grades, and how stale or repeated requests are handled. A proposed first scope is to allow deletion of unused classes and preserve classes with assessment history. This policy is pending review.
+
+Once supported, confirm the class name and identifier, guard against duplicate submissions, and refresh the directory and dashboard after confirmed success. Handle permission errors, conflicts and uncertain results without hiding the class locally. Test mobile focus recovery, duplicate names and deletion of the last class on a page.
+
 ## API v2 lecturer overview
 
 On `/lecturer`, use the class picker for one class or the class pager for groups of five. Search checks all loaded class names locally. Selecting a name scopes the dashboard. The arrow opens the class roster. The open filter applies to the current group. The assignment library is independent of class scope and shows the highest version of each assessment.

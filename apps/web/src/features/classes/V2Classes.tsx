@@ -190,19 +190,19 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
 
   const missing = !!rooms && (selected !== null || !!last) && !active
   return <div className="class-workspace">
-    <PageHeader eyebrow={ui('Lecturer workspace')} title={ui('Classrooms')}
+    <PageHeader title={ui('Classrooms')}
       description={ui('Manage students and invite them before assigning work.')}
       action={detail ? <button type="button" ref={back} className="button button-secondary" onClick={() => {
         if (location.state?.fromList) navigate(-1)
         else navigate('/lecturer/classes', { replace: true })
       }}><ClassIcon name="back" />{ui('All classes')}</button> :
-        <button type="button" className="button button-secondary" disabled={!rooms || loading} onClick={() => setCreating(true)}>
+        <button type="button" className="button button-primary" disabled={!rooms || loading} onClick={() => setCreating(true)}>
           <ClassIcon name="add" />{ui('Create class')}
         </button>} />
     <div className="directory-layout">
       <section className="panel directory-classes" ref={list} hidden={detail} aria-busy={loading}>
         <div className="panel-heading">
-          <h2>{ui('Your classes')}{rooms && ' (' + matches.length + ')'}</h2>
+          <h2>{ui('Your classes')}{rooms && <span className="class-count"> {matches.length}</span>}</h2>
           <button type="button" aria-label={ui('Refresh classes')} title={ui('Refresh classes')} className="directory-icon"
             disabled={loading} onClick={reload}><ClassIcon name="refresh" /></button>
         </div>
@@ -219,8 +219,8 @@ function LecturerClasses({ api }: Pick<Props, 'api'>) {
           <PagedResults page={result.page} pages={result.pages} setPage={setPage} compact={{ item: 'class', range: result.range }}>
             <div role="group" aria-label={ui('Class list')}>
               {result.items.map(room => <button key={room.id} type="button" className="directory-row"
-                aria-pressed={room.id === activeId} onClick={() => pick(room.id)}>
-                <ClassLabel name={room.label} active={room.id === activeId} />
+                title={room.label} aria-pressed={room.id === activeId} onClick={() => pick(room.id)}>
+                <ClassLabel room={room} name={room.label} active={room.id === activeId} />
               </button>)}
             </div>
           </PagedResults>}

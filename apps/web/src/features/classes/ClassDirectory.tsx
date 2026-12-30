@@ -11,7 +11,10 @@ const paths = {
   add: 'M5 12h14m-7-7v14',
   student: 'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21a8 8 0 0 1 16 0M20 8v6m-3-3h6',
   refresh: 'M21 4v6h-6M20 9a9 9 0 1 0 0 7',
-  more: 'M5 12h.1M12 12h.1M19 12h.1',
+  more: 'M4 12h1M11.5 12h1M19 12h1',
+  invite: 'M14 14a6 6 0 1 0-4-4l-7 7v4h4v-3h3z M16 8h.1',
+  remove: 'M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 11h5',
+  trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   close: 'M6 6l12 12M6 18 18 6',
 }
 
@@ -20,8 +23,13 @@ export function ClassIcon({ name }: { name: keyof typeof paths }) {
     strokeLinecap="round" strokeLinejoin="round" strokeWidth={name === 'more' ? 3 : 1.75}><path d={paths[name]} /></svg>
 }
 
-export function ClassLabel({ name, active }: { name: string; active?: boolean }) {
-  return <><ClassIcon name="folder" /><span>{name}</span><ClassIcon name={active ? 'check' : 'right'} /></>
+export function RoomName({ room }: { room: DirectoryRoom }) {
+  return <><span className="room-name">{room.name}</span>{room.name !== room.label &&
+    <small className="room-id">{room.label.slice(room.name.length)}</small>}</>
+}
+
+export function ClassLabel({ name, active, room }: { name: string; active?: boolean; room?: DirectoryRoom }) {
+  return <><ClassIcon name="folder" /><span>{room ? <RoomName room={room} /> : name}</span><ClassIcon name={active ? 'check' : 'right'} /></>
 }
 
 export function DirectoryMessage({ title, children, error }: { title: string; children?: ReactNode; error?: boolean }) {

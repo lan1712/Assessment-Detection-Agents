@@ -95,6 +95,35 @@ async function renderDirectory(t, api, entries) {
   return { location: () => location, go: to => act(async () => { navigate(to) }) }
 }
 
+test('lecturer options keep unavailable class deletion separate from member removal', async t => {
+  const { calls, writes, rooms } = await mount(t)
+  const start = calls.length
+  await click(button('Class options for Class 1'))
+  const unavailable = document.querySelector('.class-options button:disabled')
+  assert.match(unavailable?.textContent ?? '', /Delete class/)
+  assert.equal(unavailable, document.querySelector('.class-options > :last-child'))
+  await click(unavailable)
+  assert.equal(document.querySelector('.class-options a').getAttribute('href'), '/lecturer/deliveries?class=' + rooms[0].id)
+  assert.equal(document.querySelectorAll('.class-options a').length, 2)
+  await click(button('Close'))
+  assert.equal(people().length, 20)
+  assert.equal(calls.length, start)
+  assert.deepEqual(writes, [])
+})
+
+test('Invite is beside class options and asks before issuing a new code', async t => {
+  const { calls, writes } = await mount(t, { count: 0 })
+  const start = calls.length
+  const invite = button('Invite')
+  assert.ok(invite && invite.nextElementSibling === button('Class options for Class 1'))
+  await click(invite)
+  assert.match(text(), /replaces the previous code immediately/)
+  await click(button('Cancel'))
+  assert.ok(button('Add students'))
+  assert.equal(calls.length, start)
+  assert.deepEqual(writes, [])
+})
+
 const directory = '/lecturer/classes'
 const first = { id: crypto.randomUUID(), name: 'Algorithms' }
 const second = { id: crypto.randomUUID(), name: 'Databases' }
@@ -376,6 +405,7 @@ test('two pagers are independent and searching every student or class costs no a
   assert.equal(rows().length, 10)
   assert.equal(people().length, 20)
   assert.match(rows()[1].textContent, /Duplicate · ID 000002/)
+  assert.equal(rows()[1].querySelector('.room-id').textContent.trim(), '· ID 000002')
   await click(button('Next student page'))
   assert.match(people()[0].textContent, /00021/)
   await input(field(1), 'dinh  minh chau')

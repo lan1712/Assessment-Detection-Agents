@@ -114,13 +114,14 @@ export function ClassDialog({ api, action, close, refresh, done }: Props) {
         <button className="directory-icon" type="button" aria-label={ui('Close')} onClick={close} disabled={pending}><ClassIcon name="close" /></button>
       </header>
       {mode === 'options' && room && <div className="class-options">
-        <button type="button" data-first onClick={() => show('rename')}>{ui('Rename class')}<ClassIcon name="right" /></button>
-        <button type="button" onClick={() => show('invite')}>
-          <span>{ui('Generate code')}<small>{ui('Valid for 24 hours')}</small></span><ClassIcon name="right" />
-        </button>
-        <button type="button" onClick={() => { close(); refresh() }}>{ui('Refresh roster')}<ClassIcon name="refresh" /></button>
-        <Link to={'/lecturer/deliveries?class=' + room.id}>{ui('Class deliveries')}<ClassIcon name="right" /></Link>
+        <Link data-first to={'/lecturer/deliveries?class=' + room.id}>{ui('Class deliveries')}<ClassIcon name="right" /></Link>
         <Link to={'/lecturer/gradebook?class=' + room.id}>{ui('Gradebook')}<ClassIcon name="right" /></Link>
+        <button type="button" onClick={() => show('rename')}>{ui('Rename class')}<ClassIcon name="right" /></button>
+        <button type="button" onClick={() => { close(); refresh() }}>{ui('Refresh roster')}<ClassIcon name="refresh" /></button>
+        <button type="button" disabled className="delete-class">
+          <span>{ui('Delete class')}<small>{ui('Class deletion is not available yet.')}</small></span>
+          <ClassIcon name="trash" />
+        </button>
       </div>}
       {(mode === 'create' || rename) && <>
         <label className="field">{ui('Class name')}

@@ -5,7 +5,7 @@ import type { Classroom, Member } from '../../shared/api/v2/types.ts'
 import { AssignmentSearch, normalize, pageOf } from '../../shared/assignmentSearch.tsx'
 import { PagedResults } from '../../shared/components/PagedResults.tsx'
 import { classroomError } from './classroom.ts'
-import { ClassIcon, DirectoryMessage, type DirectoryRoom } from './ClassDirectory.tsx'
+import { ClassIcon, DirectoryMessage, RoomName, type DirectoryRoom } from './ClassDirectory.tsx'
 import { ClassDialog, type ClassAction } from './ClassDialog.tsx'
 
 type Props = {
@@ -69,26 +69,30 @@ export function ClassRoster({ room, api, done }: Props) {
 
   return <div className="roster-body" ref={panel}>
     <div className="panel-heading">
-      <div>
-        <div className="directory-title">
-          <h2>{room.label}</h2>
-          <button type="button" className="directory-icon" aria-label={ui('Class options for') + ' ' + room.label}
-            title={ui('Class options')} onClick={() => setAction({ kind: 'options', room })}><ClassIcon name="more" /></button>
+      <div className="directory-title">
+        <ClassIcon name="folder" />
+        <div>
+          <h2 title={room.label}><RoomName room={room} /></h2>
+          <p>{members ? members.length + ' ' + ui(members.length === 1 ? 'student' : 'students') : ui('Class roster')}</p>
         </div>
-        <p>{members ? members.length + ' ' + ui(members.length === 1 ? 'student' : 'students') : ui('Class roster')}</p>
       </div>
+      <button type="button" className="button button-secondary class-invite" aria-label={ui('Invite')} title={ui('Invite')}
+        onClick={() => setAction({ kind: 'invite', room })}><ClassIcon name="invite" /><span>{ui('Invite')}</span></button>
+      <button type="button" className="directory-icon class-options-trigger" aria-label={ui('Class options for') + ' ' + room.label}
+        aria-haspopup="dialog" title={ui('Class options')} onClick={() => setAction({ kind: 'options', room })}><ClassIcon name="more" /></button>
+    </div>
+    <div className="roster-tools">
+      {!!members?.length && <AssignmentSearch label={ui('Search by name or student code')} placeholder={ui('Search by name or student code')}
+        value={search} onChange={filter} />}
       <button type="button" className="button button-primary" disabled={!members}
-        onClick={() => setAction({ kind: 'add', room })}><ClassIcon name="student" />{ui('Add students')}</button>
+        onClick={() => setAction({ kind: 'add', room })}><ClassIcon name="add" />{ui('Add students')}</button>
     </div>
     {error ? <DirectoryMessage error title={ui('Could not load students')}><p>{ui(error)}</p>
       <button className="button button-secondary" onClick={reload}>{ui('Retry')}</button>
     </DirectoryMessage> : !members ? <DirectoryMessage title={ui('Loading students…')}>{ui('Checking the class roster.')}</DirectoryMessage>
     : members.length === 0 ? <DirectoryMessage title={ui('No students yet')}>
       <p>{ui('Add students by code or invite them with a class code.')}</p>
-      <button className="button button-secondary" onClick={() => setAction({ kind: 'invite', room })}>{ui('Generate code')}</button>
     </DirectoryMessage> : <>
-      <AssignmentSearch label={ui('Search by name or student code')} placeholder={ui('Search by name or student code')}
-        value={search} onChange={filter} />
       {!matches.length ? <DirectoryMessage title={ui('No matching students')}>
         <button className="text-link" onClick={() => filter('')}>{ui('Clear search')}</button>
       </DirectoryMessage> :
@@ -102,7 +106,7 @@ export function ClassRoster({ room, api, done }: Props) {
             </span></td>
             <td>{member.student_code}</td>
             <td><button type="button" className="directory-icon" aria-label={ui('Remove') + ' ' + member.student_code}
-              title={ui('Remove student')} onClick={() => setAction({ kind: 'remove', room, member })}><ClassIcon name="more" /></button></td>
+              title={ui('Remove student')} onClick={() => setAction({ kind: 'remove', room, member })}><ClassIcon name="remove" /></button></td>
           </tr>)}</tbody>
         </table>
       </PagedResults>}
