@@ -21,6 +21,7 @@ after(async () => { await vite.close(); window.close() })
 const { default: Workspace } = await vite.ssrLoadModule('/src/features/lecturer/gradebook/V2Gradebook.tsx')
 const { DeliveryForm } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/DeliveryForm.tsx')
 const { createV2Client } = await vite.ssrLoadModule('/src/shared/api/v2/client.ts')
+const { TimeZoneProvider } = await vite.ssrLoadModule('/src/i18n/TimeZoneProvider.tsx')
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const rooms = Array.from({ length: 100 }, (_, i) => ({
   id: id(i + 1), name: i === 97 ? 'Điện tử 098' : i === 1 || i === 2 ? 'Duplicate' : 'Room ' + (i + 1),
@@ -82,7 +83,7 @@ async function setup(t, { view = 'deliveries', query = '', initial = [row] } = {
       : h(Workspace, { api, deliveries: view === 'deliveries', evidence: view === 'viva', jobs: view === 'jobs' })
   }
   const render = (show = true) => act(async () => root.render(show
-    ? h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen)) : null))
+    ? h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(TimeZoneProvider, null, h(Screen))) : null))
   await render()
   return { reads, writes, data, handlers, location: () => location, api, render }
 }
@@ -128,6 +129,63 @@ test('eight deliveries per page, scoped to the current class, search before slic
   assert.equal(all('select[aria-label="Approved assignment"] option').length, 2)
   assert.doesNotMatch(text(), /Private draft/)
   assert.equal(reads.length, 3)
+})
+
+test('review and POST agree on the selected time zone when the deadline crosses midnight', async t => {
+  window.localStorage.setItem('codentity:time-zone', 'Asia/Tokyo')
+  t.after(() => window.localStorage.removeItem('codentity:time-zone'))
+  const { writes } = await setup(t)
+  await selectRevision()
+  const [start, end] = all('dialog input[type=datetime-local]')
+  await change(start, '2090-01-09T21:00')
+  await change(end, '2090-01-10T01:00')
+  await click('Review')
+  assert.match(dialog().textContent, /Asia\/Tokyo/)
+  assert.match(dialog().textContent, /10\/01\/2090 01:00/)
+  await click('Confirm delivery')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].body.opens_at, '2090-01-09T12:00:00.000Z')
+  assert.equal(writes[0].body.deadline_at, '2090-01-09T16:00:00.000Z')
+})
+
+test('edit schedule converts its zoned wall clock to UTC and rejects a repeated hour', async t => {
+  window.localStorage.setItem('codentity:time-zone', 'America/New_York')
+  t.after(() => window.localStorage.removeItem('codentity:time-zone'))
+  const { writes } = await setup(t)
+  await click('Edit schedule')
+  const input = one('dialog input[type=datetime-local]')
+  assert.match(input.value, /^2098-03-04T04:00/)
+  await change(input, '2098-11-02T01:30')
+  await click('Save schedule')
+  assert.equal(writes.length, 0)
+  assert.match(dialog().textContent, /unambiguous/)
+  await change(input, '2098-11-02T02:30')
+  await click('Save schedule')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].body.deadline_at, '2098-11-02T07:30:00.000Z')
+})
+
+test('a device time zone change refreshes the list without reinterpreting a partially edited deadline', async t => {
+  let device = 'Asia/Tokyo'
+  const proto = Intl.DateTimeFormat.prototype
+  const resolved = proto.resolvedOptions
+  t.mock.method(proto, 'resolvedOptions', function () {
+    return { ...resolved.call(this), timeZone: device }
+  })
+  const { writes, reads } = await setup(t)
+  await click('Edit schedule')
+  const input = one('dialog input[type=datetime-local]')
+  await change(input, '2098-03-04T19:15')
+  const initialReads = reads.length
+  device = 'UTC'
+  await act(async () => window.dispatchEvent(new window.Event('focus')))
+  assert.equal(reads.length, initialReads)
+  assert.match(one('tbody').textContent, /04\/03\/2098 09:00/)
+  assert.match(input.closest('label').textContent, /Asia\/Tokyo/)
+  assert.match(input.value, /^2098-03-04T19:15/)
+  await click('Save schedule')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].body.deadline_at, '2098-03-04T10:15:00.000Z')
 })
 
 test('review uses a single roster GET, actual revision ID, local dates and one keyed POST for double submit', async t => {

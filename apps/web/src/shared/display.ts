@@ -1,3 +1,5 @@
+import { dateInput } from './timeZone.ts'
+
 // Keep the submitted hundredths intact; display formatting never feeds a review request.
 export function formatScore(value: string | number | null | undefined): string {
   const text = String(value ?? '').trim()
@@ -5,9 +7,10 @@ export function formatScore(value: string | number | null | undefined): string {
   return Number(text).toFixed(2)
 }
 
-export function formatDateTime(value: string | number | Date, includeSeconds = false): string {
+export function formatDateTime(value: string | number | Date, includeSeconds = false, zone?: string): string {
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return 'Unavailable'
-  const two = (n: number) => String(n).padStart(2, '0')
-  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}${includeSeconds ? ':' + two(date.getSeconds()) : ''}`
+  const wall = dateInput(date, zone)
+  const [year, month, day] = wall.slice(0, 10).split('-')
+  return [day, month, year].join('/') + ' ' + wall.slice(11, includeSeconds ? 19 : 16)
 }

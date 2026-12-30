@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { waitForActivePage } from '../../../shared/usePageActivity.ts'
@@ -15,7 +16,6 @@ import { accessLost, loadSubmission, verifySubmission } from './loadSubmission.t
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { Examples } from '../../../mocks/AssignmentGrading.tsx'
 import './solutionWorkspace.css'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
@@ -79,6 +79,7 @@ function useSubmissionWait() {
 }
 
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const origin = studentList(useLocation().state)
   const [snapshot, setSnapshot] = useState<Snapshot>()
@@ -175,6 +176,7 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
 function SubmissionReceipt({ receipt, id, notSent, origin }: {
   receipt: Receipt; id: string; notSent?: boolean; origin?: StudentList
 }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   return <div role="status" className="mock-example">
     <h3>{notSent ? ui('Already submitted') : ui('Submission received')}</h3>

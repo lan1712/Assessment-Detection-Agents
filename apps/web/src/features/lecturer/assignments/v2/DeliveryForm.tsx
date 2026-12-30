@@ -1,10 +1,10 @@
+import { useTimeZone } from '../../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { Classroom } from '../../../../shared/api/v2/types.ts'
 import { Panel } from '../../../../shared/components/Panel.tsx'
-import { formatDateTime } from '../../../../shared/display.ts'
 import { ClassPicker } from '../../../classes/ClassPicker.tsx'
 import { useList } from './requests.ts'
 import { DeliveryDialog } from './DeliveryDialog.tsx'
@@ -29,6 +29,7 @@ export function DeliveryForm({ api, revision, title }: Props) {
 }
 
 function ScheduleForm({ api, room, revision, title }: Props & { room: Classroom }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const read = useCallback((signal: AbortSignal) => api.listDeliveries(room.id, signal), [api, room.id])
   const { value, error, reload } = useList(read)

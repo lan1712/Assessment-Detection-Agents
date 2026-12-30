@@ -13,6 +13,26 @@ test('Refresh session — synthetic HTTP boundary', async t => {
   const profile = { id: 'synthetic', username: 'student', display_name: 'Synthetic', role: 'STUDENT' }
   const expired = token => Response.json({ error: { code: token ?? 'TOKEN_EXPIRED', message: 'Expired' } }, { status: 401 })
 
+  await t.test('profile keeps optional account fields from login and rotation without another read', async context => {
+    const calls = []
+    let user = { ...profile, student_code: 'DEMO024', email: 'demo@example.com' }
+    context.mock.method(globalThis, 'fetch', async url => {
+      calls.push(url)
+      const data = url.endsWith('/me') ? user : { access_token: 'synthetic-token', user }
+      return Response.json({ success: true, data })
+    })
+    const session = await auth.loginWithApi('student', 'synthetic')
+    assert.equal(session.user.studentCode, 'DEMO024')
+    assert.equal(session.user.email, 'demo@example.com')
+    user = { ...profile, student_code: 'DEMO025', email: null }
+    const next = await auth.refreshSession(session.user)
+    assert.equal(next.user.studentCode, 'DEMO025')
+    assert.equal(next.user.email, undefined)
+    user = { ...profile, role: 'LECTURER', student_code: 'hidden' }
+    assert.equal((await auth.loginWithApi('lecturer', 'synthetic')).user.studentCode, undefined)
+    assert.deepEqual(calls.map(url => url.split('/').pop()), ['login', 'me', 'refresh', 'login', 'me'])
+  })
+
   function bind(handler) {
     return client.onSessionExpired(handler.getToken(), handler.expired,
       async () => ({ accessToken: await handler.refresh() }), handler.expiresAt)

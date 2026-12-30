@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import type { DeliveryJob } from '../../../shared/api/v2/types.ts'
 import { jobMessage } from '../../../shared/api/v2/jobMessages.ts'
@@ -15,11 +16,8 @@ const activity = {
   ASSESS: 'Calculating the proposed score', VIVA: 'Preparing Viva questions',
 }
 
-const retryTime = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh',
-})
-
 function JobDetails({ job }: { job: DeliveryJob }) {
+  const { formatDateTime, zone } = useTimeZone()
   const { ui } = useLanguage()
   if (job.recovery_action === 'CONTACT_SUPPORT') return <>
     {ui(jobMessage(job.blocker_code))}
@@ -28,7 +26,7 @@ function JobDetails({ job }: { job: DeliveryJob }) {
   if (job.recovery_action === 'AUTO_RETRY') return <>
     {ui(jobMessage(job.reason_code))}
     <span className="table-subtext">{ui('Next attempt:')} <time dateTime={job.next_retry_at}>
-      {retryTime.format(new Date(job.next_retry_at))} ICT</time></span>
+      {formatDateTime(job.next_retry_at)} ({zone})</time></span>
   </>
   if (job.state === 'QUEUED') return ui('Waiting for a worker')
   if (job.state === 'RUNNING') return ui(activity[job.stage])

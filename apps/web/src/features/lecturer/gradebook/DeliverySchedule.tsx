@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -6,7 +7,6 @@ import { AssignmentSearch, normalize, pageOf } from '../../../shared/assignmentS
 import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { PagedResults } from '../../../shared/components/PagedResults.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
 import { canEdit } from './grading.ts'
 import '../assignments/v2/delivery.css'
@@ -22,6 +22,7 @@ type ScheduleProps = {
 }
 
 export function DeliverySchedule({ rows, reload, edit, filter, setFilter }: ScheduleProps) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const { query, page } = filter
   const result = pageOf(filterDeliveries(rows, query), page, 8)
