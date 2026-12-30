@@ -193,6 +193,7 @@ export function createV2Client(token: string) {
       write(revision(id) + '/approve', 'POST', body, key).then(decode.approval)
         // Reloading the revision remounts the test list. Don't start a second list refresh here.
         .then(result => {
+          if (result.revision_id !== id) return invalid()
           replacePending(revision(id) + '/tests')
           return result
         }).then(changed('/revisions', revision(id))),

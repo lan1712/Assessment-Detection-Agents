@@ -16,7 +16,7 @@ test('staging separates mock generation from delivery and never substitutes a cu
 
 test('review guidance distinguishes missing, unverified and hidden tests', async () => {
   const { reviewHint } = await import('../src/features/lecturer/assignments/v2/model.ts')
-  const pub = { id: 'a', visibility: 'PUBLIC', verified: true }
+  const pub = { id: 'a', input: '2 3', expected_output: '5', visibility: 'PUBLIC', verified: true }
   const hidden = { ...pub, id: 'b', visibility: 'HIDDEN' }
   assert.match(reviewHint([], []), /Generate Mock tests/)
   assert.match(reviewHint([{ ...pub, verified: false }], []), /verified public/i)
@@ -36,7 +36,8 @@ test('wizard validates details independently, without requiring a finished rubri
 
 test('Review requires a current verified selection, including a public case, after reload', async () => {
   const { canReview } = await import('../src/features/lecturer/assignments/v2/model.ts')
-  const rows = [{ id: 'a', visibility: 'PUBLIC', verified: true }, { id: 'b', visibility: 'HIDDEN', verified: true }]
+  const rows = [{ id: 'a', input: '1 2', expected_output: '3', visibility: 'PUBLIC', verified: true },
+    { id: 'b', input: '1 3', expected_output: '4', visibility: 'HIDDEN', verified: true }]
   assert.ok(canReview('DONE', rows, ['a','b']))
   for (const ids of [[], ['b'], ['a','missing'], ['a','a']]) assert.equal(canReview('DONE', rows, ids), false)
   for (const state of ['PROCESSING','FAILED',undefined]) assert.equal(canReview(state, rows, ['a']), false)
@@ -81,7 +82,8 @@ test('TV5 draft uses plain text and maps rubric and independent editable lines',
 
 test('approval requires current verified tests including a public case, never stale IDs', () => {
   const tests = [{ id: 'a', verified: true, visibility: 'PUBLIC' }, { id: 'b', verified: true, visibility: 'HIDDEN' },
-    { id: 'c', verified: false, visibility: 'PUBLIC' }]
+    { id: 'c', verified: false, visibility: 'PUBLIC' }].map(row => ({ ...row, input: row.id, expected_output: '1' }))
+  assert.throws(() => approvalIds([{ ...tests[0], expected_output: ' ' }], ['a']))
   assert.deepEqual(approvalIds(tests, ['a','b']), ['a','b'])
   for (const ids of [[], ['b'], ['a','c'], ['a','unknown'], ['a','a']]) assert.throws(() => approvalIds(tests, ids))
 })

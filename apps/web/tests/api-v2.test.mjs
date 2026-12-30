@@ -246,7 +246,7 @@ for (const [method, args, valid, ...malformed] of [
   ['listTests', [id], { state: 'DONE', tests: [draft] }, { state: 'DONE', tests: [{ ...draft, verified: 1 }] },
     { state: 'UNKNOWN', tests: [] }],
   ['dropTest', [id, key], { removed: false }, { removed: 'false' }],
-  ['approveTests', [id, { test_ids: [key] }, key], { revision_id: key }, { revision_id: 'bad' }],
+  ['approveTests', [id, { test_ids: [key] }, key], { revision_id: id }, { revision_id: key }, { revision_id: 'bad' }],
   ['listDeliveries', [id], [delivery], [{ ...delivery, revision: -1 }]],
   ['createDelivery', [delivery, key], delivery, { ...delivery, opens_at: '2026-02-30T00:00:00Z' }],
   ['changeSchedule', [id, delivery, delivery], { ...delivery, revision: 1 }, { ...delivery, deadline_at: '2026-01-01' }],
