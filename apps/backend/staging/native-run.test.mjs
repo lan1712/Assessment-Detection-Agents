@@ -302,7 +302,7 @@ for (const deferred of [false, true]) test('IDE queue runs two students in order
   let entered
   const started = new Promise(resolve => { entered = resolve })
   const env = {
-    DB: s.DB, IDE_RUN_CLASS_ID: delivery.class_id, IDE_RUN_CONCURRENCY: '1',
+    DB: s.DB, IDE_RUN_CLASS_ID: delivery.class_id, IDE_RUN_CONCURRENCY: deferred ? undefined : 'invalid',
     JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114', IDE_JUDGE_API_KEY: 'candidate',
     JUDGE_PRIVATE: { fetch() { assert.fail('Legacy Judge must not be called by the IDE queue') } },
     IDE_JUDGE_PRIVATE: { async fetch(_url, init) {
@@ -392,7 +392,7 @@ test('IDE uses the four Judge box states independently for two slots and three s
   const posted = new Map()
   const replies = new Map()
   const env = {
-    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_JUDGE_API_KEY: 'candidate',
+    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_RUN_CONCURRENCY: '2', IDE_JUDGE_API_KEY: 'candidate',
     JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114',
     JUDGE_PRIVATE: { fetch() { assert.fail('Candidate touched the original Judge') } },
     IDE_JUDGE_PRIVATE: { async fetch(path, init) {
@@ -533,7 +533,7 @@ for (const lostAck of [false, true]) test('IDE fence blocks a delayed POST' +
     return boxReply(run.run_id, entry)
   }
   const env = {
-    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_JUDGE_API_KEY: 'candidate',
+    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_RUN_CONCURRENCY: '2', IDE_JUDGE_API_KEY: 'candidate',
     JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114',
     JUDGE_PRIVATE: { fetch() { assert.fail('Candidate touched the original Judge') } },
     IDE_JUDGE_PRIVATE: { async fetch(path, init) {

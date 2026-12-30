@@ -208,7 +208,7 @@ Luồng này chỉ bật cho lớp được chỉ định bằng `IDE_RUN_CLASS_
 dùng luồng hiện có. Các tài khoản phải nằm trong danh sách nhận bài và bài còn mở.
 
 Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 2 lượt đang chạy.
-Đặt `IDE_RUN_CONCURRENCY=1` cho phiên kiểm thử chỉ có một box.
+Staging đặt `IDE_RUN_CONCURRENCY=2`. Worker dùng một box nếu giá trị thiếu hoặc khác 2.
 Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới trong 60 giây.
 Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
 Worker không gửi lại POST thực thi khi kết quả chưa rõ.

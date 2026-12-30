@@ -110,7 +110,7 @@ const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
     env.IDE_JUDGE_API_KEY && env.IDE_JUDGE_API_KEY !== env.JUDGE_API_KEY &&
     env.IDE_JUDGE_API_KEY !== env.JUDGE_QA114_RUN_TEST_KEY && env.IDE_RUN_CLASS_ID
     ? {service:env.IDE_JUDGE_PRIVATE,key:env.IDE_JUDGE_API_KEY,classId:env.IDE_RUN_CLASS_ID,
-      capacity:String(env.IDE_RUN_CONCURRENCY) === '1' ? 1 : 2}
+      capacity:String(env.IDE_RUN_CONCURRENCY) === '2' ? 2 : 1}
     : undefined,
   delivery:env.JUDGE_GRADE_DELIVERY,epoch:env.JUDGE_DEPLOYMENT_EPOCH})
 export function createWorker(handleV2 = api) { return {
