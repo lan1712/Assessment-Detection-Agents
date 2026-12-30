@@ -1,8 +1,9 @@
 import { check, fields, id, query } from './core.mjs'
 import { finish, publicCases, requestJudge } from './native-run.mjs'
 
-const active = "ide_queued_at IS NOT NULL AND state='PROCESSING'"
-const waiting = active + ' AND ide_started_at IS NULL'
+const held = 'ide_queued_at IS NOT NULL AND ide_started_at IS NOT NULL AND ide_released_at IS NULL'
+const active = "ide_queued_at IS NOT NULL AND (state='PROCESSING' OR (" + held + '))'
+const waiting = "ide_queued_at IS NOT NULL AND state='PROCESSING' AND ide_started_at IS NULL"
 const recent = 'ide_queued_at>unixepoch()-60'
 const queueLimit = 20
 const runsPerMinute = 6
@@ -25,7 +26,7 @@ export async function enqueueIdeRun(ctx, delivery) {
   if (testing) await publicCases(ctx.all, delivery.revision_id)
 
   const runId = id()
-  await q("UPDATE runs SET state='FAILED',source_code=NULL WHERE " + active +
+  await q("UPDATE runs SET state='FAILED',source_code=NULL WHERE " + waiting +
     ' AND student_id=? AND expires_at<=unixepoch()', user.id).run()
   const insert = q(
     `INSERT INTO runs(id,delivery_id,student_id,revision_id,language,mode,source_code,input,
@@ -63,53 +64,75 @@ export async function enqueueIdeRun(ctx, delivery) {
   }
 }
 
-async function execute(ctx, ide, run, recover) {
+async function settle(ctx, run, result) {
+  await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, result)
+  if (!result.released) return false
+  // A late result can free a box while the student's existing failure remains final.
+  await ctx.q('UPDATE runs SET ide_released_at=unixepoch() WHERE id=? AND ' + held, run.id).run()
+  return true
+}
+
+async function dispatch(ctx, ide, run) {
   const delivery = await ctx.one(
     `SELECT id FROM deliveries WHERE id=? AND class_id=? AND status='OPEN'
       AND opens_at<=unixepoch() AND deadline_at>unixepoch()
       AND EXISTS(SELECT 1 FROM recipients WHERE delivery_id=deliveries.id AND student_id=?)`,
     run.delivery_id, ide.classId, run.student_id,
   )
-  let result = { status: 'FAILED', error_code: 'WINDOW_CLOSED' }
-  if (recover || delivery) {
-    try {
-      const cases = run.mode === 'RUN_TEST' ? await publicCases(ctx.all, run.revision_id) : undefined
-      const payload = JSON.stringify({
-        mode: run.mode, language: run.language, source_code: run.source_code, run_id: run.id,
-        ...(cases ? { test_cases: cases } : { input: run.input }),
-      })
-      result = new TextEncoder().encode(payload).length > 4 * 1024 * 1024
-        ? { status: 'FAILED', error_code: 'PAYLOAD_TOO_LARGE' }
-        : await requestJudge(ide, run.id, cases, recover ? undefined : payload, true)
-    } catch (error) {
-      if (!(error instanceof Response) || error.status !== 409) throw error
-      result = { status: 'FAILED', error_code: 'PUBLIC_TESTS_UNAVAILABLE' }
-    }
+  if (!delivery) return settle(ctx, run, { status: 'FAILED', error_code: 'WINDOW_CLOSED', released: true })
+  let cases
+  try {
+    if (run.mode === 'RUN_TEST') cases = await publicCases(ctx.all, run.revision_id)
+  } catch (error) {
+    if (!(error instanceof Response) || error.status !== 409) throw error
+    return settle(ctx, run, { status: 'FAILED', error_code: 'PUBLIC_TESTS_UNAVAILABLE', released: true })
   }
-  if (!recover && result.status === 'PROCESSING') {
-    await ctx.q('UPDATE runs SET ide_check_after=unixepoch()+2 WHERE id=? AND ' + active, run.id).run()
-    return
+  const payload = JSON.stringify({
+    mode: run.mode, language: run.language, source_code: run.source_code, run_id: run.id,
+    ...(cases ? { test_cases: cases } : { input: run.input }),
+  })
+  if (new TextEncoder().encode(payload).length > 4 * 1024 * 1024)
+    return settle(ctx, run, { status: 'FAILED', error_code: 'PAYLOAD_TOO_LARGE', released: true })
+  const result = await requestJudge(ide, run.id, cases, payload, true)
+  if (result.released) return settle(ctx, run, result)
+  // A transport or technical error can happen after the Judge received the POST.
+  await ctx.q('UPDATE runs SET ide_check_after=unixepoch()+2 WHERE id=? AND ' + held, run.id).run()
+}
+
+async function lookup(ctx, ide, run) {
+  const cases = run.mode === 'RUN_TEST' ? await publicCases(ctx.all, run.revision_id) : undefined
+  const result = await requestJudge(ide, run.id, cases, undefined, true)
+  if (result.released) return settle(ctx, run, result)
+  if (result.status !== 'PROCESSING' && run.state === 'PROCESSING' &&
+      run.checked_at >= run.ide_started_at + recoveryDelay) {
+    // The receipt can become terminal while the reservation remains active.
+    await settle(ctx, run, { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' })
   }
-  if (recover && result.error_code === 'RUN_OUTCOME_UNKNOWN' &&
-      run.checked_at < run.ide_started_at + recoveryDelay) return
-  await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, result)
+}
+
+async function dispatchWaiting(ctx, ide) {
+  // Count unreleased claims in the same write that assigns the next FIFO runs.
+  const claimed = await ctx.all(
+    `UPDATE runs SET ide_started_at=unixepoch(),ide_check_after=unixepoch()+20 WHERE id IN(
+      SELECT id FROM runs WHERE ${waiting} AND expires_at>unixepoch() ORDER BY rowid
+      LIMIT max(0,?-(SELECT count(*) FROM runs WHERE ${held}))
+    ) RETURNING *, rowid AS queue_order`,
+    ide.capacity,
+  )
+  await Promise.all(claimed.sort((a, b) => a.queue_order - b.queue_order).map(run => dispatch(ctx, ide, run)))
 }
 
 export async function drainIdeQueue(db, ide) {
   const ctx = query(db)
-  // Reserve each status lookup as well as the POST. A vanished Worker might
-  // already have dispatched the run, so recovery only looks up its original ID.
-  const running = await ctx.one(
+  // Reserve each individual lookup. A restarted Worker never repeats a POST.
+  const running = await ctx.all(
     `UPDATE runs SET ide_check_after=unixepoch()+6
-      WHERE ${active} AND ide_check_after<=unixepoch() AND expires_at>unixepoch()
-      RETURNING *,unixepoch() AS checked_at`,
+      WHERE ${held} AND ide_check_after<=unixepoch() RETURNING *,unixepoch() AS checked_at`,
   )
-  if (running) await execute(ctx, ide, running, true)
-  const run = await ctx.one(
-    `UPDATE runs SET ide_started_at=unixepoch(),ide_check_after=unixepoch()+20 WHERE id=(
-      SELECT id FROM runs WHERE ${waiting} AND expires_at>unixepoch() ORDER BY rowid LIMIT 1
-    ) AND NOT EXISTS(SELECT 1 FROM runs WHERE ${active}
-      AND ide_started_at IS NOT NULL AND expires_at>unixepoch()) RETURNING *`,
-  )
-  if (run) await execute(ctx, ide, run, false)
+  await Promise.all([
+    dispatchWaiting(ctx, ide),
+    ...running.map(async run => {
+      if (await lookup(ctx, ide, run)) await dispatchWaiting(ctx, ide)
+    }),
+  ])
 }

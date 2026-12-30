@@ -5,7 +5,7 @@ import { createWorker } from './worker.mjs'
 import { setup, revisionFixture, schedule } from './v14-test-support.mjs'
 import { samples, statement } from '../../../contracts/staging-samples.mjs'
 
-async function fixture(t, problemStatement = statement) {
+async function fixture(t, problemStatement = statement, studentCodes = ['0001', '0002']) {
   const s = setup()
   t.after(s.close)
   const revision = revisionFixture(s, { approved: false })
@@ -23,7 +23,7 @@ async function fixture(t, problemStatement = statement) {
   })
   const delivery = await s.call('teacher', '/deliveries', {
     method: 'POST',
-    body: { ...schedule(s, revision, classroom.body.id), student_codes: ['0001', '0002'] },
+    body: { ...schedule(s, revision, classroom.body.id), student_codes: studentCodes },
   })
   assert.equal(delivery.status, 201)
   const totals = () =>
@@ -300,7 +300,7 @@ for (const deferred of [false, true]) test('IDE queue runs two students in order
   let entered
   const started = new Promise(resolve => { entered = resolve })
   const env = {
-    DB: s.DB, IDE_RUN_CLASS_ID: delivery.class_id,
+    DB: s.DB, IDE_RUN_CLASS_ID: delivery.class_id, IDE_RUN_CONCURRENCY: '1',
     JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114', IDE_JUDGE_API_KEY: 'candidate',
     JUDGE_PRIVATE: { fetch() { assert.fail('Legacy Judge must not be called by the IDE queue') } },
     IDE_JUDGE_PRIVATE: { async fetch(_url, init) {
@@ -379,4 +379,102 @@ for (const deferred of [false, true]) test('IDE queue runs two students in order
   assert.equal(s.db.prepare('SELECT count(*) n FROM runs WHERE source_code IS NOT NULL').get().n, 0)
   assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get().n, 0)
   assert.deepEqual(totals(), before)
+})
+
+test('IDE tracks two Judge slots independently and keeps an unconfirmed slot after 60 seconds', async t => {
+  const { s, worker, headers, url } = await fixture(t, 'Two-slot IDE exercise', ['0001', '0002', '0003'])
+  s.db.exec(readFileSync(new URL('./migrations/0004-ide-run-queue.sql', import.meta.url), 'utf8'))
+  const classId = s.db.prepare('SELECT class_id FROM deliveries').get().class_id
+  const posts = [], lookups = [], work = []
+  const posted = new Map()
+  const replies = new Map()
+  const env = {
+    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_JUDGE_API_KEY: 'candidate',
+    JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114',
+    JUDGE_PRIVATE: { fetch() { assert.fail('Candidate touched the original Judge') } },
+    IDE_JUDGE_PRIVATE: { async fetch(path, init) {
+      assert.equal(init.headers['X-Internal-API-Key'], 'candidate')
+      if (init.method === 'GET') {
+        const runId = path.split('/').at(-1)
+        lookups.push(runId)
+        return replies.get(runId)?.() ?? new Response(null, { status: 404 })
+      }
+      const run = JSON.parse(init.body)
+      posts.push(run.run_id)
+      posted.set(run.run_id, run)
+      if (run.input === 'third') {
+        return Response.json({ run_id: run.run_id, mode: run.mode, status: 'DONE', output: 'third output' })
+      }
+      return Response.json({ run_id: run.run_id, mode: run.mode, status: 'PROCESSING' }, { status: 202 })
+    } },
+  }
+  const call = async (actor, body, runId) => {
+    const response = await worker.fetch(new Request(url + (runId ? '/' + runId : ''), {
+      method: body ? 'POST' : 'GET',
+      headers: { ...headers, Authorization: 'Bearer ' + s.people[actor].token, 'Idempotency-Key': crypto.randomUUID() },
+      body: body && JSON.stringify(body),
+    }), env, { waitUntil: promise => work.push(promise) })
+    return { status: response.status, body: await response.json() }
+  }
+  const status = async (actor, runId) => (await call(actor, undefined, runId)).body
+  const flush = async () => { await Promise.all(work.splice(0)) }
+  const first = { language: 'cpp', mode: 'RUN_CODE', input: 'first', source_code: 'int main() {}' }
+  const second = { language: 'python', mode: 'RUN_TEST', source_code: 'print(5)' }
+  const third = { ...first, input: 'third' }
+  const requested = await Promise.all([call('alice', first), call('bob', second)])
+  assert.deepEqual(requested.map(r => r.status), [202, 202])
+  const [a, b] = requested.map(r => r.body.run_id)
+  const queued = await call('outsider', third)
+  assert.equal(queued.status, 202)
+  const c = queued.body.run_id
+  assert.equal((await status('outsider', c)).status, 'QUEUED')
+  await flush()
+  assert.deepEqual(new Set(posts), new Set([a, b]))
+  assert.equal(posts.length, 2)
+  assert.equal(posted.get(a).language, 'cpp')
+  assert.equal(posted.get(b).language, 'python')
+  assert.equal((await status('alice', a)).status, 'PROCESSING')
+  assert.equal((await status('bob', b)).status, 'PROCESSING')
+
+  replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', status: 'PROCESSING' }))
+  s.advance(61)
+  await Promise.all([status('alice', a), status('bob', b), status('outsider', c)])
+  await flush()
+  assert.deepEqual(new Set(lookups), new Set([a, b]))
+  assert.equal(lookups.length, 2)
+  const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
+  assert.deepEqual(await status('alice', a), unknown)
+  assert.equal((await status('outsider', c)).status, 'QUEUED')
+  await flush()
+  assert.equal(posts.length, 2)
+  assert.equal((await call('alice', first)).body.code, 'IDE_RUN_ACTIVE')
+
+  const { test_cases } = posted.get(b)
+  replies.set(a, () => Response.json({ run_id: c, mode: 'RUN_CODE', status: 'RELEASED' }))
+  replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', status: 'DONE',
+    passed: test_cases.length, total: test_cases.length,
+    test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) }))
+  s.advance(6)
+  await status('outsider', c)
+  await flush()
+  assert.deepEqual(await status('bob', b), { status: 'DONE', passed: 2, total: 2 })
+  assert.deepEqual(await status('outsider', c), { status: 'DONE', output: 'third output' })
+  assert.equal(posts.at(-1), c)
+  assert.equal(posts.length, 3)
+  const lease = s.db.prepare('SELECT ide_released_at FROM runs WHERE id=?')
+  assert.equal(lease.get(a).ide_released_at, null)
+
+  // The ordinary expiry cleanup must leave an unreleased claim in D1.
+  s.db.prepare('UPDATE runs SET expires_at=unixepoch() WHERE id=?').run(a)
+  await worker.scheduled({}, env)
+  assert.equal(lease.get(a).ide_released_at, null)
+  s.advance(6)
+  replies.set(a, () => Response.json({ run_id: a, mode: 'RUN_CODE', status: 'RELEASED' }))
+  await worker.scheduled({}, env)
+  const settled = s.db.prepare('SELECT state,output,ide_released_at FROM runs WHERE id=?').get(a)
+  assert.equal(settled.state, 'FAILED')
+  assert.equal(settled.output, null)
+  assert.notEqual(settled.ide_released_at, null)
+  assert.equal(posts.length, 3)
+  assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get().n, 0)
 })

@@ -143,7 +143,8 @@ async function studentEndpoint(ctx, d) {
         user.id,
       ),
     )
-    if (run.ide_queued_at != null && run.state === 'PROCESSING') ctx.judge?.ide?.kick?.()
+    if (run.ide_queued_at != null && (run.state === 'PROCESSING' || run.ide_released_at == null))
+      ctx.judge?.ide?.kick?.()
     return readRun(ctx, run)
   }
   check(d.status === 'OPEN' && now() < d.deadline_at, 'WINDOW_CLOSED', 409)

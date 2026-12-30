@@ -207,9 +207,21 @@ Luồng này chỉ bật cho lớp được chỉ định bằng `IDE_RUN_CLASS_
 `IDE_JUDGE_PRIVATE` và `IDE_JUDGE_API_KEY` riêng. Delivery của QA114 tiếp tục
 dùng luồng hiện có. Các tài khoản phải nằm trong danh sách nhận bài và bài còn mở.
 
-Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 1 lượt đang chạy.
+Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 2 lượt đang chạy.
+Đặt `IDE_RUN_CONCURRENCY=1` cho phiên kiểm thử chỉ có một box.
 Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới trong 60 giây.
 Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
 Worker không gửi lại POST khi kết quả chưa rõ.
+
+Sau 60 giây không tra được kết quả, Worker có thể báo `RUN_OUTCOME_UNKNOWN`
+và vẫn giữ chỗ. Hết hạn đọc kết quả cũng không xóa lượt đang giữ chỗ.
+Một kết quả terminal hợp lệ xác nhận Judge đã cleanup theo contract hiện tại.
+Nếu Judge không còn kết quả, candidate có thể trả HTTP 200 với
+`{ "run_id": "...", "mode": "RUN_CODE", "status": "RELEASED" }` khi GET
+đúng ID. Judge chỉ gửi xác nhận này khi lượt đã dừng, đã cleanup và không thể
+bắt đầu thực thi sau đó. HTTP 404, lỗi 503 không xác định và phản hồi sai ID
+không giải phóng chỗ. `EXECUTION_DISABLED` trả trực tiếp từ gate trên POST
+xác nhận yêu cầu bị từ chối trước khi vào sandbox.
+Xác nhận đến muộn giải phóng chỗ và giữ nguyên lỗi đã trả cho Student.
 
 Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

@@ -61,21 +61,29 @@ export async function requestJudge(judge, runId, cases, body, queued = false) {
     return body ? requestJudge(judge, runId, cases) : unknown
   }
   if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
-    return { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
+    return { status: 'FAILED', error_code: 'EXECUTION_DISABLED', ...(queued && body && { released: true }) }
   if (!response.ok) return body ? unavailable : unknown
   if (result?.run_id !== runId || result.mode !== (cases ? 'RUN_TEST' : 'RUN_CODE')) return unknown
   if (result.status === 'PROCESSING' && [200, 202].includes(response.status))
     return { status: 'PROCESSING' }
   if (response.status !== 200) return unknown
+  // Candidate-only acknowledgement for a run with no readable result. The
+  // Judge may send it only after fencing any execution and confirming cleanup.
+  if (queued && !body && result.status === 'RELEASED')
+    return { ...unknown, released: true }
+  const terminal = queued ? { released: true } : {}
   if (result.status === 'FAILED' && failures.has(result.error_code))
-    return { status: 'FAILED', error_code: result.error_code }
-  if (cases) return result.status === 'DONE' ? testSummary(result, cases) : unknown
+    return { status: 'FAILED', error_code: result.error_code, ...terminal }
+  if (cases) {
+    const summary = result.status === 'DONE' ? testSummary(result, cases) : unknown
+    return summary === unknown ? unknown : { ...summary, ...terminal }
+  }
   if (
     result.status === 'DONE' &&
     typeof result.output === 'string' &&
     new TextEncoder().encode(result.output).length <= 65536
   )
-    return { status: 'DONE', output: result.output }
+    return { status: 'DONE', output: result.output, ...terminal }
   return unknown
 }
 
