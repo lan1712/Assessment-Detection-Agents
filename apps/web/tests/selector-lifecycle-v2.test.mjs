@@ -92,6 +92,20 @@ function setup(t) {
   return { api, reads, visit, calls, writes, render }
 }
 
+test('a late revision refresh cannot reopen the chooser over a different dialog', async t => {
+  const { api, visit, reads } = setup(t)
+  await visit('schedule')
+  await act(async () => document.querySelector('.delivery-assign-trigger').click())
+  const pending = Promise.withResolvers()
+  reads['/revisions'] = () => pending.promise
+  await act(async () => { await api.approveTests(revision.revision_id, { test_ids: [] }, crypto.randomUUID()) })
+  assert.equal(document.querySelector('dialog'), null)
+  await act(async () => document.querySelector('.class-picker').click())
+  await act(async () => pending.resolve([{ ...revision, title: 'Synthetic', version: 1, approved: true }]))
+  assert.equal(document.querySelectorAll('dialog').length, 1)
+  assert.match(document.querySelector('dialog').textContent, /Select class/)
+})
+
 test('a mounted selector reflects a rename and approval that finish after navigation', async t => {
   const { api, visit, calls } = setup(t)
   await visit('schedule')
@@ -101,7 +115,9 @@ test('a mounted selector reflects a rename and approval that finish after naviga
   calls.length = 0
   await act(async () => { await api.approveTests(revision.revision_id, { test_ids: [] }, crypto.randomUUID()) })
   assert.deepEqual(calls, ['/revisions'])
+  await act(async () => document.querySelector('.delivery-assign-trigger').click())
   assert.match(document.body.textContent, /Select an assignment/)
+  assert.match(document.querySelector('dialog').textContent, /Synthetic/)
 })
 
 test('reuse the active selectors, refresh scores, expire at the deadline and after 30 seconds', async t => {
@@ -173,6 +189,7 @@ test('a title error does not hide deliveries or allow assignment before a succes
   assert.match(document.body.textContent, /Assignment titles unavailable/)
   assert.match(document.body.textContent, new RegExp(revision.revision_id))
   assert.doesNotMatch(document.body.textContent, /Select an assignment/)
+  assert.ok(document.querySelector('.delivery-assign-trigger').disabled)
   calls.length = 0
   reads['/revisions'] = valid
   await act(async () => { document.querySelector('[role="alert"] button').click() })

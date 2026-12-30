@@ -50,11 +50,12 @@ export function PagedResults({ page, pages, setPage, children, compact, numbered
       const row = intent.rowHref ? linksTo(list, intent.rowHref)[0] : undefined
       target = matches[intent.index] ?? matches[0] ?? row ?? list
     }
+    // Paging inside a dialog should reveal the first result without stealing focus.
+    if (compact && !compact.scrollPage) list.scrollTop = 0
     // A slow response must not take the user out of a search field.
     if (document.activeElement?.matches('input, textarea, select, dialog *')) return
     target.focus({ preventScroll: true })
-    if (compact && !compact.scrollPage) list.scrollTop = 0
-    else target.scrollIntoView({ block: target === list ? 'start' : 'center' })
+    if (!compact || compact.scrollPage) target.scrollIntoView({ block: target === list ? 'start' : 'center' })
   }, [pending, loading, location.key, location.pathname, location.state, page, compact?.item, compact?.scrollPage])
 
   function remember(event: MouseEvent<HTMLDivElement>) {

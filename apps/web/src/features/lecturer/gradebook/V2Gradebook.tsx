@@ -1,13 +1,13 @@
 import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../app/workspace.ts'
 import type { Classroom, Delivery, GradebookRow, GradePreview, Schedule } from '../../../shared/api/v2/types.ts'
 import { DeliveryDialog } from '../assignments/v2/DeliveryDialog.tsx'
 import { ClassPicker } from '../../classes/ClassPicker.tsx'
 import { ClassModal } from '../../classes/ClassModal.tsx'
-import { ApprovedAssignments, DeliverySchedule } from './DeliverySchedule.tsx'
+import { ApprovedAssignments, DeliverySchedule, type ScheduleFilter } from './DeliverySchedule.tsx'
 import { ApiError, readError } from '../../../shared/api/errors.ts'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { SubmissionList, initialFilter, type SubmissionFilter } from './SubmissionList.tsx'
@@ -26,6 +26,7 @@ import '../assignments/v2/author.css'
 
 type Props = { api: V2Client }
 type ReviewHistory = { history: Map<string, SubmissionFilter> }
+type ScheduleHistory = { schedules: Map<string, { filter: ScheduleFilter; scrollY: number }> }
 
 export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props & { evidence: boolean; jobs: boolean; deliveries: boolean }) {
   const { ui } = useLanguage()
@@ -35,9 +36,13 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
   useEffect(() => api.onClassesChange(reload), [api, reload])
   // Keep student searches in this workspace only, out of URLs and browser history.
   const [history] = useState(() => new Map<string, SubmissionFilter>())
+  const [schedules] = useState<ScheduleHistory['schedules']>(() => new Map())
   const missingClass = params.has('submission') && !params.get('class')
   const room = missingClass ? undefined : params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
+  const picker = value?.length ? <ClassPicker rooms={value} current={params.get('class') ?? room?.id}
+    schedule={deliveries && !!room} onSelect={id => navigate({ class: id })} /> : null
   return <>
+    {(!deliveries || !room) && <>
     <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : jobs ? ui('Job monitoring') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
       description={deliveries ? ui('Schedule approved assignments and manage deadlines.')
         : jobs ? ui('A completed job does not mean a grade is published.') : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
@@ -47,10 +52,10 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
       {error ? <FeedbackState kind="error" title={ui('Classes unavailable')} message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} />
         : !value ? <FeedbackState kind="loading" title={ui('Loading classes')} message={ui('Checking your class list…')} />
         : !value.length ? <Link className="text-link" to="/lecturer/classes">{ui('Create a class first')}</Link>
-        : <ClassPicker rooms={value} current={params.get('class') ?? room?.id}
-            onSelect={id => navigate({ class: id })} />}
+        : picker}
     </Panel>
-    {room && <ScheduleSelector api={api} room={room} view={view} history={history} />}
+    </>}
+    {room && <ScheduleSelector api={api} room={room} view={view} history={history} schedules={schedules} picker={picker} />}
   </>
 }
 
@@ -72,9 +77,13 @@ function useSchedule(api: V2Client, room: string, view: string) {
   useEffect(() => api.onScheduleChange(room, schedule.reload, 'both'), [api, room, schedule.reload])
   const value = useMemo(() => {
     if (!schedule.value) return
-    const titles = new Map(revisions.value?.map(r => [r.revision_id, r.title + ' · v' + r.version]))
+    const titles = new Map(revisions.value?.map(r => [r.revision_id, r]))
     return {
-      rows: schedule.value.filter(d => d.class_id === room).map(d => ({ ...d, title: titles.get(d.revision_id) ?? d.revision_id })),
+      rows: schedule.value.filter(d => d.class_id === room).map(d => {
+        const revision = titles.get(d.revision_id)
+        return { ...d, assignment: revision?.title, version: revision?.version,
+          title: revision ? revision.title + ' · v' + revision.version : d.revision_id }
+      }),
       approved: revisions.value?.filter(r => r.approved),
     }
   }, [schedule.value, revisions.value, room])
@@ -83,27 +92,61 @@ function useSchedule(api: V2Client, room: string, view: string) {
 
 type Selector = ReturnType<typeof useSchedule>
 
-function ScheduleSelector({ api, room, view, history }: Props & ReviewHistory & { room: Classroom; view: string }) {
+function ScheduleSelector({ api, room, view, history, schedules, picker }: Props & ReviewHistory & ScheduleHistory & { room: Classroom; view: string; picker: ReactNode }) {
   const { ui } = useLanguage()
+  const entry = useLocation().key + ':' + room.id
   const selection = useSchedule(api, room.id, view)
   const { revisions } = selection
   return <>
-    {revisions.error && <p role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
+    {view !== 'deliveries' && revisions.error && <p role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
       <button type="button" className="text-link" onClick={revisions.reload}>{ui('Retry titles')}</button></p>}
-    {view === 'deliveries' ? <ClassSchedule key={room.id} api={api} room={room} selection={selection} />
+    {view === 'deliveries' ? <ClassSchedule key={entry} entry={entry} schedules={schedules} api={api} room={room} selection={selection} picker={picker} />
       : <Deliveries history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
   </>
 }
 
-function ClassSchedule({ api, room, selection }: Props & { room: Classroom; selection: Selector }) {
+function useSchedulePosition(schedules: ScheduleHistory['schedules'], entry: string, ready: boolean) {
+  const [saved] = useState(() => schedules.get(entry))
+  const [filter, setFilter] = useState<ScheduleFilter>(() => saved?.filter ?? { query: '', page: 1, status: '' })
+  const pending = useRef(saved?.scrollY)
+
+  // Capture before the table is removed. Never put searches in the URL or browser state.
+  useLayoutEffect(() => () => {
+    schedules.delete(entry)
+    schedules.set(entry, { filter, scrollY: pending.current ?? window.scrollY })
+    if (schedules.size > 50) schedules.delete(schedules.keys().next().value!)
+  }, [entry, filter, schedules])
+
+  useEffect(() => {
+    if (!ready || pending.current === undefined) return
+    // AppShell first moves focus to main and resets scroll on route changes.
+    const frame = window.requestAnimationFrame(() => {
+      const y = pending.current
+      if (y !== undefined && y !== window.scrollY) window.scrollTo(0, y)
+      pending.current = undefined
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [ready])
+  function changeFilter(next: ScheduleFilter) {
+    pending.current = undefined
+    setFilter(next)
+  }
+  return { filter, setFilter: changeFilter }
+}
+
+function ClassSchedule({ api, room, selection, picker, entry, schedules }: Props & ScheduleHistory & {
+  room: Classroom; selection: Selector; picker: ReactNode; entry: string
+}) {
   const { ui } = useLanguage()
   const { value, error, reload, revisions } = selection
-  const [filter, setFilter] = useState({ query: '', page: 1 })
+  const { filter, setFilter } = useSchedulePosition(schedules, entry, !!value && !!(revisions.value || revisions.error))
+  const [choosing, setChoosing] = useState(false)
   const [revision, setRevision] = useState('')
   const [editing, setEditing] = useState('')
   const [notice, setNotice] = useState('')
   const action = useAction()
   function reset(message = '', recover = false) {
+    setChoosing(false)
     setNotice(message)
     setEditing('')
     setRevision('')
@@ -114,34 +157,45 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
   const current = value?.rows.find(d => d.id === editing)
   // A late change can invalidate a draft while the confirmation dialog is open.
   useEffect(() => {
-    if ((revision && !selected) || (editing && !current)) {
+    if ((choosing && !value?.approved) || (revision && !selected) || (editing && !current)) {
+      setChoosing(false)
       setRevision('')
       setEditing('')
       setNotice('The schedule or assignment list changed. Review it before continuing.')
     }
-  }, [revision, selected, editing, current])
+  }, [choosing, value?.approved, revision, selected, editing, current])
+  const header = <PageHeader title={ui('Class deliveries')} description={ui('Schedule approved assignments and manage deadlines.')}
+    action={<button type="button" className="button button-primary delivery-assign-trigger" aria-label={ui('Assign')} aria-haspopup="dialog"
+      disabled={!value?.approved || action.busy} onClick={() => { reset(); setChoosing(true) }}>
+      {ui('Assign')}
+    </button>} />
   const receipt = notice && <p className="delivery-notice" role="status">{ui(notice)}</p>
-  if (error) return <>{receipt}<FeedbackState kind="error" title={ui('Could not load the delivery schedule')}
-    message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} /></>
-  if (!value) return <>{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
+  if (!value) return <>{header}{receipt}{picker}{error
+    ? <FeedbackState kind="error" title={ui('Could not load the delivery schedule')}
+        message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} />
+    : <p role="status">{ui('Loading deliveries…')}</p>}</>
   const { rows, approved } = value
-  return <>
+  return <div className="delivery-workspace">
+    {header}
     {receipt}
-    <DeliverySchedule rows={rows} filter={filter} setFilter={setFilter} reload={() => { reset(); reload(); revisions.reload() }}
-      edit={id => { reset(); setEditing(id) }} />
-    <ApprovedAssignments room={room} approved={approved} failed={!!revisions.error}
-      choose={id => { reset(); setRevision(id) }} />
+    {revisions.error && <p className="delivery-notice" role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
+      <button type="button" className="text-link" onClick={revisions.reload}>{ui('Retry titles')}</button></p>}
+    <DeliverySchedule rows={rows} picker={picker} room={room} filter={filter} setFilter={setFilter}
+      reload={() => { reset(); reload(); revisions.reload() }} edit={id => { reset(); setEditing(id) }} />
+    {choosing && approved && <ApprovedAssignments room={room} approved={approved} rows={rows}
+      close={() => setChoosing(false)} choose={id => { reset(); setRevision(id) }} />}
     {selected && <DeliveryDialog api={api} room={room} revision={selected.revision_id}
       title={selected.title + ' · v' + selected.version} repeat={rows.some(d => d.revision_id === selected.revision_id)}
+      back={() => { reset(); setChoosing(true) }}
       close={() => reset()} check={() => reset('', true)} unconfirmed={message => reset(message)} saved={() => {
-        setFilter({ query: '', page: 1 })
+        setFilter({ query: '', page: 1, status: '' })
         reset('Assigned to ' + room.name + '.')
       }} />}
     {current && <ClassModal title={ui('Edit schedule')} busy={action.busy} close={() => reset()}>
       <Controls key={current.id} api={api} row={current} refresh={reset} action={action}
         title={current.title + ' · ' + deliveryCode(current.id)} />
     </ClassModal>}
-  </>
+  </div>
 }
 
 function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHistory & { room: string; jobs: boolean; selection: Selector }) {

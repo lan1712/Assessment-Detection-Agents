@@ -1,0 +1,150 @@
+.delivery-assign-trigger::before { content: '+'; font-size: 19px; line-height: 1; }
+.delivery-workspace { min-width: 0; }
+.schedule-list {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.schedule-toolbar {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 26%) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 20px;
+}
+.schedule-toolbar .class-picker {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 15px;
+  gap: 10px;
+}
+.schedule-toolbar .class-picker > svg:first-child {
+  transform: none;
+  background: var(--primary-soft);
+  color: var(--primary);
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 10px;
+}
+.schedule-toolbar .class-picker span, .delivery-title span, .delivery-choice span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.schedule-toolbar .search-field { width: 100%; min-width: 0; margin: 0; }
+.schedule-toolbar select, .schedule-toolbar > .directory-icon {
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-soft);
+  background: var(--surface);
+  padding-inline: 9px;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+.schedule-toolbar > .directory-icon { width: 40px; }
+.schedule-list > .paged-results { grid-column: 1/-1; scroll-margin-top: 85px; }
+.schedule-list > .directory-pagination { grid-area: 3/2; border: none; padding: 10px 20px 10px 0; }
+.schedule-zone { grid-area: 3/1; padding: 16px 20px; color: var(--text-soft); font-size: 12px; }
+.schedule-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 13px; }
+.schedule-table th, .schedule-table td { padding: 10px 8px; border-block: 1px solid var(--border); }
+.schedule-table th { color: var(--text-soft); background: var(--surface-muted); font-weight: 500; font-size: 12px; }
+.schedule-table th:first-child { width: 34%; }
+.schedule-table th:last-child { width: 62px; }
+.schedule-table :is(th,td):first-child { padding-left: 20px; }
+.schedule-table td { height: 65px; }
+.schedule-table tr:hover td { background: var(--surface-muted); }
+.delivery-title, .delivery-choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  font: inherit;
+  color: var(--text);
+  padding: 0;
+  text-align: left;
+  border: 0;
+  background: none;
+  min-height: 42px;
+  cursor: pointer;
+}
+.delivery-title strong, .delivery-choice strong { font-weight: 550; }
+.delivery-title:hover, .delivery-choice:hover { color: var(--primary); }
+.delivery-title svg, .delivery-choice svg { width: 18px; height: 18px; flex: none; color: var(--primary); }
+.schedule-table small, .schedule-toolbar small, .delivery-choice small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-soft);
+}
+.schedule-table time { font-variant-numeric: tabular-nums; }
+.schedule-table .due-soon, .schedule-table .due-soon small { color: var(--amber); }
+.delivery-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 20px;
+  color: var(--text-soft);
+  background: var(--surface-muted);
+}
+.delivery-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.delivery-status.is-SCHEDULED { color: var(--primary); background: var(--primary-soft); }
+.delivery-status.is-OPEN { color: var(--green); background: var(--green-bg); }
+.delivery-status.is-GRADING { color: var(--amber); background: var(--amber-bg); }
+.delivery-status.is-COMPLETED { color: var(--blue); background: var(--blue-bg); }
+.schedule-options { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.schedule-options > span, .delivery-step { color: var(--text-soft); font-size: 13px; }
+.delivery-step { margin-bottom: 12px; overflow-wrap: anywhere; }
+.delivery-choice { padding: 8px; border-radius: 8px; }
+.delivery-choice:hover { background: var(--surface-muted); }
+.delivery-choice svg:last-child { margin-left: auto; }
+.delivery-chooser .directory-pagination { flex-wrap: wrap; gap: 8px; }
+.delivery-chooser .search-field input::placeholder { font-size: 13px; }
+@container (max-width: 800px) {
+  .schedule-toolbar { grid-template-columns: minmax(0, 1fr) auto auto; padding: 14px; }
+  .schedule-toolbar .class-picker { grid-column: 1/-1; }
+  .schedule-table, .schedule-table tbody { display: block; }
+  .schedule-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .schedule-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .schedule-table tr:last-child { border-bottom: 1px solid var(--border); }
+  .schedule-table tbody tr td { border: 0; padding: 0; height: auto; min-width: 0; }
+  .schedule-table td:first-child { grid-column: 1/4; }
+  .schedule-table td:last-child { grid-area: 1/4; justify-self: end; }
+  .schedule-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 5px; color: var(--text-soft); font-size: 12px; }
+}
+@container (max-width: 520px) {
+  .schedule-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .schedule-toolbar .search-field { grid-column: 1/-1; }
+  .schedule-toolbar :is(input,select) { font-size: 16px; }
+  .schedule-table tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+  .schedule-table td:first-child { grid-column: 1/3; }
+  .schedule-table td:last-child { grid-area: 1/3; }
+  .schedule-table td:nth-child(3), .schedule-table td:nth-child(5) { grid-column: 2/4; }
+  .schedule-table td:nth-child(4)::before { display: none; }
+  .schedule-list > .directory-pagination { grid-area: 3/1/4/-1; padding: 12px 14px 0; }
+  .schedule-zone { grid-area: 4/1/5/-1; padding: 12px 14px; }
+}
