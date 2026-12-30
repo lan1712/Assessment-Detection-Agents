@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -22,8 +23,8 @@ type Props = {
   saved: (delivery: Delivery) => void
 }
 
-function localTime(offset: number) {
-  return localDeadline(new Date(Date.now() + offset).toISOString()).slice(0, 16)
+function localTime(offset: number, zone: string) {
+  return localDeadline(new Date(Date.now() + offset).toISOString(), zone).slice(0, 16)
 }
 
 function deliveryError(cause: unknown) {
@@ -42,17 +43,18 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
   const read = useCallback(async (signal: AbortSignal) => (await api.listMembers(room.id, signal)).length, [api, room.id])
   const { value: count, error, reload } = useList(read)
   const action = useAction()
-  const [start, setStart] = useState(() => localTime(0))
-  const [end, setEnd] = useState(() => localTime(7 * 86400000))
+  const { zone: selectedZone } = useTimeZone()
+  const [zone] = useState(selectedZone)
+  const [start, setStart] = useState(() => localTime(0, zone))
+  const [end, setEnd] = useState(() => localTime(7 * 86400000, zone))
   const [mode, setMode] = useState<Schedule['mode']>('MANUAL')
-  const [review, setReview] = useState(false)
+  const [review, setReview] = useState<ReturnType<typeof schedule>>()
   const [invalid, setInvalid] = useState('')
   const [failure, setFailure] = useState('')
   const classroom = '/lecturer/classes?class=' + room.id
-  const [zone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
 
   useEffect(() => api.onMembersChange(room.id, () => {
-    setReview(false)
+    setReview(undefined)
     reload()
   }), [api, room.id, reload])
 
@@ -61,15 +63,15 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
     if (!count || action.busy || failure) return
     let times
     try {
-      times = schedule(start, end)
+      times = schedule(start, end, Date.now(), zone)
     } catch (cause) {
-      setReview(false)
+      setReview(undefined)
       setInvalid(cause instanceof InputError ? cause.message : 'Check the opening time and deadline.')
       return
     }
     setInvalid('')
     if (!review) {
-      setReview(true)
+      setReview(times)
       return
     }
     const body = { class_id: room.id, revision_id: revision, mode, ...times }
@@ -111,8 +113,8 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
       </div>
       {review ? <>
         <dl className="delivery-dates">
-          <dt>{ui('Opens')}</dt><dd>{formatDateTime(start)}</dd>
-          <dt>{ui('Deadline')}</dt><dd>{formatDateTime(end)}</dd>
+          <dt>{ui('Opens')}</dt><dd>{formatDateTime(review.opens_at, false, zone)}</dd>
+          <dt>{ui('Deadline')}</dt><dd>{formatDateTime(review.deadline_at, false, zone)}</dd>
           <dt>{ui('Time zone')}</dt><dd>{zone}</dd>
           <dt>{language === 'vi' ? ui('Grading mode') : 'Grading'}</dt><dd>{mode === 'AUTO' ? ui('Automatic at deadline') : ui('Manual')}</dd>
         </dl>
@@ -134,11 +136,11 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
             <option value="AUTO">{ui('Automatic · start at deadline')}</option>
           </select>
         </label>
-        <p>{ui('Times use your local clock (')}{zone}).</p>
+        <p>{ui('Time zone')} · {zone}</p>
       </>}
       <div className="class-dialog-actions">
-        <button type="button" data-initial={review || undefined} className="button button-secondary" disabled={action.busy}
-          onClick={review ? () => setReview(false) : close}>{review ? ui('Edit') : ui('Cancel')}</button>
+        <button type="button" data-initial={review ? true : undefined} className="button button-secondary" disabled={action.busy}
+          onClick={review ? () => setReview(undefined) : close}>{review ? ui('Edit') : ui('Cancel')}</button>
         <button key={review ? 'confirm' : 'review'} type="submit" className="button button-primary"
           onClick={event => { if (review && event.detail > 1) event.preventDefault() }} disabled={action.busy}>
           {action.busy ? ui('Assigning…') : review ? ui('Confirm delivery') : ui('Review')}

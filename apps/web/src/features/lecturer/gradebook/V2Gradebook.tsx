@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
@@ -12,7 +13,6 @@ import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { SubmissionList, initialFilter, type SubmissionFilter } from './SubmissionList.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode, filterDeliveries } from '../../../shared/delivery.ts'
 import { useGradebook, type GradebookGuard } from './useGradebook.ts'
 import { useSelectorList } from './useSelectorList.ts'
@@ -39,7 +39,7 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
   const room = missingClass ? undefined : params.has('class') ? value?.find(item => item.id === params.get('class')) : value?.[0]
   return <>
     <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : jobs ? ui('Job monitoring') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
-      description={deliveries ? ui('Schedule approved assignments and manage deadlines in your local time.')
+      description={deliveries ? ui('Schedule approved assignments and manage deadlines.')
         : jobs ? ui('A completed job does not mean a grade is published.') : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
       action={<Link className="text-link" to="/lecturer/assignments">{ui('Assignments')}</Link>} />
     <Panel title={ui('Select class')}>
@@ -145,6 +145,7 @@ function ClassSchedule({ api, room, selection }: Props & { room: Classroom; sele
 }
 
 function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHistory & { room: string; jobs: boolean; selection: Selector }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const [params, navigate] = useSearchParams()
   const { value: scheduleData, error, reload } = selection
@@ -223,6 +224,7 @@ type BoardProps = Props & { row: Delivery; refresh: (message: string, recover?: 
 function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
   filter: SubmissionFilter; setFilter: (next: SubmissionFilter) => void
 }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const [params] = useSearchParams()
   const { state } = useLocation()
@@ -316,6 +318,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
   guard?: GradebookGuard
   rows?: GradebookRow[]; title?: string; action?: ReturnType<typeof useAction>
 }) {
+  const { formatDateTime, zone } = useTimeZone()
   const { ui } = useLanguage()
   const ownAction = useAction()
   const action = sharedAction ?? ownAction
@@ -324,7 +327,11 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  const [deadline, setDeadline] = useState(() => localDeadline(row.deadline_at))
+  // Keep a partially edited wall time tied to the zone shown when typing started.
+  const [edit, setEdit] = useState<{ value: string; zone: string }>()
+  const inputZone = edit?.zone ?? zone
+  const original = localDeadline(row.deadline_at, inputZone)
+  const deadline = edit?.value ?? original
   const [mode, setMode] = useState<Schedule['mode']>(row.mode)
   const count = rows?.length
   const [request, setRequest] = useState<{ preview?: GradePreview; rows?: GradebookRow[] }>()
@@ -332,7 +339,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
   const preview = request?.preview
   const [writing, setWriting] = useState(false)
   const locked = writing || !!guard?.warning
-  const changed = deadline !== localDeadline(row.deadline_at) || mode !== row.mode
+  const changed = deadline !== original || mode !== row.mode
 
   // Gradebook rows do not carry the delivery revision. Recheck just the open
   // preview after a resume, even if the number of submissions stayed the same.
@@ -396,8 +403,8 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
   return <Panel title={title ?? ui('Grading schedule')} description={ui(row.status) + ' · ' + ui(row.mode) + ' ' + ui('· Due') + ' ' + formatDateTime(row.deadline_at)}>
     <fieldset className="v2-author" disabled={((action.busy || checking) && !preview) || locked}>
       {canEdit(row) && !preview && <div className="v2-options">
-        <label className="field">{ui('Deadline (local time)')}<input type="datetime-local" step="1" value={deadline}
-          onChange={e => { action.clear(); setDeadline(e.target.value) }} /></label>
+        <label className="field">{ui('Deadline')} ({inputZone})<input type="datetime-local" step="1" value={deadline}
+          onChange={e => { action.clear(); setEdit(e.target.value === original ? undefined : { value: e.target.value, zone: inputZone }) }} /></label>
         <label className="field">{ui('Grading mode')}<select aria-label={ui('Grading mode')} value={mode}
           onChange={e => { action.clear(); setMode(e.target.value as Schedule['mode']) }}>
           <option value="AUTO">{ui('Automatic at deadline')}</option><option value="MANUAL">{ui('Manual')}</option>
@@ -422,7 +429,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
       </ClassModal> : <div className="v2-actions">
         {canEdit(row) && <button className={'button ' + (count === undefined ? 'button-primary' : 'button-secondary')} disabled={!changed} onClick={() => action.run(async () => {
           if (!canEdit(row)) throw new InputError('This schedule has closed. Refresh to see the latest status.')
-          const { deadline_at } = schedule(row.opens_at, deadline)
+          const { deadline_at } = schedule(row.opens_at, deadline === original ? row.deadline_at : deadline, Date.now(), inputZone)
           await mutate(async () => {
             await api.changeSchedule(row.id, { revision: row.revision, deadline_at, mode }, row)
           }, 'Schedule updated.', true)

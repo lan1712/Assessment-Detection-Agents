@@ -86,6 +86,20 @@ test('approval requires current verified tests including a public case, never st
   for (const ids of [[], ['b'], ['a','c'], ['a','unknown'], ['a','a']]) assert.throws(() => approvalIds(tests, ids))
 })
 
+test('explicit display zone maps wall time to one UTC instant, including fractional offsets', () => {
+  const start = '2032-01-01T07:00', end = '2032-01-01T08:30'
+  assert.deepEqual(schedule(start, end, 0, 'Asia/Kathmandu'), {
+    opens_at: '2032-01-01T01:15:00.000Z', deadline_at: '2032-01-01T02:45:00.000Z',
+  })
+  assert.equal(schedule('2032-01-01T01:00:00Z', end, 0, 'Asia/Kathmandu').opens_at, '2032-01-01T01:00:00.000Z')
+})
+
+test('scheduled wall time rejects DST gaps and overlaps instead of silently moving a deadline', () => {
+  for (const end of ['2027-03-14T02:30', '2027-11-07T01:30']) {
+    assert.throws(() => schedule('2027-01-01T00:00Z', end, 0, 'America/New_York'))
+  }
+})
+
 test('delivery uses UTC seconds and requires a future deadline after opening', () => {
   const start = '2032-01-01T07:00', end = '2032-01-01T08:30'
   assert.deepEqual(schedule(start, end, 0), { opens_at: new Date(start).toISOString(), deadline_at: new Date(end).toISOString() })

@@ -1,6 +1,6 @@
 import type { UserRole } from '../../app/navigation.ts'
 
-export type AuthUser = { id: string; username: string; displayName: string; role: UserRole }
+export type AuthUser = { id: string; username: string; displayName: string; role: UserRole; studentCode?: string; email?: string }
 export type AuthSession = { accessToken: string; user: AuthUser; expiresAt?: number }
 export type AuthMode = 'api' | 'mock'
 export type AuthResponse<T> = { success: true; data: T }
@@ -10,6 +10,8 @@ export type AuthMeResponse = {
   id: string
   username: string
   display_name: string
+  student_code?: string | null
+  email?: string | null
   role: string
 }
 

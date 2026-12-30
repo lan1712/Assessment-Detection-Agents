@@ -81,14 +81,32 @@ class DatasetReviewTest(unittest.TestCase):
         for item in self.bundle["demo_items"]:
             self.assertEqual(item["problem"], mapped[item["sample_id"]])
             self.assertEqual(item["expected_verdict"], "AC")
-            self.assertEqual(item["observed_verdict"], "NOT_RUN")
+            self.assertEqual(item["observed_verdict"], "AC")
 
     def test_review_references_are_real_files(self):
         for name in ("rubric", "test_cases"):
             path = ROOT / "docs" / "bt01" / f"{name}.json"
             self.assertEqual(read_json(path)["problem_id"], "BT01")
             self.assertEqual(self.bundle["bt01_candidates"][name + "_sha256"], digest(path))
-        self.assertEqual(self.bundle["bt01_candidates"]["status"], "PENDING_REVIEW")
+        self.assertEqual(self.bundle["bt01_candidates"]["status"], "VERIFIED")
+
+    def test_consensus_handoff(self):
+        path = RESEARCH / "ground_truth/consensus_57.csv"
+        self.assertEqual(digest(path), self.bundle["consensus_sha256"])
+        with path.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 130)
+        self.assertEqual(len({(r["sample_id"], r["criterion_key"]) for r in rows}), 130)
+        self.assertEqual({r["sample_id"] for r in rows}, set(self.samples))
+        for sample in self.samples:
+            scores = [r for r in rows if r["sample_id"] == sample]
+            self.assertEqual(sum(Decimal(r["max_score"]) for r in scores), 10)
+            for row in scores:
+                self.assertTrue(row["reason"].strip())
+                self.assertTrue(0 <= Decimal(row["score"]) <= Decimal(row["max_score"]))
+            for key in ("rubric_sha256", "test_set_sha256", "evidence_sha256"):
+                self.assertRegex(self.samples[sample][key], r"^(?!0{64}$)[0-9a-f]{64}$")
+        self.assertEqual(sum(Decimal(r["score"]) for r in rows), Decimal("179.75"))
 
     def test_demo_bindings_and_grounding(self):
         self.assertEqual(self.bundle["source_mode"], "MOCK")

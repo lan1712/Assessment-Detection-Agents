@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
@@ -7,7 +8,6 @@ import { DataTable } from '../../../shared/components/DataTable.tsx'
 import { FeedbackState } from '../../../shared/components/FeedbackState.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode } from '../../../shared/delivery.ts'
 import { usePageActivity } from '../../../shared/usePageActivity.ts'
 import { readError } from '../../../shared/api/errors.ts'
@@ -52,6 +52,7 @@ export default function V2Results({ api, id }: Props) {
 function Results({ api, id, page, origin, retry, setPage }: Props & {
   page: number; origin: StudentList; retry: () => void; setPage: (n: number) => void
 }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const location = useLocation()
   const [data, setData] = useState<Page>()

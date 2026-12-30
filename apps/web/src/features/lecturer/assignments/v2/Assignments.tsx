@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -63,7 +64,7 @@ function Library({ api, userId }: Props & { userId: string }) {
   </>
 }
 
-const testColumns = (ui: (text: string) => string): DataColumn<TestDraft>[] => [
+const testColumns = (ui: (text: string) => string, timeZone: string): DataColumn<TestDraft>[] => [
   { key: 'type', label: ui('Visibility'), render: t => ui(t.visibility === 'PUBLIC' ? 'Visible' : 'Hidden') },
   { key: 'input', label: ui('Input'), render: t => <pre>{t.input}</pre> },
   { key: 'output', label: ui('Expected output'), render: t => <pre>{t.expected_output}</pre> },
@@ -71,7 +72,7 @@ const testColumns = (ui: (text: string) => string): DataColumn<TestDraft>[] => [
     <span>{sourceLabel(test, ui)}</span>
     {test.verified && test.verified_by && <small>{ui('Verified by')} {test.verified_by}</small>}
     {test.verified && test.verified_at && <time dateTime={test.verified_at} title={test.verified_at}>
-      {new Date(test.verified_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' })}
+      {new Date(test.verified_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long', timeZone })}
     </time>}
   </div> },
 ]
@@ -127,6 +128,7 @@ function ReadRevision({ api, summary, userId, details, latest, reload }: Props &
 }
 
 function RevisionDetails({ api, row }: RevisionProps) {
+  const { zone } = useTimeZone()
   const { ui } = useLanguage()
   const id = row.revision_id
   const { value, error, reload } = useRevisionTests(api, id)
@@ -146,7 +148,7 @@ function RevisionDetails({ api, row }: RevisionProps) {
         : !value || value.state === 'PROCESSING' ? <p role="status">{value ? ui('Generating tests…') : ui('Loading tests…')}</p>
         : <>
           {value.state === 'FAILED' && <p role="alert">{ui('Test generation failed. Showing the saved cases.')}</p>}
-          <DataTable rows={rows} getRowKey={t => t.id} columns={testColumns(ui)}
+          <DataTable rows={rows} getRowKey={t => t.id} columns={testColumns(ui, zone)}
             emptyTitle={ui('No tests returned')} emptyMessage={ui('Check the test cases in assignment setup.')} />
         </>}
     </Panel>
@@ -154,6 +156,7 @@ function RevisionDetails({ api, row }: RevisionProps) {
 }
 
 function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest: boolean; userId: string; reload: () => void }) {
+  const { zone } = useTimeZone()
   const { ui } = useLanguage()
   const id = row.revision_id
   const [store] = useState(() => revisionProgress(userId, id))
@@ -271,7 +274,7 @@ function Revision({ api, userId, row, reload, latest }: RevisionProps & { latest
             <DataTable rows={review ? selected : rows} getRowKey={r => r.id} emptyTitle={ui('No tests yet')}
               emptyMessage={support === 'draft' ? ui('Only draft proposals are available for this statement.') : ui('Enter a test manually or generate tests.')}
               columns={[
-                ...testColumns(ui),
+                ...testColumns(ui, zone),
                 { key: 'action', label: ui('Selection'), render: t => row.approved ? ui('Approved') : review ? ui('Selected') : <div className="v2-actions">
                   <label><input type="checkbox" disabled={!t.verified || (!ids.includes(t.id) && ids.length >= 10)} checked={ids.includes(t.id)}
                     onChange={e => select(e.target.checked ? [...ids, t.id] : ids.filter(i => i !== t.id))} /> {ui('Select')}</label>
