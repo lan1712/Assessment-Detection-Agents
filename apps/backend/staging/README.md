@@ -223,8 +223,7 @@ muộn cho ID đó cũng bị từ chối trước khi xác nhận release.
 Judge có thể bỏ trường kết quả khi chỉ có xác nhận box, ví dụ
 `{ "run_id": "...", "mode": "RUN_CODE", "box_status": "RELEASED" }`.
 Kết quả terminal thiếu xác nhận release, GET lỗi và phản hồi sai ID đều giữ chỗ.
-Sau 60 giây không tra được kết quả, Worker có thể báo `RUN_OUTCOME_UNKNOWN`
-và vẫn tiếp tục tra. Nếu GET vẫn chưa xác định được lượt, Worker gọi
+Từ giây 20 sau khi cấp chỗ, nếu GET vẫn chưa xác định được lượt, Worker gọi
 `POST /internal/v1/runs/{run_id}/fence` với JSON `{ "mode": "RUN_CODE" }`
 hoặc `RUN_TEST`, dùng credential riêng của candidate. Judge trả trạng thái
 hiện có nếu đã nhận lượt, hoặc khóa ID chưa từng nhận trước khi xác nhận
@@ -233,8 +232,10 @@ thực thi đến muộn sau khi đã khóa ID.
 
 Worker giữ chỗ nếu fence chưa xác nhận được release. Sau khi mất phản hồi
 fence, Worker tra GET trước và có thể gọi lại fence cùng ID. Worker không
-fence lượt biết đang chạy hoặc đang cách ly. Hết hạn đọc kết quả không xóa
-chỗ đang giữ.
+fence lượt biết đang chạy hoặc đang cách ly. Mốc báo
+`RUN_OUTCOME_UNKNOWN` vẫn là 60 giây nếu chưa xác minh được kết quả.
+Nếu nhận xác nhận release sớm, Worker trả chỗ ngay và chỉ báo lỗi thiếu
+kết quả từ giây 60. Hết hạn đọc kết quả không xóa chỗ đang giữ.
 Xác nhận đến muộn trả chỗ và giữ nguyên kết quả đã ghi cho Student.
 
 Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

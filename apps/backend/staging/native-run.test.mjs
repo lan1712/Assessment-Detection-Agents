@@ -589,7 +589,7 @@ for (const lostAck of [false, true]) test('IDE fence blocks a delayed POST' +
   assert.deepEqual(executed, [b])
   assert.equal(executionRequests.length, 2)
 
-  s.advance(48)
+  s.advance(8)
   await status('outsider', c)
   await flush()
   s.advance(11)
@@ -605,7 +605,7 @@ for (const lostAck of [false, true]) test('IDE fence blocks a delayed POST' +
   assert.equal(acceptExecution(delayedPost).status, 409)
   assert.ok(!executed.includes(a))
   const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
-  assert.deepEqual(await status('alice', a), unknown)
+  assert.deepEqual(await status('alice', a), { status: 'PROCESSING' })
   if (lostAck) {
     assert.equal((await status('outsider', c)).status, 'QUEUED')
     await flush()
@@ -619,6 +619,11 @@ for (const lostAck of [false, true]) test('IDE fence blocks a delayed POST' +
   assert.deepEqual(executed, [b, c])
   assert.equal(executionRequests.filter(id => id === a).length, 1)
   assert.equal(executionRequests.filter(id => id === c).length, 1)
+  s.advance(lostAck ? 27 : 39)
+  assert.deepEqual(await status('alice', a), { status: 'PROCESSING' })
+  assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_FAILED:RUN_OUTCOME_UNKNOWN'").get().n, 0)
+  s.advance(1)
+  assert.deepEqual(await status('alice', a), unknown)
   finishSecond = true
   s.advance(12)
   await status('bob', b)

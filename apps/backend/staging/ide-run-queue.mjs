@@ -1,5 +1,5 @@
 import { check, fields, id, query } from './core.mjs'
-import { fenceJudgeRun, finish, publicCases, requestJudge } from './native-run.mjs'
+import { fenceJudgeRun, finish, finishUnknownIdeRun, ideOutcomeDelay, publicCases, requestJudge } from './native-run.mjs'
 
 const held = 'ide_queued_at IS NOT NULL AND ide_started_at IS NOT NULL AND ide_released_at IS NULL'
 const active = "ide_queued_at IS NOT NULL AND (state='PROCESSING' OR (" + held + '))'
@@ -8,7 +8,7 @@ const recent = 'ide_queued_at>unixepoch()-60'
 const queueLimit = 20
 const runsPerMinute = 6
 const lifetime = 900
-const recoveryDelay = 60
+const fenceDelay = 20
 // GET and fence each have a five-second timeout. Keep one recovery owner
 // through both requests, including a small margin.
 const lookupLease = 12
@@ -29,6 +29,7 @@ export async function enqueueIdeRun(ctx, delivery) {
   if (testing) await publicCases(ctx.all, delivery.revision_id)
 
   const runId = id()
+  await expireReleasedReceipts(ctx, user.id)
   await q("UPDATE runs SET state='FAILED',source_code=NULL WHERE " + waiting +
     ' AND student_id=? AND expires_at<=unixepoch()', user.id).run()
   const insert = q(
@@ -68,11 +69,26 @@ export async function enqueueIdeRun(ctx, delivery) {
 }
 
 async function settle(ctx, run, result, release = false) {
-  await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, result)
-  if (!release) return false
+  if (result.error_code === 'RUN_OUTCOME_UNKNOWN') await finishUnknownIdeRun(ctx, run)
+  else await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, result)
+  return release ? releaseBox(ctx, run.id) : false
+}
+
+async function releaseBox(ctx, runId) {
   // A late result can free a box while the student's existing failure remains final.
-  await ctx.q('UPDATE runs SET ide_released_at=unixepoch() WHERE id=? AND ' + held, run.id).run()
+  await ctx.q('UPDATE runs SET ide_released_at=unixepoch() WHERE id=? AND ' + held, runId).run()
   return true
+}
+
+async function expireReleasedReceipts(ctx, studentId) {
+  const runs = await ctx.all(
+    `SELECT id,student_id,state,ide_started_at,unixepoch() AS checked_at FROM runs
+      WHERE ide_queued_at IS NOT NULL AND ide_released_at IS NOT NULL
+        AND state='PROCESSING' AND ide_started_at<=unixepoch()-?
+        ${studentId ? 'AND student_id=?' : ''}`,
+    ideOutcomeDelay, ...(studentId ? [studentId] : []),
+  )
+  await Promise.all(runs.map(run => finishUnknownIdeRun(ctx, run)))
 }
 
 async function dispatch(ctx, ide, run) {
@@ -114,12 +130,12 @@ async function lookup(ctx, ide, run) {
   const result = await requestJudge(ide, run.id, cases, undefined, true)
   if (result.boxStatus === 'RELEASED') return settle(ctx, run, result, true)
   if (hasOutcome(result)) return settle(ctx, run, result)
-  if (result.status === 'PROCESSING' || run.checked_at < run.ide_started_at + recoveryDelay) return false
-  const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
+  if (result.status === 'PROCESSING') return false
   // A timeout can end the receipt without proving a box is free.
-  if (run.state === 'PROCESSING') await settle(ctx, run, unknown)
+  await finishUnknownIdeRun(ctx, run)
+  if (run.checked_at < run.ide_started_at + fenceDelay) return false
   if (result.boxStatus === 'BUSY' || result.boxStatus === 'QUARANTINED') return false
-  if (await fenceJudgeRun(ide, run.id, run.mode)) return settle(ctx, run, unknown, true)
+  if (await fenceJudgeRun(ide, run.id, run.mode)) return releaseBox(ctx, run.id)
   return false
 }
 
@@ -129,13 +145,13 @@ async function dispatchWaiting(ctx, ide) {
     `UPDATE runs SET ide_started_at=unixepoch(),ide_check_after=unixepoch()+20 WHERE id IN(
       SELECT id FROM runs WHERE ${waiting} AND expires_at>unixepoch() ORDER BY rowid
       LIMIT max(0,?-(SELECT count(*) FROM runs WHERE ${held}))
-    ) RETURNING *, rowid AS queue_order`,
+    ) RETURNING *, rowid AS queue_order,unixepoch() AS checked_at`,
     ide.capacity,
   )
   await Promise.all(claimed.sort((a, b) => a.queue_order - b.queue_order).map(run => dispatch(ctx, ide, run)))
 }
 
-export async function drainIdeQueue(db, ide) {
+export async function drainIdeQueue(db, ide, { sweep = false } = {}) {
   const ctx = query(db)
   // Reserve each individual lookup. A restarted Worker never repeats a POST.
   const running = await ctx.all(
@@ -144,6 +160,7 @@ export async function drainIdeQueue(db, ide) {
     lookupLease,
   )
   await Promise.all([
+    sweep && expireReleasedReceipts(ctx),
     dispatchWaiting(ctx, ide),
     ...running.map(async run => {
       if (await lookup(ctx, ide, run)) await dispatchWaiting(ctx, ide)

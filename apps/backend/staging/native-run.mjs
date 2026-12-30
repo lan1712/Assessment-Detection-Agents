@@ -3,6 +3,7 @@ import { variant } from './simulation.mjs'
 
 const runLifetime = 900
 const runsPerMinute = 6
+export const ideOutcomeDelay = 60
 const failures = new Set(['COMPILE_ERROR', 'RUNTIME_ERROR', 'TIME_LIMIT', 'RESOURCE_LIMIT'])
 const boxStatuses = new Set(['RELEASED', 'BUSY', 'QUARANTINED', 'UNKNOWN'])
 const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
@@ -138,6 +139,13 @@ export async function finish(ctx, runId, result) {
   } else await update.run()
 }
 
+export async function finishUnknownIdeRun(ctx, run) {
+  if (run.state !== 'PROCESSING' || run.ide_started_at == null ||
+      !(run.checked_at >= run.ide_started_at + ideOutcomeDelay)) return false
+  await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, unknown)
+  return true
+}
+
 const sessionUse = "SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED' AND actor_id=?"
 
 async function checkRunTestSession(ctx, delivery, session) {
@@ -228,9 +236,14 @@ export async function startRun(ctx, delivery) {
 }
 
 export async function readRun(ctx, run) {
-  if (run.ide_queued_at != null && run.state === 'PROCESSING')
-    return json({ status: run.ide_started_at == null ? 'QUEUED' : 'PROCESSING' })
-  if (run.state === 'PROCESSING') {
+  if (run.ide_queued_at != null && run.state === 'PROCESSING') {
+    if (run.ide_started_at == null) return json({ status: 'QUEUED' })
+    if (run.ide_released_at == null || !(await finishUnknownIdeRun(ctx, run)))
+      return json({ status: 'PROCESSING' })
+    const current = await ctx.one('SELECT state,output,passed,total FROM runs WHERE id=?', run.id)
+    check(current, 'NOT_FOUND', 404)
+    run = { ...run, ...current }
+  } else if (run.state === 'PROCESSING') {
     // Allow the reserving request to reach Judge before a concurrent replay polls it.
     if (run.expires_at > run.checked_at + runLifetime - 2) return json({ status: 'PROCESSING' })
     check(ctx.judge?.service && ctx.judge.key, 'JUDGE_UNAVAILABLE', 503)

@@ -116,7 +116,7 @@ const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
 export function createWorker(handleV2 = api) { return {
   async scheduled(controller,env){
     const judge = nativeJudge(env)
-    await Promise.all([tick(env.DB,judge), judge.ide && drainIdeQueue(env.DB,judge.ide)])
+    await Promise.all([tick(env.DB,judge), judge.ide && drainIdeQueue(env.DB,judge.ide,{sweep:true})])
   },
   async fetch(request,env,execution) {
     const path = new URL(request.url).pathname
