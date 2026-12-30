@@ -64,9 +64,9 @@ export async function enqueueIdeRun(ctx, delivery) {
   }
 }
 
-async function settle(ctx, run, result) {
+async function settle(ctx, run, result, release = false) {
   await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, result)
-  if (!result.released) return false
+  if (!release) return false
   // A late result can free a box while the student's existing failure remains final.
   await ctx.q('UPDATE runs SET ide_released_at=unixepoch() WHERE id=? AND ' + held, run.id).run()
   return true
@@ -79,30 +79,38 @@ async function dispatch(ctx, ide, run) {
       AND EXISTS(SELECT 1 FROM recipients WHERE delivery_id=deliveries.id AND student_id=?)`,
     run.delivery_id, ide.classId, run.student_id,
   )
-  if (!delivery) return settle(ctx, run, { status: 'FAILED', error_code: 'WINDOW_CLOSED', released: true })
+  // Preflight can undo its own claim since it has not sent a POST.
+  if (!delivery) return settle(ctx, run, { status: 'FAILED', error_code: 'WINDOW_CLOSED' }, true)
   let cases
   try {
     if (run.mode === 'RUN_TEST') cases = await publicCases(ctx.all, run.revision_id)
   } catch (error) {
     if (!(error instanceof Response) || error.status !== 409) throw error
-    return settle(ctx, run, { status: 'FAILED', error_code: 'PUBLIC_TESTS_UNAVAILABLE', released: true })
+    return settle(ctx, run, { status: 'FAILED', error_code: 'PUBLIC_TESTS_UNAVAILABLE' }, true)
   }
   const payload = JSON.stringify({
     mode: run.mode, language: run.language, source_code: run.source_code, run_id: run.id,
     ...(cases ? { test_cases: cases } : { input: run.input }),
   })
   if (new TextEncoder().encode(payload).length > 4 * 1024 * 1024)
-    return settle(ctx, run, { status: 'FAILED', error_code: 'PAYLOAD_TOO_LARGE', released: true })
+    return settle(ctx, run, { status: 'FAILED', error_code: 'PAYLOAD_TOO_LARGE' }, true)
   const result = await requestJudge(ide, run.id, cases, payload, true)
-  if (result.released) return settle(ctx, run, result)
-  // A transport or technical error can happen after the Judge received the POST.
+  if (result.boxStatus === 'RELEASED') return settle(ctx, run, result, true)
+  if (hasOutcome(result)) await settle(ctx, run, result)
+  // Even after a terminal outcome, keep checking the reservation until release.
   await ctx.q('UPDATE runs SET ide_check_after=unixepoch()+2 WHERE id=? AND ' + held, run.id).run()
+}
+
+function hasOutcome(result) {
+  return result.status !== 'PROCESSING' &&
+    !['RUN_OUTCOME_UNKNOWN', 'JUDGE_UNAVAILABLE'].includes(result.error_code)
 }
 
 async function lookup(ctx, ide, run) {
   const cases = run.mode === 'RUN_TEST' ? await publicCases(ctx.all, run.revision_id) : undefined
   const result = await requestJudge(ide, run.id, cases, undefined, true)
-  if (result.released) return settle(ctx, run, result)
+  if (result.boxStatus === 'RELEASED') return settle(ctx, run, result, true)
+  if (hasOutcome(result)) return settle(ctx, run, result)
   if (result.status !== 'PROCESSING' && run.state === 'PROCESSING' &&
       run.checked_at >= run.ide_started_at + recoveryDelay) {
     // The receipt can become terminal while the reservation remains active.

@@ -213,15 +213,18 @@ Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới
 Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
 Worker không gửi lại POST khi kết quả chưa rõ.
 
+Candidate trả `box_status` riêng với `status` của kết quả. Bốn giá trị là
+`RELEASED`, `BUSY`, `QUARANTINED` và `UNKNOWN`. Worker chỉ trả chỗ khi
+Judge trả HTTP 200 với `box_status: "RELEASED"`, đúng `run_id` và `mode`.
+Judge chỉ xác nhận khi cleanup và quota đã đạt và lượt đó không thể bắt
+đầu hoặc tiếp tục chạy. Nếu chưa nhận POST, Judge phải bảo đảm POST đến
+muộn cho ID đó cũng bị từ chối trước khi xác nhận release.
+
+Judge có thể bỏ trường kết quả khi chỉ có xác nhận box, ví dụ
+`{ "run_id": "...", "mode": "RUN_CODE", "box_status": "RELEASED" }`.
+Kết quả terminal thiếu xác nhận release, GET lỗi và phản hồi sai ID đều giữ chỗ.
 Sau 60 giây không tra được kết quả, Worker có thể báo `RUN_OUTCOME_UNKNOWN`
-và vẫn giữ chỗ. Hết hạn đọc kết quả cũng không xóa lượt đang giữ chỗ.
-Một kết quả terminal hợp lệ xác nhận Judge đã cleanup theo contract hiện tại.
-Nếu Judge không còn kết quả, candidate có thể trả HTTP 200 với
-`{ "run_id": "...", "mode": "RUN_CODE", "status": "RELEASED" }` khi GET
-đúng ID. Judge chỉ gửi xác nhận này khi lượt đã dừng, đã cleanup và không thể
-bắt đầu thực thi sau đó. HTTP 404, lỗi 503 không xác định và phản hồi sai ID
-không giải phóng chỗ. `EXECUTION_DISABLED` trả trực tiếp từ gate trên POST
-xác nhận yêu cầu bị từ chối trước khi vào sandbox.
-Xác nhận đến muộn giải phóng chỗ và giữ nguyên lỗi đã trả cho Student.
+và vẫn tiếp tục tra. Hết hạn đọc kết quả không xóa chỗ đang giữ.
+Xác nhận đến muộn trả chỗ và giữ nguyên kết quả đã ghi cho Student.
 
 Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

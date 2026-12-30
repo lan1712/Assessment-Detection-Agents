@@ -278,9 +278,11 @@ test('QA114 RUN_TEST enforces scope, dedicated identity and atomic session limit
     s.advance(61)
   }
   const key = crypto.randomUUID()
-  const results = await Promise.all([post({ key }), post({ key }), post(), post()])
+  const reserved = await post({ key })
+  assert.equal(reserved.status, 202)
+  const results = await Promise.all([post({ key }), post(), post()])
   assert.equal(results.filter(r => r.status === 429).length, 1)
-  assert.deepEqual(await results[0].json(), await results[1].json())
+  assert.deepEqual(await results[0].json(), await reserved.json())
   assert.equal(calls, 20)
   const use = s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get()
   assert.equal(use.n, 20)
@@ -307,18 +309,19 @@ for (const deferred of [false, true]) test('IDE queue runs two students in order
       assert.equal(init.headers['X-Internal-API-Key'], 'candidate')
       if (init.method === 'GET') {
         lookups.push(_url.split('/').at(-1))
-        return Response.json({ run_id: lookups.at(-1), mode: 'RUN_CODE', status: 'DONE', output: 'alice\n' })
+        return Response.json({ run_id: lookups.at(-1), mode: 'RUN_CODE', status: 'DONE', output: 'alice\n',
+          box_status: 'RELEASED' })
       }
       calls.push(JSON.parse(init.body))
       const { run_id, mode, test_cases } = calls.at(-1)
       if (mode === 'RUN_CODE') {
         entered()
         await new Promise(resolve => { completeFirst = resolve })
-        if (deferred) return Response.json({ run_id, mode, status: 'PROCESSING' }, { status: 202 })
-        return Response.json({ run_id, mode, status: 'DONE', output: 'alice\n' })
+        if (deferred) return Response.json({ run_id, mode, status: 'PROCESSING', box_status: 'BUSY' }, { status: 202 })
+        return Response.json({ run_id, mode, status: 'DONE', output: 'alice\n', box_status: 'RELEASED' })
       }
       assert.deepEqual(test_cases.map(test => test.input), ['1', '2 3'])
-      return Response.json({ run_id, mode, status: 'DONE', passed: 2, total: 2,
+      return Response.json({ run_id, mode, status: 'DONE', passed: 2, total: 2, box_status: 'RELEASED',
         test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) })
     } },
   }
@@ -381,7 +384,7 @@ for (const deferred of [false, true]) test('IDE queue runs two students in order
   assert.deepEqual(totals(), before)
 })
 
-test('IDE tracks two Judge slots independently and keeps an unconfirmed slot after 60 seconds', async t => {
+test('IDE uses the four Judge box states independently for two slots and three students', async t => {
   const { s, worker, headers, url } = await fixture(t, 'Two-slot IDE exercise', ['0001', '0002', '0003'])
   s.db.exec(readFileSync(new URL('./migrations/0004-ide-run-queue.sql', import.meta.url), 'utf8'))
   const classId = s.db.prepare('SELECT class_id FROM deliveries').get().class_id
@@ -403,9 +406,10 @@ test('IDE tracks two Judge slots independently and keeps an unconfirmed slot aft
       posts.push(run.run_id)
       posted.set(run.run_id, run)
       if (run.input === 'third') {
-        return Response.json({ run_id: run.run_id, mode: run.mode, status: 'DONE', output: 'third output' })
+        return Response.json({ run_id: run.run_id, mode: run.mode, status: 'DONE', output: 'third output',
+          box_status: 'RELEASED' })
       }
-      return Response.json({ run_id: run.run_id, mode: run.mode, status: 'PROCESSING' }, { status: 202 })
+      return Response.json({ run_id: run.run_id, mode: run.mode, status: 'PROCESSING', box_status: 'BUSY' }, { status: 202 })
     } },
   }
   const call = async (actor, body, runId) => {
@@ -436,7 +440,11 @@ test('IDE tracks two Judge slots independently and keeps an unconfirmed slot aft
   assert.equal((await status('alice', a)).status, 'PROCESSING')
   assert.equal((await status('bob', b)).status, 'PROCESSING')
 
-  replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', status: 'PROCESSING' }))
+  const { test_cases } = posted.get(b)
+  const done = { run_id: b, mode: 'RUN_TEST', status: 'DONE',
+    passed: test_cases.length, total: test_cases.length,
+    test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) }
+  replies.set(b, () => Response.json({ ...done, box_status: 'BUSY' }))
   s.advance(61)
   await Promise.all([status('alice', a), status('bob', b), status('outsider', c)])
   await flush()
@@ -444,16 +452,32 @@ test('IDE tracks two Judge slots independently and keeps an unconfirmed slot aft
   assert.equal(lookups.length, 2)
   const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
   assert.deepEqual(await status('alice', a), unknown)
+  assert.deepEqual(await status('bob', b), { status: 'DONE', passed: 2, total: 2 })
   assert.equal((await status('outsider', c)).status, 'QUEUED')
   await flush()
   assert.equal(posts.length, 2)
   assert.equal((await call('alice', first)).body.code, 'IDE_RUN_ACTIVE')
 
-  const { test_cases } = posted.get(b)
-  replies.set(a, () => Response.json({ run_id: c, mode: 'RUN_CODE', status: 'RELEASED' }))
-  replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', status: 'DONE',
-    passed: test_cases.length, total: test_cases.length,
-    test_results: test_cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })) }))
+  const lease = s.db.prepare('SELECT ide_released_at FROM runs WHERE id=?')
+  for (const reply of [
+    () => Response.json({ ...done, box_status: 'QUARANTINED' }),
+    () => Response.json({ ...done, box_status: 'UNKNOWN' }),
+    () => Response.json(done),
+    () => Response.json({ ...done, status: 'RELEASED' }),
+    () => Response.json({ ...done, box_status: 'RELEASED', run_id: c }),
+    () => Response.json({ ...done, box_status: 'RELEASED', mode: 'RUN_CODE' }),
+    () => Response.json({ ...done, box_status: 'RELEASED' }, { status: 503 }),
+    () => Response.json({ ...done, box_status: 'RELEASED' }, { status: 202 }),
+    () => Response.json({ ...done, box_status: 'RELEASED', status: 'PROCESSING' }),
+  ]) {
+    replies.set(b, reply)
+    s.advance(6)
+    assert.equal((await status('outsider', c)).status, 'QUEUED')
+    await flush()
+    assert.equal(lease.get(b).ide_released_at, null)
+    assert.equal(posts.length, 2)
+  }
+  replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', box_status: 'RELEASED' }))
   s.advance(6)
   await status('outsider', c)
   await flush()
@@ -461,7 +485,6 @@ test('IDE tracks two Judge slots independently and keeps an unconfirmed slot aft
   assert.deepEqual(await status('outsider', c), { status: 'DONE', output: 'third output' })
   assert.equal(posts.at(-1), c)
   assert.equal(posts.length, 3)
-  const lease = s.db.prepare('SELECT ide_released_at FROM runs WHERE id=?')
   assert.equal(lease.get(a).ide_released_at, null)
 
   // The ordinary expiry cleanup must leave an unreleased claim in D1.
@@ -469,7 +492,7 @@ test('IDE tracks two Judge slots independently and keeps an unconfirmed slot aft
   await worker.scheduled({}, env)
   assert.equal(lease.get(a).ide_released_at, null)
   s.advance(6)
-  replies.set(a, () => Response.json({ run_id: a, mode: 'RUN_CODE', status: 'RELEASED' }))
+  replies.set(a, () => Response.json({ run_id: a, mode: 'RUN_CODE', box_status: 'RELEASED' }))
   await worker.scheduled({}, env)
   const settled = s.db.prepare('SELECT state,output,ide_released_at FROM runs WHERE id=?').get(a)
   assert.equal(settled.state, 'FAILED')
