@@ -211,7 +211,7 @@ Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 2 lượt
 Đặt `IDE_RUN_CONCURRENCY=1` cho phiên kiểm thử chỉ có một box.
 Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới trong 60 giây.
 Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
-Worker không gửi lại POST khi kết quả chưa rõ.
+Worker không gửi lại POST thực thi khi kết quả chưa rõ.
 
 Candidate trả `box_status` riêng với `status` của kết quả. Bốn giá trị là
 `RELEASED`, `BUSY`, `QUARANTINED` và `UNKNOWN`. Worker chỉ trả chỗ khi
@@ -224,7 +224,17 @@ Judge có thể bỏ trường kết quả khi chỉ có xác nhận box, ví d�
 `{ "run_id": "...", "mode": "RUN_CODE", "box_status": "RELEASED" }`.
 Kết quả terminal thiếu xác nhận release, GET lỗi và phản hồi sai ID đều giữ chỗ.
 Sau 60 giây không tra được kết quả, Worker có thể báo `RUN_OUTCOME_UNKNOWN`
-và vẫn tiếp tục tra. Hết hạn đọc kết quả không xóa chỗ đang giữ.
+và vẫn tiếp tục tra. Nếu GET vẫn chưa xác định được lượt, Worker gọi
+`POST /internal/v1/runs/{run_id}/fence` với JSON `{ "mode": "RUN_CODE" }`
+hoặc `RUN_TEST`, dùng credential riêng của candidate. Judge trả trạng thái
+hiện có nếu đã nhận lượt, hoặc khóa ID chưa từng nhận trước khi xác nhận
+`RELEASED`. Fence phải lặp lại an toàn với cùng ID/mode, và từ chối POST
+thực thi đến muộn sau khi đã khóa ID.
+
+Worker giữ chỗ nếu fence chưa xác nhận được release. Sau khi mất phản hồi
+fence, Worker tra GET trước và có thể gọi lại fence cùng ID. Worker không
+fence lượt biết đang chạy hoặc đang cách ly. Hết hạn đọc kết quả không xóa
+chỗ đang giữ.
 Xác nhận đến muộn trả chỗ và giữ nguyên kết quả đã ghi cho Student.
 
 Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

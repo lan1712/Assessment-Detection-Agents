@@ -388,7 +388,7 @@ test('IDE uses the four Judge box states independently for two slots and three s
   const { s, worker, headers, url } = await fixture(t, 'Two-slot IDE exercise', ['0001', '0002', '0003'])
   s.db.exec(readFileSync(new URL('./migrations/0004-ide-run-queue.sql', import.meta.url), 'utf8'))
   const classId = s.db.prepare('SELECT class_id FROM deliveries').get().class_id
-  const posts = [], lookups = [], work = []
+  const posts = [], lookups = [], fences = [], work = []
   const posted = new Map()
   const replies = new Map()
   const env = {
@@ -397,6 +397,10 @@ test('IDE uses the four Judge box states independently for two slots and three s
     JUDGE_PRIVATE: { fetch() { assert.fail('Candidate touched the original Judge') } },
     IDE_JUDGE_PRIVATE: { async fetch(path, init) {
       assert.equal(init.headers['X-Internal-API-Key'], 'candidate')
+      if (path.endsWith('/fence')) {
+        fences.push(path.split('/').at(-2))
+        return Response.json({ error: 'unavailable' }, { status: 503 })
+      }
       if (init.method === 'GET') {
         const runId = path.split('/').at(-1)
         lookups.push(runId)
@@ -450,6 +454,7 @@ test('IDE uses the four Judge box states independently for two slots and three s
   await flush()
   assert.deepEqual(new Set(lookups), new Set([a, b]))
   assert.equal(lookups.length, 2)
+  assert.deepEqual(fences, [a])
   const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
   assert.deepEqual(await status('alice', a), unknown)
   assert.deepEqual(await status('bob', b), { status: 'DONE', passed: 2, total: 2 })
@@ -471,14 +476,14 @@ test('IDE uses the four Judge box states independently for two slots and three s
     () => Response.json({ ...done, box_status: 'RELEASED', status: 'PROCESSING' }),
   ]) {
     replies.set(b, reply)
-    s.advance(6)
+    s.advance(12)
     assert.equal((await status('outsider', c)).status, 'QUEUED')
     await flush()
     assert.equal(lease.get(b).ide_released_at, null)
     assert.equal(posts.length, 2)
   }
   replies.set(b, () => Response.json({ run_id: b, mode: 'RUN_TEST', box_status: 'RELEASED' }))
-  s.advance(6)
+  s.advance(12)
   await status('outsider', c)
   await flush()
   assert.deepEqual(await status('bob', b), { status: 'DONE', passed: 2, total: 2 })
@@ -491,7 +496,7 @@ test('IDE uses the four Judge box states independently for two slots and three s
   s.db.prepare('UPDATE runs SET expires_at=unixepoch() WHERE id=?').run(a)
   await worker.scheduled({}, env)
   assert.equal(lease.get(a).ide_released_at, null)
-  s.advance(6)
+  s.advance(12)
   replies.set(a, () => Response.json({ run_id: a, mode: 'RUN_CODE', box_status: 'RELEASED' }))
   await worker.scheduled({}, env)
   const settled = s.db.prepare('SELECT state,output,ide_released_at FROM runs WHERE id=?').get(a)
@@ -499,5 +504,128 @@ test('IDE uses the four Judge box states independently for two slots and three s
   assert.equal(settled.output, null)
   assert.notEqual(settled.ide_released_at, null)
   assert.equal(posts.length, 3)
+  assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get().n, 0)
+})
+
+for (const lostAck of [false, true]) test('IDE fence blocks a delayed POST' +
+  (lostAck ? ' and recovers from a lost acknowledgement' : ''), async t => {
+  const { s, worker, headers, url } = await fixture(t, 'IDE fence exercise', ['0001', '0002', '0003'])
+  s.db.exec(readFileSync(new URL('./migrations/0004-ide-run-queue.sql', import.meta.url), 'utf8'))
+  const classId = s.db.prepare('SELECT class_id FROM deliveries').get().class_id
+  const executionRequests = [], executed = [], fences = [], work = []
+  const ledger = new Map()
+  let delayedPost, finishSecond = false
+  const boxReply = (runId, entry) => Response.json({
+    run_id: runId, mode: entry.mode, box_status: entry.boxStatus, ...entry.result,
+  })
+  function acceptExecution(run) {
+    if (ledger.has(run.run_id)) return Response.json({ error_code: 'RUN_ID_FENCED' }, { status: 409 })
+    executed.push(run.run_id)
+    const entry = run.mode === 'RUN_TEST'
+      ? { mode: run.mode, boxStatus: 'BUSY', result: { status: 'PROCESSING' }, cases: run.test_cases }
+      : { mode: run.mode, boxStatus: 'RELEASED', result: { status: 'DONE', output: 'third finished' } }
+    ledger.set(run.run_id, entry)
+    return boxReply(run.run_id, entry)
+  }
+  const env = {
+    DB: s.DB, IDE_RUN_CLASS_ID: classId, IDE_JUDGE_API_KEY: 'candidate',
+    JUDGE_API_KEY: 'legacy', JUDGE_QA114_RUN_TEST_KEY: 'qa114',
+    JUDGE_PRIVATE: { fetch() { assert.fail('Candidate touched the original Judge') } },
+    IDE_JUDGE_PRIVATE: { async fetch(path, init) {
+      assert.equal(init.headers['X-Internal-API-Key'], 'candidate')
+      if (init.method === 'GET') {
+        const runId = path.split('/').at(-1)
+        const entry = ledger.get(runId)
+        if (!entry || (lostAck && entry.fenced)) return Response.json({}, { status: 404 })
+        if (entry.cases && finishSecond) {
+          return boxReply(runId, { ...entry, boxStatus: 'RELEASED', result: {
+            status: 'DONE', passed: entry.cases.length, total: entry.cases.length,
+            test_results: entry.cases.map(({ test_case_id }) => ({ test_case_id, verdict: 'AC' })),
+          } })
+        }
+        return boxReply(runId, entry)
+      }
+      assert.equal(init.method, 'POST')
+      assert.equal(init.headers['Content-Type'], 'application/json')
+      const body = JSON.parse(init.body)
+      if (path.endsWith('/fence')) {
+        const runId = path.split('/').at(-2)
+        fences.push({ runId, body })
+        const entry = ledger.get(runId)
+        if (entry && entry.mode !== body.mode) return Response.json({}, { status: 409 })
+        if (!entry) ledger.set(runId, { mode: body.mode, boxStatus: 'RELEASED', fenced: true })
+        if (lostAck && fences.length === 1) throw new TypeError('Fence response lost after saving the lock')
+        return boxReply(runId, ledger.get(runId))
+      }
+      executionRequests.push(body.run_id)
+      if (body.input === 'delay') {
+        delayedPost = body
+        throw new TypeError('Execution POST delayed before delivery to Judge')
+      }
+      return acceptExecution(body)
+    } },
+  }
+  const call = async (actor, body, runId) => {
+    const response = await worker.fetch(new Request(url + (runId ? '/' + runId : ''), {
+      method: body ? 'POST' : 'GET',
+      headers: { ...headers, Authorization: 'Bearer ' + s.people[actor].token, 'Idempotency-Key': crypto.randomUUID() },
+      body: body && JSON.stringify(body),
+    }), env, { waitUntil: promise => work.push(promise) })
+    return { status: response.status, body: await response.json() }
+  }
+  const status = async (actor, runId) => (await call(actor, undefined, runId)).body
+  const flush = async () => { await Promise.all(work.splice(0)) }
+  const source = { language: 'cpp', source_code: 'int main() {}' }
+  const requested = await Promise.all([
+    call('alice', { ...source, mode: 'RUN_CODE', input: 'delay' }),
+    call('bob', { language: 'python', source_code: 'print(5)', mode: 'RUN_TEST' }),
+  ])
+  requested.push(await call('outsider', { ...source, mode: 'RUN_CODE', input: 'third' }))
+  assert.deepEqual(requested.map(r => r.status), [202, 202, 202])
+  const [a, b, c] = requested.map(r => r.body.run_id)
+  assert.equal((await status('outsider', c)).status, 'QUEUED')
+  await flush()
+  assert.equal(delayedPost.run_id, a)
+  assert.deepEqual(executed, [b])
+  assert.equal(executionRequests.length, 2)
+
+  s.advance(48)
+  await status('outsider', c)
+  await flush()
+  s.advance(11)
+  assert.equal((await status('alice', a)).status, 'PROCESSING')
+  await flush()
+  assert.deepEqual(fences, [])
+  s.advance(1)
+  await status('outsider', c)
+  await flush()
+  const fence = { runId: a, body: { mode: 'RUN_CODE' } }
+  assert.deepEqual(fences, [fence])
+  assert.equal(ledger.get(a).fenced, true)
+  assert.equal(acceptExecution(delayedPost).status, 409)
+  assert.ok(!executed.includes(a))
+  const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
+  assert.deepEqual(await status('alice', a), unknown)
+  if (lostAck) {
+    assert.equal((await status('outsider', c)).status, 'QUEUED')
+    await flush()
+    assert.deepEqual(executed, [b])
+    s.advance(12)
+    await status('outsider', c)
+    await flush()
+    assert.deepEqual(fences, [fence, fence])
+  }
+  assert.deepEqual(await status('outsider', c), { status: 'DONE', output: 'third finished' })
+  assert.deepEqual(executed, [b, c])
+  assert.equal(executionRequests.filter(id => id === a).length, 1)
+  assert.equal(executionRequests.filter(id => id === c).length, 1)
+  finishSecond = true
+  s.advance(12)
+  await status('bob', b)
+  await flush()
+  assert.deepEqual(await status('bob', b), { status: 'DONE', passed: 2, total: 2 })
+  assert.deepEqual(await status('alice', a), unknown)
+  assert.equal(s.db.prepare('SELECT count(*) n FROM runs WHERE ide_started_at IS NOT NULL AND ide_released_at IS NULL')
+    .get().n, 0)
   assert.equal(s.db.prepare("SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED'").get().n, 0)
 })

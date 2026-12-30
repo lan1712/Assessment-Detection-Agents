@@ -47,34 +47,43 @@ function runResult(status, result, cases) {
   return unknown
 }
 
-export async function requestJudge(judge, runId, cases, body, queued = false) {
+const runsUrl = 'http://judge.internal/internal/v1/runs'
+
+async function judgeRequest(judge, runId, url, body, timeout) {
   const method = body ? 'POST' : 'GET'
-  const url = 'http://judge.internal/internal/v1/runs' + (body ? '' : '/' + runId)
   const headers = { 'X-Internal-API-Key': judge.key, 'X-Request-ID': id() }
   if (body) headers['Content-Type'] = 'application/json'
+  const response = await judge.service.fetch(url, {
+    method,
+    headers,
+    body,
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeout),
+  })
+  console.info('JUDGE_RUN', {
+    runId,
+    requestId: headers['X-Request-ID'],
+    method,
+    status: response.status,
+    ...(url.endsWith('/fence') && { operation: 'fence' }),
+  })
+  return { response, result: await response.json() }
+}
+
+export async function requestJudge(judge, runId, cases, body, queued = false) {
+  const url = runsUrl + (body ? '' : '/' + runId)
   let response, result
   try {
-    response = await judge.service.fetch(url, {
-      method,
-      headers,
-      body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(body ? 15000 : 5000),
-    })
-    console.info('JUDGE_RUN', {
-      runId,
-      requestId: headers['X-Request-ID'],
-      method,
-      status: response.status,
-    })
-    result = await response.json()
+    const exchange = await judgeRequest(judge, runId, url, body, body ? 15000 : 5000)
+    response = exchange.response
+    result = exchange.result
   } catch {
     // The POST might have reached the sandbox. Only look up its original ID.
     if (body && queued) return { status: 'PROCESSING' }
     return body ? requestJudge(judge, runId, cases) : unknown
   }
   if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
-    return { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
+    return queued && !body ? unknown : { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
   if (!response.ok) return body ? unavailable : unknown
   if (result?.run_id !== runId || result.mode !== (cases ? 'RUN_TEST' : 'RUN_CODE')) return unknown
   const outcome = runResult(response.status, result, cases)
@@ -84,6 +93,20 @@ export async function requestJudge(judge, runId, cases, body, queued = false) {
   if (boxStatus === 'RELEASED' && (response.status !== 200 || result.status === 'PROCESSING'))
     return { ...outcome, boxStatus: 'UNKNOWN' }
   return { ...outcome, boxStatus }
+}
+
+export async function fenceJudgeRun(judge, runId, mode) {
+  try {
+    const { response, result } = await judgeRequest(
+      judge, runId, runsUrl + '/' + runId + '/fence', JSON.stringify({ mode }), 5000,
+    )
+    return response.status === 200 && result?.run_id === runId && result.mode === mode &&
+      result.box_status === 'RELEASED' && result.status !== 'PROCESSING'
+  } catch {
+    // The Judge may have persisted the fence. A later lookup or the same fence
+    // can confirm it. Neither path repeats the execution POST.
+    return false
+  }
 }
 
 export async function finish(ctx, runId, result) {

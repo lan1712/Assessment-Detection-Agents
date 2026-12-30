@@ -1,5 +1,5 @@
 import { check, fields, id, query } from './core.mjs'
-import { finish, publicCases, requestJudge } from './native-run.mjs'
+import { fenceJudgeRun, finish, publicCases, requestJudge } from './native-run.mjs'
 
 const held = 'ide_queued_at IS NOT NULL AND ide_started_at IS NOT NULL AND ide_released_at IS NULL'
 const active = "ide_queued_at IS NOT NULL AND (state='PROCESSING' OR (" + held + '))'
@@ -9,6 +9,9 @@ const queueLimit = 20
 const runsPerMinute = 6
 const lifetime = 900
 const recoveryDelay = 60
+// GET and fence each have a five-second timeout. Keep one recovery owner
+// through both requests, including a small margin.
+const lookupLease = 12
 
 export function usesIdeQueue(judge, delivery) {
   return !!judge?.ide && delivery.class_id === judge.ide.classId &&
@@ -111,11 +114,13 @@ async function lookup(ctx, ide, run) {
   const result = await requestJudge(ide, run.id, cases, undefined, true)
   if (result.boxStatus === 'RELEASED') return settle(ctx, run, result, true)
   if (hasOutcome(result)) return settle(ctx, run, result)
-  if (result.status !== 'PROCESSING' && run.state === 'PROCESSING' &&
-      run.checked_at >= run.ide_started_at + recoveryDelay) {
-    // The receipt can become terminal while the reservation remains active.
-    await settle(ctx, run, { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' })
-  }
+  if (result.status === 'PROCESSING' || run.checked_at < run.ide_started_at + recoveryDelay) return false
+  const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
+  // A timeout can end the receipt without proving a box is free.
+  if (run.state === 'PROCESSING') await settle(ctx, run, unknown)
+  if (result.boxStatus === 'BUSY' || result.boxStatus === 'QUARANTINED') return false
+  if (await fenceJudgeRun(ide, run.id, run.mode)) return settle(ctx, run, unknown, true)
+  return false
 }
 
 async function dispatchWaiting(ctx, ide) {
@@ -134,8 +139,9 @@ export async function drainIdeQueue(db, ide) {
   const ctx = query(db)
   // Reserve each individual lookup. A restarted Worker never repeats a POST.
   const running = await ctx.all(
-    `UPDATE runs SET ide_check_after=unixepoch()+6
+    `UPDATE runs SET ide_check_after=unixepoch()+?
       WHERE ${held} AND ide_check_after<=unixepoch() RETURNING *,unixepoch() AS checked_at`,
+    lookupLease,
   )
   await Promise.all([
     dispatchWaiting(ctx, ide),
