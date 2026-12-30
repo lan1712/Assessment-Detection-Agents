@@ -2,6 +2,10 @@
 
 Bộ [20 mẫu synthetic](results/synthetic/e2e_dataset_verification_report.md) dùng để kiểm tra luồng chấm. Đọc [nhật ký kiểm thử](EVIDENCE_LOG_W23_TV4.md) và [kế hoạch chấm độc lập](ground_truth/REVIEW_PLAN_57.md). Các lệnh dưới đây chạy tại gốc repo với Python 3.12 có dependency của AI Harness. Chỉ xử lý dữ liệu offline.
 
+## #57 · Điểm bàn giao
+
+[Bảng consensus theo tiêu chí](ground_truth/consensus_57.csv) có 20 bài và 130 điểm chốt. [Báo cáo bàn giao](results/synthetic/e2e_dataset_verification_report.md) ghi nguồn điểm, hai bộ rubric/test và quy ước hash.
+
 ## #57 · Nhận kết quả Native Judge từ TV1
 
 Giữ bản gốc `inputs.json` đã giải nén từ gói nội bộ và tệp `results-*.jsonl` của **một lượt** trên VM đã duyệt ở nơi lưu riêng. Thay hai đường dẫn khi chạy. Không ghép nhiều lượt để bù bài thiếu.
