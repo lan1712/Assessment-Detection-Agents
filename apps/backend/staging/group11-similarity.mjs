@@ -28,16 +28,32 @@ export async function advanceSimilarity(env, request = fetch) {
     throw Error('Unexpected synthetic batch')
   const headers = {'X-API-Key': key, 'Content-Type':'application/json'}
   if (!scan.external_id) {
-    const claim = await q("UPDATE scans SET provider='GROUP11' WHERE batch_id=? AND language='python' AND provider='MOCK' AND external_id IS NULL",batch).run()
-    if (claim.meta.changes !== 1) return
-    const response = await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),headers,body:JSON.stringify({
-      assignment_id:rows[0].delivery_id, language:'python',template_code:'',
-      submissions:rows.map(({submission_id,student_id,source_code})=>({submission_id,student_id,source_code})),
-    })})
-    if (!response.ok) throw Error('Similarity POST HTTP '+response.status)
-    const result = await response.json()
-    if (typeof result.scan_id !== 'string' || !/^[\w-]{1,200}$/.test(result.scan_id)) throw Error('Invalid scan ID')
-    await q("UPDATE scans SET external_id=? WHERE batch_id=? AND language='python'",result.scan_id,batch).run()
+    const pending = "batch_id=? AND language='python' AND provider='GROUP11' AND external_id IS NULL AND availability='WAITING'"
+    const failed = "UPDATE scans SET availability='UNAVAILABLE',reason='PROVIDER_ERROR' WHERE " + pending
+    if (scan.provider === 'GROUP11') {
+      // Allow an active POST to finish. A stale claim has an unknown remote outcome.
+      await q(failed + " AND NOT EXISTS (SELECT 1 FROM events WHERE resource_id=? AND action='GROUP11_POST_CLAIMED' AND occurred_at>unixepoch()-60)", batch, batch).run()
+      return
+    }
+    const claimId = crypto.randomUUID()
+    const [claim] = await db.batch([
+      q("UPDATE scans SET provider='GROUP11' WHERE batch_id=? AND language='python' AND provider='MOCK' AND external_id IS NULL AND availability='WAITING' RETURNING batch_id", batch),
+      q("INSERT INTO events SELECT ?,NULL,?,'GROUP11_POST_CLAIMED',unixepoch(),? WHERE changes()=1", claimId, batch, claimId),
+    ])
+    if (!claim.results.length) return
+    try {
+      const response = await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),headers,body:JSON.stringify({
+        assignment_id:rows[0].delivery_id, language:'python',template_code:'',
+        submissions:rows.map(({submission_id,student_id,source_code})=>({submission_id,student_id,source_code})),
+      })})
+      if (!response.ok) throw Error('Similarity POST HTTP '+response.status)
+      const result = await response.json()
+      if (typeof result.scan_id !== 'string' || !/^[\w-]{1,200}$/.test(result.scan_id)) throw Error('Invalid scan ID')
+      await q('UPDATE scans SET external_id=? WHERE ' + pending,result.scan_id,batch).run()
+    } catch (error) {
+      await q(failed, batch).run()
+      throw error
+    }
     return
   }
   const response = await request(endpoint+'/'+encodeURIComponent(scan.external_id),{

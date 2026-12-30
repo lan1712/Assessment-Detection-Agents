@@ -1,3 +1,4 @@
+import { advanceSimilarity } from './group11-similarity.mjs'
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
 import { dispatchGrade, reserveGrades } from './native-grade.mjs'
 import { processBatch, resimulateSubmission } from './simulation.mjs'
@@ -58,7 +59,7 @@ export async function grade(ctx, d, auto = false) {
   )
 }
 
-export async function tick(db, judge, group11Batch) {
+export async function tick(db, judge) {
   const ctx = { ...query(db), judge }
   await db.batch([
     ctx.q(
@@ -79,7 +80,7 @@ export async function tick(db, judge, group11Batch) {
   await dispatchGrade(ctx, judge)
   const pending = await ctx.all(
     "SELECT b.* FROM batches b WHERE b.id<>? AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
-    group11Batch ?? '',
+    judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
   await ctx
@@ -96,6 +97,13 @@ export async function tick(db, judge, group11Batch) {
  (SELECT 1 FROM submissions s WHERE s.delivery_id=deliveries.id AND NOT EXISTS(SELECT 1 FROM current_publications p WHERE p.submission_id=s.id))`,
     )
     .run()
+  if (judge?.group11Batch && judge.group11Key) {
+    try {
+      await advanceSimilarity({DB: db, GROUP11_SYNTHETIC_BATCH: judge.group11Batch, GROUP11_SIMILARITY_KEY: judge.group11Key})
+    } catch {
+      console.error('GROUP11_SYNTHETIC_SCAN_FAILED')
+    }
+  }
 }
 
 // Recheck evidence inside the decision INSERT. A retry can supersede a ready

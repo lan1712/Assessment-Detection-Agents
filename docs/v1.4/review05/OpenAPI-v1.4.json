@@ -2282,6 +2282,12 @@
                         "NO_PEER",
                         "PROVIDER_ERROR"
                       ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "GROUP11"
+                      ]
                     }
                   },
                   "required": [

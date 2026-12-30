@@ -1,6 +1,5 @@
 import {api} from './api.mjs'
 import {tick} from './grading.mjs'
-import {advanceSimilarity} from './group11-similarity.mjs'
 import {error} from './core.mjs'
 const cookieName = '__Host-codentity_stage'
 const profile = 'u.id,u.username,u.display_name,u.student_code,s.role'
@@ -104,17 +103,12 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
   return fail(501,'STAGING_AUTH_ONLY','Use the staging v2 workspace.')
 }
 
-const nativeJudge = env => ({service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
+const nativeJudge = env => ({group11Batch:env.GROUP11_SYNTHETIC_BATCH,group11Key:env.GROUP11_SIMILARITY_KEY,
+  service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
   runTestSession:env.QA114_RUN_TEST_SESSION,runTestKey:env.JUDGE_QA114_RUN_TEST_KEY,
   delivery:env.JUDGE_GRADE_DELIVERY,epoch:env.JUDGE_DEPLOYMENT_EPOCH})
 export function createWorker(handleV2 = api) { return {
-  async scheduled(controller,env){
-    await tick(env.DB,nativeJudge(env),env.GROUP11_SYNTHETIC_BATCH)
-    if (env.GROUP11_SYNTHETIC_BATCH && env.GROUP11_SIMILARITY_KEY) {
-      try { await advanceSimilarity(env) }
-      catch { console.error('GROUP11_SYNTHETIC_SCAN_FAILED') }
-    }
-  },
+  async scheduled(controller,env){await tick(env.DB,nativeJudge(env))},
   async fetch(request,env) {
     if (!new URL(request.url).pathname.startsWith('/api/')) return new Response('Not found',{status:404})
     try { return await handle(request,env.DB,env.GEMINI_REGIONAL ?? env.GEMINI_TEST_GEN,handleV2,nativeJudge(env)) }
