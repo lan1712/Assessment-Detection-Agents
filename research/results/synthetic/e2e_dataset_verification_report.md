@@ -26,9 +26,15 @@
 - Kiểm tra A/B/C và OFFICIAL trên fixture `tv3_sum_01` đối chiếu tổng điểm, dấu hiệu lộ mã và đáp án. Cần người đọc rà lại nguy cơ diễn đạt lời giải bằng văn xuôi.
 - Đã sửa lỗi ghép cặp C++ với Python, chỉ số dòng lệch, chữ tiếng Việt bị hỏng và trạng thái test set không đồng nhất. Đã bỏ khai báo chấm mù điền sẵn.
 
-## Điều kiện để nghiệm thu
+## Bàn giao điểm consensus #57
 
-1. TV1 và TV4 rà `docs/bt01/rubric.json` và `docs/bt01/test_cases.json` cho 10 bài Count Primes. Hash tệp ứng viên nằm ở `bt01_candidates`. Bộ chạy thử nhỏ tách riêng với 5 test BT01, trong đó có ca hiệu năng. Chưa dùng rubric BT01 cho bài 06–10.
-2. Sau khi chốt rubric, test và quyền chạy, TV1 chạy trong sandbox đã duyệt. TV4 [đối chiếu verdict](../../README.md), lưu bằng chứng riêng và thay ba hash chờ trong manifest bằng hash của bản được duyệt. Khi thay manifest cần cập nhật hash trong bộ demo.
-3. TV4 chia bốn lô theo [hướng dẫn chấm](../../ground_truth/RATING.md). Đã chuẩn bị 40 vị trí cho 20 bài. Hiện có 0/20 bài có consensus thật. Không dùng dữ liệu mock thay cho phiếu chấm.
-4. TV3 và TV6 chạy lại luồng Worker với fixture được duyệt và ghi lỗi thực tế. Reviewer độc lập kiểm tra trước khi đóng #57.
+[Ground truth](../../ground_truth/consensus_57.csv) gồm 130 quyết định cuối, mỗi dòng định danh bởi bài và tiêu chí. Hai người chấm độc lập chưa xem điểm AI hoặc phiếu của nhau. Codex đối chiếu giúp người điều phối. Hai phiếu khớp 127 mục, ba mục lệch được phân xử theo rubric và mã gốc. Tổng nhóm 01–05 là 81,75/100, nhóm 06–10 là 98/100. Phiếu cá nhân lưu riêng. [Biên bản và SHA-256 bảng consensus](https://github.com/lan1712/Assessment-Detection-Agents/issues/57#issuecomment-8220174301).
+
+Manifest dùng SHA-256 của mã nguồn gốc và byte tệp rubric. Test set dùng JSON của mảng test_cases sắp khóa, dấu phân cách phẩy và hai chấm, UTF-8, theo runner. Evidence là SHA-256 của dòng JSONL tương ứng, bỏ ký tự kết dòng. Tra sample_id trong phiên tương ứng để tái kiểm.
+
+| Nhóm | Rubric và nguồn correctness | SHA-256 tệp JSONL riêng |
+|---|---|---|
+| 01–05 | docs/bt01/rubric.json · 5 test BT01/bài, Round 2 (44 AC, 6 TLE) | `10388720fc998bbc8865c847fbc51c1ad8e09070da9f6f22db0468fe126a5cb3` |
+| 06–10 | rubric-v2-DRAFT.json trong gói v2 đã duyệt · 5 ca biên/bài qua adapter, 50 AC. Style chấm trên mã gốc | `30aacbed4fc2dd2363bade5d8c910c683307e240ce836bed7393c5c7947a967a` |
+
+Observed verdict trong demo thuộc phiên smoke 80 ca. Hai phiên trong bảng cung cấp evidence cho điểm correctness. Còn chờ TV3/TV6 đối chiếu luồng Worker, rà feedback bằng tay và review độc lập gói bàn giao.
