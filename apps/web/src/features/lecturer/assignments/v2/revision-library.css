@@ -1,0 +1,244 @@
+/* Only the V2 library has this action. Revision setup keeps the standard page header. */
+.page-header:has(.create-revision) {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 21px;
+
+  .page-header-action { width: auto; }
+  .button.create-revision {
+    gap: 8px;
+    min-height: 42px;
+    padding-inline: 15px;
+    border-radius: 9px;
+    background: var(--action);
+    color: var(--on-action);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 620;
+  }
+  .button.create-revision:hover { background: var(--action-hover); }
+
+  @media (max-width: 760px) {
+    margin-bottom: 17px;
+    .button.create-revision { padding-inline: 11px; font-size: 13px; gap: 6px; }
+  }
+  @media (max-width: 374px) {
+    gap: 6px;
+    h1 { font-size: 21px; }
+    .button.create-revision { padding-inline: 8px; gap: 4px; }
+    .workspace-icon { width: 16px; }
+  }
+}
+
+.revision-library {
+  --inset: 22px;
+  --row-height: clamp(44px, 10dvh - 35px, 64px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+
+  .feedback-state { border: 0; margin: 0; }
+  .revision-toolbar, .revision-filters, .revision-tools, .numbered-results, .numbered-results nav {
+    display: flex;
+    align-items: center;
+  }
+  .revision-toolbar {
+    justify-content: space-between;
+    padding-inline: var(--inset) 20px;
+    gap: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .revision-filters { gap: 24px; flex: none; }
+  .revision-filters button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 67px;
+    margin-bottom: -1px;
+    padding: 0;
+    border-block: 2px solid transparent;
+    color: var(--text-soft);
+    font-size: 14px;
+    font-weight: 520;
+  }
+  .revision-filters button:hover { color: var(--primary); }
+  .revision-filters button[aria-pressed=true] { color: var(--primary); border-bottom-color: currentColor; }
+  .revision-filters span {
+    border-radius: 99px;
+    padding: 1px 7px;
+    background: var(--page);
+    font-size: 11px;
+    line-height: 17px;
+  }
+  .revision-filters [aria-pressed=true] span { background: var(--primary-soft); }
+  .revision-tools { position: relative; gap: 8px; width: min(357px, 100%); min-width: 0; }
+  .search-field {
+    flex: 1;
+    height: 39px;
+    min-width: 0;
+    min-height: 0;
+    gap: 9px;
+    padding: 0 38px 0 12px;
+    border-radius: 9px;
+    border-color: var(--control-border);
+    color: var(--text-faint);
+  }
+  .search-field svg { flex: none; }
+  .search-field input { font-size: 14px; height: 100%; padding: 0; }
+  .search-field input::-webkit-search-cancel-button { display: none; }
+  .search-field input:focus-visible { outline: none; }
+  .search-field:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .revision-tools kbd {
+    position: absolute;
+    right: 58px;
+    pointer-events: none;
+    display: grid;
+    place-items: center;
+    width: 21px;
+    height: 22px;
+    color: var(--text-faint);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  .revision-tools button, .numbered-results button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    color: var(--text-soft);
+    border-radius: 9px;
+  }
+  .revision-clear { position: absolute; right: 50px; width: 33px; height: 33px; }
+  .revision-refresh { width: 39px; height: 39px; border: 1px solid var(--border); }
+  .revision-refresh[aria-disabled=true] { cursor: wait; opacity: .6; }
+  .revision-tools button:hover, .numbered-results button:hover:not(:disabled) {
+    color: var(--primary);
+    background: var(--surface-muted);
+  }
+
+  .table-scroll { container-type: normal; overflow: visible; }
+  .data-table { table-layout: fixed; }
+  .data-table :is(th, td) { padding: 0 8px; height: var(--row-height); color: var(--text); font-size: 14px; }
+  .data-table th {
+    padding-block: 6px;
+    color: var(--text-soft);
+    font-size: 13px;
+    font-weight: 540;
+    border-bottom: 1px solid var(--border);
+    height: 39px;
+    border-radius: 0;
+  }
+  .data-table td { border-bottom: 1px solid var(--rule); }
+  .data-table tbody tr:is(:hover, :focus-within) { background: var(--highlight); }
+  .data-table a { display: inline-flex; align-items: center; min-height: 36px; }
+  .data-table a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+  .data-table .revision-title { padding-left: var(--inset); }
+  .revision-title a {
+    gap: 12px;
+    padding-block: 7px;
+    font-size: 14.5px;
+    line-height: 1.38;
+    font-weight: 570;
+    letter-spacing: -.16px;
+    overflow-wrap: anywhere;
+  }
+  .revision-title svg { color: var(--file-icon); fill: var(--primary-soft); stroke-width: 1.6; width: 20px; height: 21px; }
+  .revision-number { width: 19%; }
+  .revision-number .cell-value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .revision-number span { color: var(--text-faint); }
+  .revision-number code { color: var(--text-faint); font: 13px/1.2 "JetBrains Mono", Consolas, monospace; }
+  .revision-status { width: 18%; }
+  .revision-status .cell-value span {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px 2px 8px;
+    gap: 5px;
+    min-height: 24px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .revision-status svg, .revision-details svg { width: 15px; height: 15px; }
+  .revision-status .approved { color: var(--green); background: var(--green-bg); }
+  .revision-status .draft { color: var(--amber); background: var(--amber-bg); }
+  .data-table .revision-details { width: 16%; text-align: right; padding-right: var(--inset); }
+  .revision-details a { gap: 4px; font-weight: 550; color: var(--primary); }
+  .numbered-results { justify-content: space-between; padding: 12px var(--inset); gap: 10px; color: var(--text-soft); font-size: 13px; }
+  .numbered-results nav { gap: 4px; }
+  .numbered-results nav span { padding-inline: 5px; }
+  .numbered-results button { min-width: 34px; min-height: 34px; border-radius: 7px; padding-inline: 4px; }
+  .numbered-results button[aria-current] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .numbered-results button:disabled { cursor: default; opacity: .5; }
+
+  @media (max-width: 1150px) {
+    --inset: 16px;
+    .revision-toolbar { gap: 14px; padding-right: var(--inset); }
+    .revision-filters { gap: 14px; }
+    .revision-filters button { gap: 5px; }
+    .revision-number { width: 108px; }
+    .revision-number .cell-value { gap: 5px; }
+    .revision-status { width: 125px; }
+    .revision-status:lang(vi) { width: 146px; }
+    .data-table .revision-details { width: 130px; }
+    .revision-title a { gap: 8px; font-size: 14px; }
+  }
+
+  @media (max-width: 699px) {
+    --inset: 13px;
+    .revision-toolbar { flex-direction: column-reverse; align-items: stretch; gap: 0; reading-flow: flex-visual; }
+    .revision-tools { width: 100%; margin-top: 14px; }
+    .revision-tools kbd { display: none; }
+    .revision-refresh { width: 42px; height: 42px; }
+    .revision-clear { right: 54px; }
+    .search-field { height: 42px; }
+    .search-field input:focus { font-size: 16px; }
+    .revision-filters { justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+    .revision-filters button { min-height: 52px; }
+    .data-table, .data-table tbody { display: block; }
+    .data-table thead { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); }
+    .data-table tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "title status" "version details";
+      gap: 2px 10px;
+      align-items: center;
+      padding: 11px 15px 4px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .data-table tbody tr td[role=cell] { padding: 0; width: auto; height: auto; border: 0; }
+    .revision-title { grid-area: title; }
+    .revision-title a { min-height: 30px; padding: 2px 0; font-size: 14.5px; align-items: start; }
+    .revision-title svg { width: 19px; }
+    .revision-number { grid-area: version; }
+    .revision-number .cell-value { padding-left: 27px; }
+    .revision-status { grid-area: status; text-align: right; }
+    .revision-details { grid-area: details; }
+    .revision-details a { font-size: 13px; min-height: 42px; }
+    .numbered-results { flex-direction: column; gap: 7px; }
+    .numbered-results nav { gap: 2px; flex-wrap: wrap; justify-content: center; }
+    .numbered-results button { min-height: 40px; min-width: 32px; }
+  }
+  @media (max-width: 374px) {
+    --inset: 10px;
+    .revision-filters button { font-size: 13px; }
+    .revision-filters span { padding-inline: 5px; }
+    .data-table tbody tr { padding-inline: 11px; gap: 1px 6px; }
+    .revision-title a { font-size: 14px; }
+    .numbered-results button { min-width: 28px; }
+  }
+  @media (forced-colors: active) {
+    .revision-filters button[aria-pressed=true], .numbered-results button[aria-current] { outline: 2px solid Highlight; }
+  }
+}

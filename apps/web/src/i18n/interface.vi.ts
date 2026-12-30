@@ -1,5 +1,15 @@
 // English UI copy is the fallback. Never pass user content or API payloads to this lookup.
 const translations = {
+  "Expand sidebar": "Mở rộng thanh bên",
+  "Collapse sidebar": "Thu gọn thanh bên",
+  "Search by title or ID": "Tìm theo tên hoặc mã",
+  "Search assignments by title or revision ID": "Tìm bài tập theo tên hoặc mã phiên bản",
+  "Test approval": "Trạng thái duyệt kiểm thử",
+  "Test status": "Trạng thái kiểm thử",
+  "revisions": "phiên bản",
+  "revision": "phiên bản",
+  "Previous page": "Trang trước",
+  "Next page": "Trang sau",
   of: 'trên',
   student: 'sinh viên',
   students: 'sinh viên',

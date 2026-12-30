@@ -1,5 +1,13 @@
 # Codentity web
 
+## API v2 workspace and lecturer assignment library
+
+Open the existing profile dialog from the header avatar. On desktop the sidebar toggle switches between icons and full labels. Between 761 and 1023 px it opens the full menu over the workspace. On smaller screens use the header menu. Escape dismisses a compact navigation hint or closes the open dialog.
+
+On `/lecturer/assignments`, use `/` to focus search and Escape to clear the search. Search accepts a title, the displayed revision suffix or the full revision ID. The approval filter refers to tests. Results keep the API order and show up to ten revisions per page. Filtering and paging use the loaded list. Refresh requests the list again. Follow a title for setup or **View details** for review. Returning to the list within this view preserves the filters, page and link focus.
+
+Run `node --test tests/draft-recovery-v2.test.mjs` from this directory for navigation, focus, request count and profile checks using synthetic data.
+
 ## 37.3.61-65 - API v2 local integration
 
 From apps/web on Node 24 with the approved Review 05 schema available, run in PowerShell:

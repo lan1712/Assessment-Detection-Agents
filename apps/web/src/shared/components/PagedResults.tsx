@@ -19,10 +19,11 @@ type Props = {
   page: number; pages: number; setPage: (page: number) => void; children: ReactNode
   more?: boolean
   loading?: boolean
+  numberedRange?: string
   compact?: { item: string; range: string; scrollPage?: boolean }
 }
 
-export function PagedResults({ page, pages, setPage, children, compact, more, loading }: Props) {
+export function PagedResults({ page, pages, setPage, children, compact, numberedRange, more, loading }: Props) {
   const { ui } = useLanguage()
   const shared = useContext(Pending)
   // Two independently scrolling directories must never consume each other's focus.
@@ -85,12 +86,35 @@ export function PagedResults({ page, pages, setPage, children, compact, more, lo
       <button type="button" aria-label={ui('Next ' + compact.item + ' page')} aria-controls={id}
         disabled={page >= pages} onClick={() => move(page + 1)}><PageArrow /></button>
     </nav>}
-    {pages > 1 && !compact && <nav className="list-pagination" aria-label={ui('Assignment pages')}>
+    {numberedRange !== undefined && <footer className="numbered-results">
+      <span role="status">{numberedRange}</span>
+      {pages > 1 && <nav aria-label={ui('Assignment pages')}>
+        <button type="button" aria-label={ui('Previous page')} aria-controls={id}
+          disabled={page === 1} onClick={() => move(page - 1)}><PageArrow previous /></button>
+        {pageNumbers(page, pages).map((n, index) => n === null ? <span key={'gap' + index} aria-hidden="true">…</span>
+          : <button key={n} type="button" aria-controls={id} aria-label={ui('Page ' + n)}
+              aria-current={page === n ? 'page' : undefined} onClick={() => { if (page !== n) move(n) }}>{n}</button>)}
+        <button type="button" aria-label={ui('Next page')} aria-controls={id}
+          disabled={page === pages} onClick={() => move(page + 1)}><PageArrow /></button>
+      </nav>}
+    </footer>}
+    {pages > 1 && !compact && numberedRange === undefined && <nav className="list-pagination" aria-label={ui('Assignment pages')}>
       <button className="button button-secondary" type="button" aria-controls={id} disabled={page <= 1} onClick={() => move(page - 1)}>{ui('Previous')}</button>
       <span aria-live="polite" aria-atomic="true">{ui(label)}</span>
       <button className="button button-secondary" type="button" aria-controls={id} disabled={page >= pages} onClick={() => move(page + 1)}>{ui('Next')}</button>
     </nav>}
   </>
+}
+
+function pageNumbers(page: number, pages: number): (number | null)[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1)
+  const first = Math.min(Math.max(1, page - 1), pages - 2)
+  const numbers: (number | null)[] = [first, first + 1, first + 2]
+  if (first > 2) numbers.unshift(first === 3 ? 2 : null)
+  if (first > 1) numbers.unshift(1)
+  if (first + 3 < pages) numbers.push(first + 4 === pages ? pages - 1 : null)
+  if (first + 2 < pages) numbers.push(pages)
+  return numbers
 }
 
 function PageArrow({ previous }: { previous?: boolean }) {

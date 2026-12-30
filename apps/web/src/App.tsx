@@ -1,6 +1,6 @@
 import { useLanguage } from './i18n/LanguageProvider.tsx'
 import { lazy, Suspense } from 'react'
-import { createBrowserRouter, matchPath, Link, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
+import { createBrowserRouter, matchPath, Navigate, Route, RouterProvider, Routes, useLocation, useParams } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider.tsx'
 import { AuthPage } from './features/auth/pages/AuthPage.tsx'
 import { useAuth } from './features/auth/useAuth.ts'
@@ -90,11 +90,7 @@ function WorkspaceRoutes() {
           </Suspense>
         : v2 && (location.pathname === home || (user.role === 'student' && ['/student/assignments', '/student/submit'].includes(location.pathname))) ? <V2Overview key={user.id} api={v2} role={user.role}
             view={location.pathname === '/student/submit' ? 'submit' : location.pathname === '/student/assignments' ? 'assignments' : 'overview'} />
-        : <section className="panel workspace-error">
-            <h1>{ui('Not available in TV5 v2 yet')}</h1>
-            <p>{ui('This page is not connected to the v2 API.')}</p>
-            <Link className="button button-primary" to={home}>{ui('Back to overview')}</Link>
-          </section>}
+        : <WorkspaceError role={user.role} code={404} />}
     </AppShell>
   }
 

@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 
 const { window } = new JSDOM('<main></main>', { url: 'http://localhost/', pretendToBeVisual: true })
 Object.assign(globalThis, { window, document: window.document, sessionStorage: window.sessionStorage,
-  Element: window.Element, Node: window.Node, IS_REACT_ACT_ENVIRONMENT: true })
+  Element: window.Element, Node: window.Node, HTMLAnchorElement: window.HTMLAnchorElement, IS_REACT_ACT_ENVIRONMENT: true })
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: window.navigator })
 window.HTMLElement.prototype.scrollIntoView = () => {}
 window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -408,12 +408,140 @@ async function openProfile(trigger = '.topbar .pf-trigger') {
   return dialog
 }
 
+test('revision refresh keeps keyboard focus and ignores extra clicks until the request settles', async t => {
+  let reads = 0
+  let respond
+  const api = {
+    listRevisions: () => ++reads === 1 ? Promise.resolve([]) : new Promise((resolve, reject) => { respond = { resolve, reject } }),
+    onRevisionsChange: () => () => {},
+  }
+  const router = await shell(t, assert.fail, h(Assignments, { userId: 'lecturer', api, create: false }))
+  await act(async () => router.navigate('/lecturer/assignments'))
+  const refresh = one('button[aria-label="Refresh assignments"]')
+  await act(async () => { refresh.focus(); refresh.click() })
+  assert.ok(refresh === document.activeElement, 'refresh stays focused while loading')
+  await act(async () => refresh.click())
+  assert.equal(reads, 2)
+  await act(async () => respond.reject(new Error('synthetic offline')))
+  assert.ok(refresh === document.activeElement)
+  assert.ok(one('.feedback-error'))
+  await act(async () => refresh.click())
+  const input = one('input[type="search"]')
+  input.focus()
+  await act(async () => respond.resolve([]))
+  assert.ok(input === document.activeElement)
+  assert.equal(reads, 3)
+})
+
+test('v2 has one profile trigger in the header and a keyboard-labelled sidebar that preserves content', async t => {
+  const router = await shell(t, assert.fail, h('input', { id: 'filter' }))
+  const links = () => [...document.querySelectorAll('.sidebar .nav-link')]
+  assert.equal(document.querySelectorAll('.pf-trigger,.pf-person').length, 1)
+  assert.ok(one('.topbar .pf-trigger'))
+  assert.equal(links().length, 8)
+  assert.ok(links().some(link => link.textContent === 'Similarity & Viva'))
+  const toggle = one('.sidebar button[aria-expanded]')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  const field = one('#filter')
+  field.value = 'saved'
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.ok(links().every(link => link.getAttribute('aria-label')))
+  const aside = one('.sidebar')
+  await act(async () => {
+    links()[1].focus()
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  assert.ok(aside.hasAttribute('data-hide-hint'))
+  await act(async () => links()[2].focus())
+  assert.ok(!aside.hasAttribute('data-hide-hint'))
+  await act(async () => router.navigate('/lecturer/assignments/new'))
+  assert.deepEqual(links().filter(link => link.hasAttribute('aria-current')).map(link => link.textContent), ['Create assignment'])
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(one('#filter').value, 'saved')
+})
+
+test('student navigation highlights the assignment and result in their respective views', async t => {
+  const router = await shell(t, assert.fail, null, { role: 'student' })
+  const active = () => [...document.querySelectorAll('.sidebar [aria-current="page"]')].map(a => a.textContent)
+  const url = '/student/assignments/00000000-0000-4000-8000-000000000123'
+  await act(async () => router.navigate(url))
+  assert.deepEqual(active(), ['My assignments'])
+  await act(async () => router.navigate(url + '/result'))
+  assert.deepEqual(active(), ['My results'])
+  await act(async () => router.navigate('/student/assignments/abc/result'))
+  assert.deepEqual(active(), [])
+  await act(async () => router.navigate('/student/assignments/abc'))
+  assert.deepEqual(active(), [])
+})
+
+test('lecturer library filters every revision, pages locally and restores the exact link after review', async t => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({
+    assessment_id: 'a' + i, revision_id: 'rev' + String(i + 1).padStart(6, '0'), version: i % 3 + 1,
+    approved: i % 2 === 0, title: i === 97 ? 'Đồ thị' : 'Same title',
+  }))
+  let reads = 0
+  const api = {
+    listRevisions: async () => { reads++; return rows.slice() },
+    onRevisionsChange: () => () => {},
+    getRevision: async () => { throw new Error('synthetic offline') },
+  }
+  const router = await shell(t, assert.fail, h(Assignments, { userId: 'lecturer', api, create: false }))
+  await act(async () => router.navigate('/lecturer/assignments'))
+  const links = () => [...document.querySelectorAll('tbody a')]
+  const input = () => one('input[type="search"]')
+  const query = value => change(input(), value)
+  await act(async () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', bubbles: true })))
+  assert.ok(document.activeElement === input())
+  await query('temporary')
+  await act(async () => input().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  assert.equal(input().value, '')
+  assert.equal(document.querySelectorAll('tbody tr').length, 10)
+  assert.equal(new Set(links().map(link => link.getAttribute('aria-label'))).size, 20)
+  await click('10')
+  assert.match(text(), /91–100 of 100/)
+  const target = links()[15]
+  await act(async () => { target.focus(); target.click() })
+  assert.equal(router.state.location.search, '?revision=rev000098&view=details')
+  assert.ok(document.activeElement === one('#main-content'), 'focus the revision on entry')
+  await act(async () => router.navigate(-1))
+  assert.ok(document.activeElement === links()[15])
+  await act(async () => links()[14].click())
+  assert.equal(router.state.location.search, '?revision=rev000098')
+  await act(async () => one('.page-header-action a').click())
+  assert.ok(document.activeElement === links()[14])
+  await query('098')
+  assert.equal(links().length, 2)
+  await query('do thi')
+  assert.equal(links()[0].textContent, 'Đồ thị')
+  await act(async () => one('button[aria-pressed="false"]').click())
+  assert.equal(links().length, 0)
+  await click('Clear filters')
+  assert.equal(input().value, '')
+  assert.equal(links().length, 20)
+  await query('zzzz')
+  assert.equal(links().length, 0)
+  await query('')
+  await change(one('.topbar .language-picker select'), 'vi')
+  t.after(() => window.localStorage.clear())
+  assert.match(text(), /1–10 trên 100 phiên bản/)
+  assert.equal(reads, 1)
+  await click('10')
+  await act(async () => one('button[aria-label="Làm mới bài tập"]').click())
+  assert.match(text(), /91–100 trên 100/)
+  rows.splice(9)
+  await act(async () => one('button[aria-label="Làm mới bài tập"]').click())
+  assert.equal(links().length, 18)
+  assert.equal(reads, 3)
+})
+
 test('profile preserves the current page and draft, and shows the student fields only for students', async t => {
   const router = await shell(t, assert.fail, h('input', { id: 'unsaved' }), {
     id: 'student', role: 'student', displayName: 'Synthetic Student', studentCode: 'DEMO024', email: 'demo@example.com',
   })
   one('#unsaved').value = 'unsaved'
-  const profile = await openProfile('.sidebar .pf-person')
+  const profile = await openProfile()
   assert.match(profile.textContent, /Student profile/)
   assert.match(profile.textContent, /Student ID.*DEMO024/)
   assert.match(profile.textContent, /Email.*demo@example.com/)
@@ -423,7 +551,7 @@ test('profile preserves the current page and draft, and shows the student fields
   assert.equal(one('input[type=password]'), null)
   await act(async () => profile.dispatchEvent(new window.Event('cancel', { cancelable: true })))
   assert.equal(one('dialog#profile[open]'), null)
-  assert.ok(document.activeElement === one('.sidebar .pf-person'))
+  assert.ok(document.activeElement === one('.topbar .pf-trigger'))
   assert.equal(router.state.location.pathname, '/')
   assert.equal(one('#unsaved').value, 'unsaved')
 })
