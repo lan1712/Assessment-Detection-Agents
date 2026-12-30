@@ -539,7 +539,7 @@ for (const [kind, limit] of [['Gemini edit', 2048], ['manual creation', 4096]]) 
       reads[target] = () => manual ? { id: crypto.randomUUID(), verified: false }
         : { test: { ...saved, [key]: exact } }
       await open()
-      if (!manual) await press('Edit / Verify')
+      await press(manual ? 'Add test' : 'Edit / Verify')
       const scope = manual ? document.querySelector('form.manual-tests') : editor()
       if (manual) await typeInput('other', 1 - index, scope)
       const field = scope.querySelectorAll('textarea')[index]

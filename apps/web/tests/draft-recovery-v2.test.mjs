@@ -20,7 +20,8 @@ const vite = await createServer({
   plugins: [{ name: 'editor-surfaces', enforce: 'pre', load(id) {
     if (/\/(SolutionEditor|StarterEditor)\.tsx$/.test(id)) return 'export default () => null'
     if (id.endsWith('/ProblemEditor.tsx')) return `
-      export default function Input({ value, onChange }) {
+      export default function Input({ value, onChange, fallback }) {
+        if (window.simulateEditorFailure) return fallback ?? null
         return <textarea aria-label="Rich text" value={value} onChange={e => onChange(e.target.value)} />
       }`
   } }],
@@ -367,7 +368,9 @@ test('S7-12 a save in progress cannot be bypassed or replay an earlier blocked n
   const store = tabDraft('lecturer')
   store.save({ ...blankDraft(), rubricStep: true, title: 'Sample', statement: 'Add two numbers.' })
   const router = await mount(t, h(Draft, { userId: 'lecturer', api: { createRevision: () => pending.promise } }))
-  await click('Save draft & continue to Test cases')
+  await click('Save & continue')
+  assert.ok(confirmDialog())
+  await decide('Save revision', true)
   assert.ok(button('Saving…'))
   await act(async () => router.navigate('/unwanted'))
   assert.equal(router.state.location.pathname, '/')
@@ -638,29 +641,34 @@ test('S7-12 logout without a draft goes straight to sign out', async t => {
   assert.ok(!confirmDialog())
 })
 
-async function setupTests(t) {
+async function setupTests(t, overrides = {}, state = 'DONE') {
   const revision = { revision_id: 'rev', assessment_id: 'a', approved: false, version: 1, title: 'Sum',
     statement: '<b>Synthetic only</b>', format: 'TEXT', languages, rubric: [] }
   const saved = { id: 'case', input: '2 3', expected_output: '5', visibility: 'PUBLIC', version: 1,
-    verified: false, origin: 'GEMINI' }
+    verified: false, origin: 'GEMINI', ...overrides }
   const writes = []
   let reload, update
   const api = {
     listRevisions: async () => [revision], getRevision: async () => revision, onRevisionsChange: () => () => {},
     onTestsChange: (_id, handler, apply) => { reload = handler; update = apply; return () => {} },
-    listTests: async () => ({ state: 'DONE', tests: [saved] }),
+    listTests: async () => ({ state, tests: [{ ...saved }] }),
     verifyTest: async (rev, id, data) => {
       writes.push(['verify', rev, id, data.version])
       const test = { ...saved, verified: true, version: 2 }
+      Object.assign(saved, test)
       update(test)
       return { test }
+    },
+    createManualTest: async (id, data) => {
+      writes.push(['manual', id, data])
+      return { id: 'custom', verified: false }
     },
     dropTest: async (...args) => writes.push(['delete', ...args]),
     approveTests: async (id, data) => writes.push(['approve', id, data.test_ids]),
     generateTests: async (id, data, _key, statement) => writes.push(['generate', id, data.count, statement]),
   }
   await mount(t, h(Assignments, { userId: 'lecturer', api, create: false }), ['/lecturer/assignments?revision=rev'])
-  return { writes, saved, refresh: () => act(async () => reload()) }
+  return { api, writes, saved, refresh: () => act(async () => reload()) }
 }
 
 test('S7-12 verification is separate from editing, approval only writes once', async t => {
@@ -685,12 +693,14 @@ test('S7-12 verification is separate from editing, approval only writes once', a
 
 test('S7-12 refreshing the test set invalidates a pending delete', async t => {
   const { writes, saved, refresh } = await setupTests(t)
+  await click('Edit / Verify')
   await click('Delete')
   assert.ok(confirmDialog())
   saved.version++
   await refresh()
   assert.ok(!confirmDialog())
   assert.equal(writes.length, 0)
+  await click('Edit / Verify')
   await click('Delete')
   await escapeConfirmation()
   assert.equal(writes.length, 0)
@@ -701,12 +711,14 @@ test('S7-12 refreshing the test set invalidates a pending delete', async t => {
 
 test('S7-12 synthetic review shows the exact saved text safely, no provider call on cancel', async t => {
   const { writes } = await setupTests(t)
+  await click('Generate tests')
   await click('Generate with Gemini')
   assert.ok(confirmDialog())
   assert.match(confirmDialog().textContent, /<b>Synthetic only<\/b>/)
   assert.ok(!confirmDialog().querySelector('b'))
   await decide('Cancel')
   assert.equal(writes.length, 0)
+  await click('Generate tests')
   await click('Generate with Gemini')
   await decide('Send to Gemini', true)
   assert.deepEqual(writes, [['generate', 'rev', 4, '<b>Synthetic only</b>']])
@@ -1159,4 +1171,139 @@ test('P3-05 run limit shows the server delay without blocking submission', async
   await click('Run code')
   assert.match(text(), /5 seconds/)
   assert.ok(!button('Submit solution').disabled)
+})
+
+test('L8 opens rich editing immediately, preserves a supported TEXT sample, and confirms the lock', async t => {
+  let body
+  await mount(t, h(Draft, { userId: 'lecturer', api: { createRevision: async data => {
+    body = data
+    return { revision_id: 'abc' }
+  } } }))
+  await change(one('input[maxlength="160"]'), 'Demo')
+  await change(one('[aria-label="Rich text"]'), '<p>Start again</p>')
+  await change(one('[aria-label="Rich text"]'), '')
+  await change(one('[aria-label="Rich text"]'), '<p>Add two numbers.</p>')
+  await click('Student preview')
+  assert.match(one('dialog[open]').textContent, /Add two numbers/)
+  await act(async () => one('dialog[open] button').click())
+  await click('Next: Rubric')
+  assert.ok(one('.rubric-allocation'))
+  await click('Save & continue')
+  await decide('Cancel')
+  assert.equal(body, undefined)
+  await click('Save & continue')
+  await decide('Save revision')
+  assert.equal(body.format, 'TEXT')
+  assert.equal(body.statement, 'Add two numbers.')
+})
+
+test('L8 unverified manual tests stay unselectable, with no verify or generation side effect', async t => {
+  const { writes } = await setupTests(t, { origin: 'MANUAL' })
+  assert.match(text(), /Manual tests for this statement/)
+  assert.ok(one('tbody input[type=checkbox]').disabled)
+  assert.ok(!button('Edit / Verify'))
+  assert.doesNotMatch(text(), /generate Mock tests/i)
+  assert.ok(!one('form.manual-tests'))
+  await click('Add test')
+  const [input, output] = document.querySelectorAll('.manual-tests textarea')
+  await change(input, 'A')
+  await change(output, 'B')
+  await click('Add test case')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0][2].expected_output, 'B')
+  assert.match(text(), /Saved without verification/)
+  assert.ok(button('Next: Review').disabled)
+})
+
+test('L8 flags blank Gemini outputs and preserves the input when filtering', async t => {
+  const { writes } = await setupTests(t, { expected_output: '  ' })
+  assert.match(text(), /Missing expected output/)
+  await change(one('.test-filter'), 'selected')
+  assert.equal(one('tbody'), null)
+  await change(one('.test-filter'), 'all')
+  assert.match(one('tbody').textContent, /2 3/)
+  await click('Edit / Verify')
+  assert.ok(button('Verify').disabled)
+  assert.equal(writes.length, 0)
+})
+
+test('L8 blocks approval when the same test ID was verified again in another tab', async t => {
+  const { saved, writes } = await setupTests(t, { verified: true })
+  await click('Select all verified tests')
+  await click('Next: Review')
+  await click('Approve selected (1)')
+  saved.version++
+  await decide('Approve tests')
+  assert.equal(writes.length, 0)
+  assert.ok(button('Next: Review').disabled)
+})
+
+test('L8 cancelling close preserves a manual test draft without a write', async t => {
+  const { writes } = await setupTests(t)
+  await click('Add test')
+  await change(one('.manual-tests textarea'), 'synthetic example')
+  await act(async () => one('dialog.class-modal').dispatchEvent(new window.Event('cancel', { cancelable: true })))
+  await decide('Cancel')
+  assert.equal(one('.manual-tests textarea').value, 'synthetic example')
+  assert.deepEqual(writes, [])
+})
+
+test('L8 a failed generation still permits cleanup and an explicit retry, never verification or approval', async t => {
+  const { writes } = await setupTests(t, {}, 'FAILED')
+  assert.ok(button('Next: Review').disabled)
+  assert.ok(button('Add test').disabled)
+  assert.ok(!button('Edit / Verify'))
+  await click('View')
+  await click('Delete')
+  await decide('Delete test')
+  assert.equal(writes[0][0], 'delete')
+  await click('Generate tests')
+  await click('Generate with Gemini')
+  await decide('Send to Gemini')
+  assert.equal(writes[1][0], 'generate')
+})
+
+test('L8 editor failure keeps formatted work until explicit conversion and permits plain editing', async t => {
+  window.simulateEditorFailure = true
+  t.after(() => { delete window.simulateEditorFailure })
+  const store = tabDraft('lecturer')
+  const richHtml = '<p><strong>Keep this</strong></p>'
+  store.save({ ...blankDraft(), statement: 'Original', richHtml })
+  await mount(t, h(Draft, { userId: 'lecturer', api: {} }))
+  const field = () => one('textarea[aria-label="Problem statement"]')
+  assert.ok(field()?.readOnly)
+  assert.equal(field().value, 'Keep this')
+  assert.equal(store.read().richHtml, richHtml)
+  await click('Convert to plain text')
+  await decide('Convert text')
+  assert.equal(field().readOnly, false)
+  await change(field(), 'Continue here')
+  assert.equal(store.read().statement, 'Continue here')
+  assert.equal(store.read().richHtml, undefined)
+})
+
+test('L8 an uncertain approval requires reloading and cannot be submitted twice', async t => {
+  const { api, writes } = await setupTests(t, { verified: true })
+  api.approveTests = async () => {
+    writes.push('approve')
+    throw new ApiError('Invalid response', 502, 'INVALID_RESPONSE')
+  }
+  await click('Select all verified tests')
+  await click('Next: Review')
+  await click('Approve selected (1)')
+  await decide('Approve tests')
+  assert.deepEqual(writes, ['approve'])
+  assert.ok(button('Approve selected (1)').disabled)
+  assert.ok(button('Reload assignments'))
+  assert.match(text(), /Could not confirm approval/)
+  await click('Back')
+  assert.ok(button('Add test').disabled)
+})
+
+test('L8 warns about unsupported manual tests again before locking the rubric', async t => {
+  tabDraft('lecturer').save({ ...blankDraft(), title: 'Custom', rubricStep: true, statement: 'Find a pair.' })
+  await mount(t, h(Draft, { userId: 'lecturer', api: {} }))
+  await click('Save & continue')
+  assert.match(confirmDialog().textContent, /Manual tests for this statement stay unverified/)
+  await decide('Cancel')
 })
