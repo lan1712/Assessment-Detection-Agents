@@ -3,3 +3,55 @@
 .v2-question { padding: 1rem 0; overflow-wrap: anywhere; }
 .v2-question + .v2-question { border-top: 1px solid var(--border); }
 .v2-question p { margin: .4rem 0 0; }
+.gb-detail { container-type:inline-size; min-width:0; overflow-wrap:anywhere }
+.gb-detail [hidden] { display:none!important }
+.gb-heading,.gb-tools,.gb-pages,.gb-stats,.gb-check { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.gb-heading { justify-content:space-between; margin-bottom:20px }
+.gb-heading h2 { margin:0 0 6px; font-size:23px; font-weight:650; letter-spacing:-.03em }
+.gb-heading span,.gb-stats,.gb-detail small { color:var(--text-soft); font-size:13px }
+.gb-review,.gb-split { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(315px,1fr); gap:18px; align-items:start }
+.gb-split { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.gb-review:has(>div:last-child:empty) { grid-template-columns:1fr }
+.gb-split > *,.gb-review > *,.gb-detail .panel { min-width:0; margin:0 }
+.gb-detail .panel,.gb-source,.gb-oral-link { margin-bottom:14px }
+.gb-stats { margin:0 0 16px; padding:14px; background:var(--surface-muted); border-radius:10px }
+.gb-stats > span { flex:1; display:grid; gap:6px }
+.gb-stats strong,.gb-stats .gb-percent { font-size:19px; color:var(--text); font-weight:600 }
+.gb-stats .gb-percent { color:var(--primary) }
+.gb-tools { margin-bottom:14px }
+.gb-tools .search-field { flex:1; min-width:min(180px,100%); margin:0 }
+.gb-tools [aria-pressed=true] { color:var(--primary); background:var(--primary-soft) }
+.gb-pair { display:grid; align-items:center; gap:8px; grid-template-columns:1.1fr 1fr 1fr 90px; border-top:1px solid var(--border); font-size:13px; padding:12px 6px; font-variant-numeric:tabular-nums }
+.gb-pair small,.v2-question small { display:block; margin-top:4px; font-weight:400 }
+.gb-pair.selected,.gb-pair:not(.gb-columns):hover { background:var(--primary-soft) }
+.gb-pair b,.gb-pair .text-link { color:var(--primary) }
+.gb-pair button { text-align:left; padding:0; font:inherit; font-weight:600 }
+.gb-columns { background:var(--surface-muted); color:var(--text-soft); font-size:12px }
+.gb-pages { justify-content:end; padding-top:10px; border-top:1px solid var(--border) }
+.gb-source summary,.v2-question summary { cursor:pointer; color:var(--primary); padding:10px 0 }
+.gb-source,.gb-oral-link { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 18px }
+.v2-question button { display:block; width:100%; text-align:left; font:inherit; font-weight:600; line-height:1.6; padding:14px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:10px; cursor:pointer }
+.v2-question button[aria-pressed=true] { background:var(--primary-soft); border-color:var(--primary) }
+.gb-check { margin:10px 0; flex-wrap:nowrap; line-height:1.5 }
+.gb-check input { accent-color:var(--primary); width:18px; height:18px; flex:none }
+.gb-detail pre { overflow:auto; scrollbar-width:thin }
+@container (max-width:885px) {
+  .gb-review,.gb-split { grid-template-columns:minmax(0,1fr); gap:4px }
+}
+@container (max-width:550px) {
+  .gb-pair { grid-template-columns:1fr 1fr; padding:12px 8px }
+  .gb-pair > :nth-child(even) { text-align:right; justify-self:end }
+  .gb-pair button { min-height:40px }
+  .gb-columns > span:last-child { display:none }
+  .gb-detail .panel { padding:14px }
+  .gb-detail .gb-source .panel { padding:6px }
+}
+.gb-detail .gb-peer-grade { display:flex; align-items:center; margin:0 0 6px; padding:0; min-height:36px; font-size:13px }
+.gb-review.gb-analysis { grid-template-columns:minmax(0,1fr) }
+.gb-confirm-note { display:block; margin-top:10px }
+.gb-tools .gb-pages { border:0; padding:0 }
+.gb-detail .source-line.is-matched { background:#7668fa40; box-shadow:inset 3px 0 #a899ff }
+.gb-detail [data-highlight="1"] .source-line.is-matched,
+.gb-detail [data-highlight="all"] .source-line[data-region="1"] { background:#1dc5aa36; box-shadow:inset 3px 0 #47e2c2 }
+.gb-detail .gb-tools { max-height:11rem; overflow:auto; padding:4px }
+.gb-detail .matched-range-list { max-height:10rem; overflow:auto }

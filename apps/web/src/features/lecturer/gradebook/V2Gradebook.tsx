@@ -32,7 +32,10 @@ type ScheduleHistory = { schedules: Map<string, { filter: ScheduleFilter; scroll
 export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props & { evidence: boolean; jobs: boolean; deliveries: boolean }) {
   const { ui } = useLanguage()
   const [params, navigate] = useSearchParams()
-  const view = deliveries ? 'deliveries' : jobs ? 'jobs' : evidence ? 'similarity-viva' : 'gradebook'
+  const { state } = useLocation()
+  // A detail opened from the other workspace retains its selector and board.
+  const origin = params.has('submission') && state?.origin
+  const view = deliveries ? 'deliveries' : jobs ? 'jobs' : (origin === 'gradebook' || origin === 'similarity-viva') ? String(origin) : evidence ? 'similarity-viva' : 'gradebook'
   const { value, error, reload } = useSelectorList(api.listClasses, view)
   useEffect(() => api.onClassesChange(reload), [api, reload])
   // Keep student searches in this workspace only, out of URLs and browser history.
@@ -312,13 +315,19 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
   filter: SubmissionFilter; setFilter: (next: SubmissionFilter) => void
 }) {
   const { formatDateTime } = useTimeZone()
-  const { ui } = useLanguage()
+  const { ui, language } = useLanguage()
   const [params] = useSearchParams()
-  const { state } = useLocation()
+  const { state, pathname, hash } = useLocation()
+  const evidence = pathname.endsWith('/similarity-viva')
+  const vi = language === 'vi'
+  const [oral, setOral] = useState(() => params.get('queue') === 'viva' || hash === '#viva')
+  const [oralFilter, setOralFilter] = useState(initialFilter)
   const navigate = useNavigate()
   const { data, error, reload, activity, blocked, canWrite, paused, polling } = useGradebook(api, row)
   const backLink = useRef<HTMLAnchorElement>(null)
   const reviewing = params.get('submission')
+  const detail = state?.detail && reviewing
+  const viva = hash === '#viva'
   const selected = reviewing ? data?.rows.find(item => item.submission_id === reviewing) : undefined
   const [decision, setDecision] = useState<{ id: string; receipt?: ReviewReceipt }>()
   const message = decision?.receipt && reviewMessage(decision.receipt, selected)
@@ -350,11 +359,11 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
   }
   const ready = !!data
   useLayoutEffect(() => {
-    if (reviewing && ready && state?.fromSubmissions) {
+    if (reviewing && ready && (state?.fromSubmissions || detail)) {
       backLink.current?.focus({ preventScroll: true })
       backLink.current?.scrollIntoView({ block: 'start' })
     }
-  }, [reviewing, ready, state])
+  }, [reviewing, ready, state, detail])
   if (!data && activity === 'offline') return <p role="status">{ui('Offline. The gradebook will refresh when you reconnect.')}</p>
   if (error || (!data && paused)) return <FeedbackState kind="error" title={ui('Gradebook unavailable')} message={ui(error) || ui(blocked)}
     action={{ label: ui('Try again'), onClick: reload }} />
@@ -366,22 +375,41 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
     const decisionKey = selected && JSON.stringify(selected)
     return <>
       <Link ref={backLink} className="text-link review-back" replace to={base} onClick={event => {
-        if (state?.fromSubmissions !== base || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        if ((!detail && state?.fromSubmissions !== base) || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
         event.preventDefault()
         navigate(-1)
-      }}>{ui('Back to submissions')}</Link>
+      }}>{detail ? state?.parent === '/lecturer/gradebook' ? (vi ? 'Về duyệt bài' : 'Back to review') : (vi ? 'Quay lại' : 'Back') : ui('Back to submissions')}</Link>
       {message && (!blocked || polling) && <p role="status">{ui(message)}</p>}
       {confirming && confirming !== decisionKey && <p role="alert">
         {ui('This submission changed. Review the latest evidence before confirming again.')}
       </p>}
-      {selected ? <V2Review key={decisionKey}
+      {selected ? <V2Review key={decisionKey} evidenceView={evidence} oralView={viva}
         api={api} delivery={row.id} row={selected} rows={rows} beginDecision={beginDecision}
         guard={{ ...guard, confirming: open => setConfirming(open ? decisionKey : undefined) }} />
         : <p role="alert">{ui('Submission not found in this delivery.')}</p>}
     </>
   }
+  if (evidence) {
+    // Match the dashboard and Gradebook status filter. A held high-risk
+    // submission still needs the publication guard, but isn't in this queue.
+    const queue = rows.filter(r => r.status === 'MEET_LECTURER')
+    return <>
+      <div className="gb-tabs">
+        <button type="button" data-view="pairs" aria-pressed={!oral} onClick={() => setOral(false)}>
+          {vi ? 'Phân tích tương đồng' : 'Similarity analysis'} <span>{rows.length}</span>
+        </button>
+        <button type="button" data-view="viva" aria-pressed={oral} onClick={() => setOral(true)}>
+          {vi ? 'Vấn đáp' : 'Viva'} <span>{queue.length}</span>
+        </button>
+      </div>
+      {oral && !queue.length ? <p role="status">{vi ? 'Chưa có bài cần vấn đáp.' : 'No submissions awaiting Viva.'}</p> :
+        <SubmissionList key={String(oral)} evidence oral={oral} rows={oral ? queue : rows} base={base}
+          filter={oral ? oralFilter : filter} setFilter={oral ? setOralFilter : setFilter} />}
+    </>
+  }
   return <>
-    {progress ? <Panel title={ui('Grading progress')} action={<Link className="text-link" to={'/lecturer/jobs' + base}>{ui('View jobs')}</Link>} description={ui('Closed') + ' ' + formatDateTime(progress.batch.closed_at)}>
+    {progress ? <Panel className="gb-progress" title={ui('Grading progress')} action={<Link className="text-link" to={'/lecturer/jobs' + base}>{ui('View jobs')}</Link>} description={ui('Closed') + ' ' + formatDateTime(progress.batch.closed_at)}>
+      <progress aria-label={ui('Published score')} max={Math.max(1, progress.batch.accepted_count)} value={progress.published} />
       <p role="status"><strong>{ui(progress.status.replaceAll('_', ' '))}</strong> · {progress.batch.accepted_count} {ui('accepted ·')} {progress.published} {ui('published ·')} {progress.blocked} {ui('blocked')}</p>
       {paused && <p role="status">{ui('Automatic updates paused. Refresh the gradebook to check progress.')}</p>}
       {rows.some(r => r.status === 'WAITING_DEADLINE') &&

@@ -122,10 +122,11 @@ test('lecturer class deliveries opens a schedule workspace without a grading act
 test('v2 distinguishes simulated proposals from published decisions without inferring a reviewer', async () => {
   const { createElement } = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
+  const { MemoryRouter } = await import('react-router')
   const { V2Review } = await vite.ssrLoadModule('/src/features/lecturer/gradebook/V2Review.tsx')
   const render = (status, publication_method) => {
     const row = { student_code: '001', status, proposed_score: 10, final_score: 7, publication_method }
-    return renderToStaticMarkup(createElement(V2Review, { api: {}, row, rows: [row] }))
+    return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(V2Review, { api: {}, row, rows: [row] })))
   }
   const adjusted = render('PUBLISHED', 'ADJUST')
   assert.match(adjusted, /Simulated proposal.*<strong>10/)

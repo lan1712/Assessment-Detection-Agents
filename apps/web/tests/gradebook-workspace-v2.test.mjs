@@ -58,6 +58,11 @@ async function change(el, value) {
     input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
+async function inspectPair() {
+  await click(one('[data-compare="0"]'))
+  assert.ok(one('#matched-code'))
+  await click(one('a.review-back'))
+}
 const rows = () => all('.submission-list tbody tr')
 const code = '.submission-list input[type=search]'
 const status = 'select[aria-label="Submission status"]'
@@ -96,7 +101,7 @@ async function setup(t, { view = 'gradebook', size = 100, mobile = false, frozen
   function Screen() {
     navigate = useNavigate()
     location = useLocation()
-    return h(Workspace, { api, deliveries: false, evidence: view === 'similarity-viva', jobs: view === 'jobs' })
+    return h(Workspace, { api, deliveries: false, evidence: location.pathname.endsWith('/similarity-viva'), jobs: view === 'jobs' })
   }
   await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen))))
   return {
@@ -189,10 +194,16 @@ test('details load evidence only on demand and validate the selected peer', asyn
   await click(link(0))
   assert.deepEqual(reads.slice(-3), [detail + '/source', detail + '/pairs', detail + '/viva'])
   assert.ok(button('Publish score').disabled)
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   assert.equal(reads.at(-1), base + '/submissions/' + id(1002) + '/source')
   assert.ok(button('Publish score').disabled)
+  await click('Go to Viva')
   await click(one('input[type=checkbox]'))
+  await click('Confirm Viva')
+  await click(one('dialog [data-viva-confirm]'))
+  assert.equal(one('dialog'), null)
+  await click(one('a.review-back'))
+  assert.equal(reads.filter(r => r === detail + '/viva').length, 1)
   assert.ok(!button('Publish score').disabled)
 })
 
@@ -350,7 +361,7 @@ for (const [name, confirm, path, response] of [
       [detail + path]: response,
     } })
     await click(link(0))
-    if (path === '/review') await change('select[aria-label="Compare with"]', '0')
+    if (path === '/review') await inspectPair()
     await click(name)
     await click(confirm)
     assert.equal(writes.length, 1)
@@ -450,7 +461,7 @@ async function online(value) {
 async function openPublication(t, options = {}) {
   const result = await setup(t, { frozen: true, ...options })
   await click(link(0))
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Publish score')
   assert.ok(button(confirmPublish))
   return result
@@ -594,7 +605,7 @@ test('a second decision clears the previous success even on a 409', async t => {
 
 test('a correction receipt is replaced by revocation and expires after another pending revision', async t => {
   const { data, writes } = await publishFirst(t)
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Edit published score')
   await change('input[inputmode="decimal"]', '8.25')
   await change('textarea', 'Synthetic correction')
@@ -820,7 +831,7 @@ test('a live offline check prevents both writes even before React receives the o
   delete navigator.onLine
   await click('Cancel')
   await click(link(0))
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Publish score')
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
   await click(confirmPublish)
@@ -1031,4 +1042,82 @@ test('gradebook separates maximum from actions and filters without reading evide
   assert.equal(rows().length, 20)
   assert.equal(one(status).value, 'PUBLISHED')
   assert.equal(reads.length, before)
+})
+
+test('evidence tabs isolate searches, never offer batch grading and open Viva on demand', async t => {
+  const { reads } = await setup(t, { view: 'similarity-viva', custom: {
+    [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)]
+  } })
+  assert.ok(!button('Grade Now'))
+  await change(code, '00002')
+  await click(one('[data-view="viva"]'))
+  assert.equal(rows().length, 1)
+  assert.ok(!reads.some(r => r.endsWith('/pairs')))
+  await click(link(0))
+  assert.match(text(), /Sample question/)
+  assert.ok(!one('.v2-question details').open)
+  assert.ok(!button('Publish score'))
+  await click('Open in Gradebook')
+  assert.ok(button('Publish score').disabled)
+  assert.equal(reads.filter(r => r.endsWith('/pairs')).length, 1)
+})
+
+test('browser Back closes a pending decision and preserves unsent feedback across Compare', async t => {
+  const { back, writes, reads } = await setup(t, { view: 'similarity-viva' })
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  assert.ok(one('a[data-peer-grade]')?.href.endsWith('submission=' + id(1002)))
+  await click('Open in Gradebook')
+  await change('textarea', 'Synthetic feedback')
+  await click('Publish score')
+  assert.ok(dialog())
+  await back()
+  assert.ok(!dialog())
+  assert.ok(one('#peer-code'))
+  await click('Open in Gradebook')
+  assert.equal(one('textarea').value, 'Synthetic feedback')
+  assert.equal(reads.filter(r => r.endsWith('/source')).length, 2)
+  assert.equal(writes.length, 0)
+})
+
+test('pair search, threshold, and revisiting a peer reuse scoped evidence', async t => {
+  const third = base + '/submissions/' + id(1003) + '/source'
+  const { reads, back } = await setup(t, { view: 'similarity-viva', custom: {
+    [third]: source,
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [pair, { ...pair, right_id: id(1003), percent: 81 }] }
+  } })
+  await click(link(0))
+  await change('.gb-tools select', '80')
+  assert.equal(all('[data-compare]').length, 1)
+  await click(one('[data-compare="1"]'))
+  await back()
+  await change('.gb-tools select', '0')
+  await click(one('[data-compare="0"]'))
+  await back()
+  await click(one('[data-compare="1"]'))
+  await click('Next pair')
+  assert.match(one('.gb-heading').textContent, /00002/)
+  await back()
+  assert.equal(one('.gb-tools select').value, '0')
+  assert.equal(reads.filter(r => r === third).length, 1)
+  assert.equal(reads.filter(r => r.endsWith('/pairs')).length, 1)
+})
+
+test('reversed duplicate pairs use the same highest match and oriented evidence in list and comparison', async t => {
+  const second = [{ from_line: 2, to_line: 2 }]
+  const { reads } = await setup(t, { custom: {
+    [detail + '/source']: { ...source, source_code: 'first\nsecond' },
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [pair,
+      { left_id: pair.right_id, right_id: pair.left_id, percent: 90, left_lines: range, right_lines: second }] }
+  } })
+  await click(link(0))
+  assert.equal(all('[data-compare]').length, 1)
+  assert.match(one('.gb-pair:not(.gb-columns)').textContent, /90%/)
+  await click(one('[data-compare]'))
+  assert.match(one('.gb-heading').textContent, /90%/)
+  assert.match(one('#matched-code .is-matched').textContent, /second/)
+  assert.equal(one('#peer-code .is-matched .line-number').textContent, '1')
+  await click(one('a.review-back'))
+  assert.equal(one('.gb-stats strong').textContent, '1')
+  assert.equal(reads.filter(s => s.endsWith('/source')).length, 2)
 })
