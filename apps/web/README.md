@@ -140,7 +140,11 @@ Use the local staging Worker with the settings in 37.3.8, not the limited classr
 
 ## 37.3.15 · Lecturer job monitoring (TV5 v2)
 
-Open **Job monitoring** or **View jobs** from a Gradebook batch. Select a class and delivery. Stage, status and language filters are applied by the API. Queued includes automatic retries, shown with the next attempt in ICT. Use the job ID when contacting support. No manual retry or other job write is available.
+Open **Job monitoring** or **View jobs** from Gradebook. Class and delivery travel in the URL. For the same class and delivery, switching between Gradebook and Job monitoring preserves job filters, cursor, search and pause setting in memory. Stage, state and language filter the API query. ID search and related tasks only cover the current page (up to eight jobs). Opening details uses that page without another request.
+
+The batch summary shows accepted and blocked submissions and the published count. Publication is not a grading percentage. Automatic retries are queued jobs with a scheduled next attempt in the selected time zone. Refresh and Retry only read status. Use the job ID when contacting support.
+
+On the first page, eligible active work refreshes after 5, 10, 20 and then 30 seconds when unchanged, for up to ten background rounds. Scheduled retries can defer reads. Batch checks normally reuse data for 30 seconds, with fresh checks on manual refresh and when visible work finishes. Opening details, hiding the tab, going offline or pausing suspends automatic checks. After an error, retry the read manually once any rate limit expires.
 
 Next and Previous use server cursors (eight jobs per page). Changing delivery or filters resets the cursor. **Refresh jobs** reloads the first page with the same filters. Completed jobs are not proof of publication; use **Open gradebook** to check the decision.
 

@@ -20,7 +20,7 @@ import { useSelectorList } from './useSelectorList.ts'
 import { useAction } from '../assignments/v2/requests.ts'
 import { InputError, schedule } from '../assignments/v2/model.ts'
 import { canEdit, canGrade, confirmBody, localDeadline } from './grading.ts'
-import { V2Jobs } from '../jobs/V2Jobs.tsx'
+import { V2Jobs, type JobView } from '../jobs/V2Jobs.tsx'
 import { reviewMessage, type ReviewReceipt } from './reviewModel.ts'
 import { V2Review } from './V2Review.tsx'
 import '../assignments/v2/author.css'
@@ -46,12 +46,13 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
   const picker = value?.length ? <ClassPicker rooms={value} current={params.get('class') ?? room?.id}
     schedule={deliveries && !!room} onSelect={id => navigate({ class: id })} /> : null
   return <>
-    {(!deliveries || !room) && <>
-    <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : jobs ? ui('Job monitoring') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
+    {(!room || (!deliveries && !jobs)) && <>
+    {jobs ? <JobsHeader /> :
+    <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
       description={deliveries ? ui('Schedule approved assignments and manage deadlines.')
-        : jobs ? ui('A completed job does not mean a grade is published.') : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
-      />
-    {(!room || jobs) && <Panel title={ui('Select class')}>
+        : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
+      />}
+    {!room && <Panel title={ui('Select class')}>
       {missingClass && <p role="alert">{ui('Incomplete review link. Select a class and assignment.')}</p>}
       {error ? <FeedbackState kind="error" title={ui('Classes unavailable')} message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} />
         : !value ? <FeedbackState kind="loading" title={ui('Loading classes')} message={ui('Checking your class list…')} />
@@ -61,6 +62,14 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
     </>}
     {room && <ScheduleSelector api={api} room={room} view={view} history={history} schedules={schedules} picker={picker} />}
   </>
+}
+
+function JobsHeader({ row }: { row?: Delivery }) {
+  const { ui } = useLanguage()
+  return <PageHeader eyebrow={ui('Lecturer workspace')} title={ui('Job monitoring')}
+    description={ui('A completed job does not mean a grade is published.')}
+    action={row && <Link className="text-link" to={'/lecturer/gradebook?' +
+      new URLSearchParams({ class: row.class_id, delivery: row.id })}>{ui('Open gradebook')} ↗</Link>} />
 }
 
 function scheduleExpiry(rows: Delivery[], started: number) {
@@ -105,7 +114,7 @@ function ScheduleSelector({ api, room, view, history, schedules, picker }: Props
     {view !== 'deliveries' && revisions.error && <p role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
       <button type="button" className="text-link" onClick={revisions.reload}>{ui('Retry titles')}</button></p>}
     {view === 'deliveries' ? <ClassSchedule key={entry} entry={entry} schedules={schedules} api={api} room={room} selection={selection} picker={picker} />
-      : <Deliveries picker={picker} history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
+      : <Deliveries picker={picker} history={history} jobs={view === 'jobs'} key={(view === 'jobs' ? 'gradebook' : view) + room.id} api={api} room={room.id} selection={selection} />}
   </>
 }
 
@@ -215,6 +224,8 @@ function Deliveries({ api, room, jobs, selection, history, picker }: Props & Rev
   const row = missingDelivery ? undefined : params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
   const submission = params.get('submission')
   const selectedId = params.get('delivery')
+  // Keep filters only while navigating within this class and delivery.
+  const jobView = useMemo(() => new Map<string, JobView>(), [selectedId])
   const { state, key, pathname } = useLocation()
   const [filter, setFilter] = useState(initialFilter)
   useLayoutEffect(() => {
@@ -238,8 +249,9 @@ function Deliveries({ api, room, jobs, selection, history, picker }: Props & Rev
   }, [row, room, params, navigate])
   const receipt = notice && notice.id === params.get('delivery') && notice.submission === submission &&
     <p role="status">{ui(notice.message)}</p>
-  if (error) return <>{!jobs && picker}{receipt}<p role="alert">{ui(error)} <button className="text-link" onClick={reload}>{ui('Retry')}</button></p></>
-  if (!value) return <>{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
+  const header = jobs && <JobsHeader row={error ? undefined : row} />
+  if (error) return <>{header}{picker}{receipt}<p role="alert">{ui(error)} <button className="text-link" onClick={reload}>{ui('Retry')}</button></p></>
+  if (!value) return <>{header}{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
   const matches = filterDeliveries(value, query)
   const result = pageOf(matches, page, 8)
   const choose = (id: string) => {
@@ -251,17 +263,19 @@ function Deliveries({ api, room, jobs, selection, history, picker }: Props & Rev
   }
   const selectedOutsideFilter = row && !matches.includes(row)
   return <>
-    <Panel className={jobs ? '' : 'gb-context'} title={ui('Assignment delivery')} action={<button className="button button-secondary" onClick={() => {
+    {header}
+    <Panel className={jobs ? 'gb-context job-context' : 'gb-context'} title={ui('Assignment delivery')} action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
     }}>{jobs ? ui('Refresh deliveries') : pathname.endsWith('/similarity-viva') ? ui('Refresh') : ui('Refresh gradebook')}</button>}>
-      {!jobs && picker}
+      {jobs ? <div className="job-room"><span>{ui('Class')}</span>{picker}</div> : picker}
       {missingDelivery && <p role="alert" className="field-error">{ui('Incomplete review link. Select an assignment.')}</p>}
       {!missingDelivery && params.has('delivery') && !row && <p role="alert" className="field-error">{ui('Delivery no longer available. Select another assignment.')}</p>}
       {!value.length ? <p>{ui('No assignments have been delivered to this class.')}{' '}
         <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>{ui('Assign to this class')}</Link></p>
-        : !jobs && value.length > 10 ? <>
+        : value.length > 10 ? <>
           <button type="button" className="button button-secondary gb-picker" aria-haspopup="dialog"
             onClick={() => { setQuery(''); go(1); show(true) }}>
+            {jobs && <small>{ui('Assignment delivery')}</small>}
             {row ? row.title + ' · ' + deliveryCode(row.id) : ui('Select an available delivery')} ▾
           </button>
           {choosing && <ClassModal title={ui('Assignment delivery')} close={() => show(false)}>
@@ -281,10 +295,6 @@ function Deliveries({ api, room, jobs, selection, history, picker }: Props & Rev
           </ClassModal>}
         </> : <>
           <div className="v2-options">
-            {jobs && <label className="field">{ui('Search assignments')}
-              <input type="search" placeholder={ui('Title or delivery ID')} value={query}
-                onChange={e => setQuery(e.target.value)} />
-            </label>}
             <label className="field">{ui('Assignment')}<select aria-label={ui('Assignment')} value={row?.id ?? ''}
               onChange={e => choose(e.target.value)}>
               {!row && <option disabled value="">{ui('Select an available delivery')}</option>}
@@ -300,7 +310,7 @@ function Deliveries({ api, room, jobs, selection, history, picker }: Props & Rev
         </>}
       {notice && notice.id === row?.id && notice.submission === submission && <p role="status">{ui(notice.message)}</p>}
     </Panel>
-    {row && jobs && <V2Jobs key={row.id} api={api} room={room} delivery={row.id} />}
+    {row && jobs && <V2Jobs key={row.id + row.status} api={api} row={row} views={jobView} />}
     {row && !jobs && <Board api={api} key={row.id} row={row} filter={filter} setFilter={setFilter}
       refresh={(message, recover) => {
         setNotice({ id: row.id, submission, message })
@@ -408,7 +418,7 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
     </>
   }
   return <>
-    {progress ? <Panel className="gb-progress" title={ui('Grading progress')} action={<Link className="text-link" to={'/lecturer/jobs' + base}>{ui('View jobs')}</Link>} description={ui('Closed') + ' ' + formatDateTime(progress.batch.closed_at)}>
+    {progress ? <Panel className="gb-progress" title={ui('Publication progress')} action={<Link className="text-link" to={'/lecturer/jobs' + base}>{ui('View jobs')}</Link>} description={ui('Closed') + ' ' + formatDateTime(progress.batch.closed_at)}>
       <progress aria-label={ui('Published score')} max={Math.max(1, progress.batch.accepted_count)} value={progress.published} />
       <p role="status"><strong>{ui(progress.status.replaceAll('_', ' '))}</strong> · {progress.batch.accepted_count} {ui('accepted ·')} {progress.published} {ui('published ·')} {progress.blocked} {ui('blocked')}</p>
       {paused && <p role="status">{ui('Automatic updates paused. Refresh the gradebook to check progress.')}</p>}
