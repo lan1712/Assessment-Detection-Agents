@@ -15,7 +15,7 @@ import {
   iso,
 } from './core.mjs'
 import { startRun, readRun } from './native-run.mjs'
-import { variant } from './simulation.mjs'
+import { variant, gridFixture } from './simulation.mjs'
 import { classes, revisions, deliver, asDelivery } from './teaching.mjs'
 import { grade, board } from './grading.mjs'
 
@@ -171,7 +171,7 @@ async function studentEndpoint(ctx, d) {
     )
   }
   if (op.endsWith('/runs')) return startRun(ctx, d)
-  check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
+  check(variant(d.statement, b.language, source) >= 0 || await gridFixture(d.statement, b.language, source), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id()
   const insert = q(
     'INSERT INTO submissions(id,delivery_id,student_id,revision_id,language,source_code,source_sha256,accepted_at) VALUES(?,?,?,?,?,?,?,unixepoch())',

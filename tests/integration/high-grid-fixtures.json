@@ -1,0 +1,62 @@
+{
+  "55a6af703a523839c50b3a761f376fa05362cfcf8f0b341b9787110b5d44d606": {
+    "language": "cpp",
+    "statement": "Print the minimum grid path sum moving right or down.",
+    "feedback": "Clarify the role of each grid index.",
+    "cents": 900,
+    "viva": [
+      {
+        "question_type": "CODE_UNDERSTANDING",
+        "question": "Which two paths are compared at this update?",
+        "expected_answer": "The paths from above and from the left.",
+        "evidence_lines": [
+          {
+            "from_line": 18,
+            "to_line": 20
+          }
+        ]
+      },
+      {
+        "question_type": "BEHAVIOR_CHANGE",
+        "question": "What happens if the larger predecessor is selected?",
+        "expected_answer": "The update may discard the cheaper path.",
+        "evidence_lines": [
+          {
+            "from_line": 18,
+            "to_line": 20
+          }
+        ]
+      }
+    ]
+  },
+  "6c3120fc8f17c0ec82b8ba04e57097c156b20ac34b5953330db905da7eb21aa6": {
+    "language": "python",
+    "statement": "Print the minimum grid path sum moving right or down.",
+    "feedback": "Clarify the role of each grid index.",
+    "cents": 900,
+    "viva": [
+      {
+        "question_type": "CODE_UNDERSTANDING",
+        "question": "Which two paths are compared at this update?",
+        "expected_answer": "The paths from above and from the left.",
+        "evidence_lines": [
+          {
+            "from_line": 11,
+            "to_line": 12
+          }
+        ]
+      },
+      {
+        "question_type": "BEHAVIOR_CHANGE",
+        "question": "What happens if the larger predecessor is selected?",
+        "expected_answer": "The update may discard the cheaper path.",
+        "evidence_lines": [
+          {
+            "from_line": 11,
+            "to_line": 12
+          }
+        ]
+      }
+    ]
+  }
+}

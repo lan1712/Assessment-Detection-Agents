@@ -1,13 +1,23 @@
 // The staging simulator only compares strings. It never evaluates user code.
 import { samples, statement } from '../../../contracts/staging-samples.mjs'
 import { hash, id } from './core.mjs'
+// Only the isolated Miniflare test defines this table at bundle time.
+
+// Local #57 replay uses the exact UTF-8 bytes reviewed by the Harness.
+export async function gridFixture(problem, language, source) {
+  if (typeof __LOCAL_GRID_FIXTURES__ === 'undefined') return null
+  const fixture = __LOCAL_GRID_FIXTURES__[await hash(source)]
+  return fixture?.statement === problem && fixture.language === language ? fixture : null
+}
 const normalize = (source) => source.replaceAll('\r\n', '\n').trim()
 export function variant(problem, language, source) {
   if (![statement, 'Add two numbers.'].includes(problem)) return -1
   return samples[language].indexOf(normalize(source))
 }
 // Only the frozen synthetic fixtures have a known calculation line.
-function matchedCalculation(row, language) {
+async function matchedCalculation(row, language) {
+  const grid = await gridFixture(row.statement, language, row.source_code)
+  if (grid) return grid.viva[0].evidence_lines
   if (variant(row.statement, language, row.source_code) < 0) return []
   const lines = row.source_code.replaceAll('\r\n', '\n').split('\n')
   const index = lines.findIndex(line => /print\(|std::cout/.test(line))
@@ -37,8 +47,8 @@ export async function processBatch(ctx, batch) {
       for (const [i, a] of group.entries())
         for (const b of group.slice(i + 1)) {
           const percent = normalize(a.source_code) === normalize(b.source_code) ? 10000 : 6500
-          const left = matchedCalculation(a, lang)
-          const right = matchedCalculation(b, lang)
+          const left = await matchedCalculation(a, lang)
+          const right = await matchedCalculation(b, lang)
           if (left.length && right.length) {
             evidenceBySubmission.set(a.submission_id, left)
             evidenceBySubmission.set(b.submission_id, right)
@@ -80,8 +90,9 @@ async function simulateSubmission(q, batch, r, solo, duplicate, ranges, generati
   const lang = r.language
   const sid = r.submission_id,
     i = variant(r.statement, lang, r.source_code)
+  const grid = await gridFixture(r.statement, lang, r.source_code)
   const risk = solo ? null : duplicate ? 'high' : ['low', 'medium', 'high'][i]
-  const pass = i >= 0 && (await hash(r.source_code)) === r.source_sha256
+  const pass = (grid || i >= 0) && (await hash(r.source_code)) === r.source_sha256
   if (generation > 1 && !pass) return []
   const stages = pass
     ? ['JUDGE', 'STATIC', 'ASSESS', ...(risk === 'high' ? ['VIVA'] : [])]
@@ -117,22 +128,24 @@ async function simulateSubmission(q, batch, r, solo, duplicate, ranges, generati
     q(
       `INSERT INTO evaluations
        (submission_id,revision,proposed_cents,risk,ai_feedback,breakdown_json,evidence_hash,ready,held)
-       VALUES(?,?,1000,?,?,'[]',?,1,0)
+       VALUES(?,?,?,?,?,'[]',?,1,0)
        ON CONFLICT(submission_id) DO UPDATE SET revision=excluded.revision,proposed_cents=excluded.proposed_cents,
          risk=excluded.risk,ai_feedback=excluded.ai_feedback,breakdown_json=excluded.breakdown_json,
          evidence_hash=excluded.evidence_hash,ready=excluded.ready`,
       sid,
       revision,
+      grid?.cents ?? 1000,
       risk,
-      'MOCK · Mẫu cộng hai số. Điểm mô phỏng, chưa chạy mã.',
+      grid?.feedback ?? 'MOCK · Mẫu cộng hai số. Điểm mô phỏng, chưa chạy mã.',
       await hash(batch.snapshot_hash + sid + (generation > 1 ? ':' + generation : '')),
     ),
   )
   if (risk === 'high') {
-    for (const [j, [question, answer]] of [
+    const items = grid ? grid.viva.map(v => [v.question, v.expected_answer]) : [
       [`Dòng ${ranges[0].from_line} xuất giá trị nào?`, 'Tổng của hai số nguyên đã đọc.'],
       [`Nếu nhập -3 và 5, dòng ${ranges[0].from_line} in gì? Giải thích.`, 'In 2 vì -3 + 5 = 2.'],
-    ].entries())
+    ]
+    for (const [j, [question, answer]] of items.entries())
       ops.push(q('INSERT INTO viva VALUES(?,?,?,?,?)', sid, j + 1, question, answer, JSON.stringify(ranges)))
   }
   return ops
@@ -151,8 +164,8 @@ export async function resimulateSubmission(ctx, sid, generation, revision) {
     row.batch_id, row.language, sid,
   )
   const duplicate = peers.some(peer => normalize(peer.source_code) === normalize(row.source_code))
-  const ranges = peers.some(peer => matchedCalculation(peer, row.language).length)
-    ? matchedCalculation(row, row.language) : []
+  const peerRanges = await Promise.all(peers.map(peer => matchedCalculation(peer, row.language)))
+  const ranges = peerRanges.some(lines => lines.length) ? await matchedCalculation(row, row.language) : []
   return simulateSubmission(q, { id: row.batch_id, snapshot_hash: row.snapshot_hash }, row,
     peers.length === 0, duplicate, ranges, generation, revision)
 }

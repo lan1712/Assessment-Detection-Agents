@@ -74,7 +74,7 @@ export async function input(req, file) {
       )
       return {
         language,
-        source_code: new TextDecoder('utf8', { fatal: true }).decode(await upload.arrayBuffer()),
+        source_code: new TextDecoder('utf8', { fatal: true, ignoreBOM: typeof __LOCAL_GRID_FIXTURES__ !== 'undefined' }).decode(await upload.arrayBuffer()),
       }
     }
     check(req.headers.get('content-type')?.split(';')[0] === 'application/json')
