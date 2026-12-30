@@ -5,6 +5,7 @@
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker.mjs",
   "vars": {
+    "IDE_RUN_CONCURRENCY": "2",
     "QA114_RUN_TEST_SESSION": {
       "username": "demo_s2",
       "delivery_id": "45fa03d3-1bba-47ed-81a7-ef9c1fb43226",
