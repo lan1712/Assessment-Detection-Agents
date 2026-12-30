@@ -109,10 +109,11 @@ export function LecturerOverview({ api }: { api: V2Client }) {
   const titles = useMemo(() => new Map(revisions?.map(r => [r.revision_id, r.title])), [revisions])
   const tasks = useMemo(() => latest(revisions ?? []), [revisions])
   const items = pageOf(tasks.filter(r => !approval || String(r.approved) === approval), libraryPage, limits.library)
-  const labels = { grade: tr('To grade','Cần chấm'), review: tr('Pending review','Chờ duyệt điểm'), viva: tr('Viva required','Cần vấn đáp') }
+  const labels = { grade: tr('To grade','Cần chấm'), review: ui('Pending review'), viva: ui('Viva required') }
   const title = (d: Delivery) => titles.get(d.revision_id) ?? ui('Assignment') + ' · ' + d.revision_id.slice(-6)
   const subtitle = (d: Delivery) => visible.find(r => r.id === d.class_id)?.label + ' · ' + d.id.slice(-6)
-  const href = (d: Delivery, viva = false) => '/lecturer/' + (viva ? 'similarity-viva' : 'gradebook') + '?class=' + d.class_id + '&delivery=' + d.id
+  const href = (d: Delivery, kind?: Kind) => '/lecturer/' + (kind === 'viva' ? 'similarity-viva' : 'gradebook') +
+    '?class=' + d.class_id + '&delivery=' + d.id + (kind ? '&queue=' + kind : '')
   const busy = waiting || totals.loading
   const missing = failed || totals.error
   const reloadAll = () => { setNow(Date.now()); setSnapshot(Date.now()); reload(n => n+1) }
@@ -159,7 +160,7 @@ export function LecturerOverview({ api }: { api: V2Client }) {
           </select>
         </header>
         {busy ? empty(ui('Loading')) : !queue.items.length ? empty(missing ? ui('List unavailable') : fallback || tr('No matching work in this group','Không có việc phù hợp trong nhóm này')) :
-          queue.items.map(({row,kind,count}) => <Link key={row.id+kind} className="ld-row" to={href(row, kind === 'viva')}>
+          queue.items.map(({row,kind,count}) => <Link key={row.id+kind} className="ld-row" to={href(row, kind)}>
             <span><b title={title(row)}>{title(row)}</b><small title={subtitle(row)}>{subtitle(row)}</small></span>
             <em data-tone={kind}>{labels[kind]}</em><strong>{count}</strong><ClassIcon name="right"/>
           </Link>)}

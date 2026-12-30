@@ -1103,6 +1103,50 @@ test('pair search, threshold, and revisiting a peer reuse scoped evidence', asyn
   assert.equal(reads.filter(r => r.endsWith('/pairs')).length, 1)
 })
 
+test('Dashboard Viva queue matches the gradebook status and excludes held submissions with high risk', async t => {
+  const { reads, back } = await setup(t, { view: 'similarity-viva', query: entry + '&queue=viva', custom: {
+    [book]: [{ ...apiRow(1), status: 'MEET_LECTURER', risk: 'high' },
+      { ...apiRow(2), status: 'HELD', risk: 'high', held: true, final_score: undefined, publication_method: undefined }]
+  } })
+  assert.equal(one('[data-view=viva]').getAttribute('aria-pressed'), 'true')
+  assert.equal(rows().length, 1)
+  assert.equal(reads.filter(s => s.endsWith('/pairs')).length, 0)
+  await click(link(0))
+  assert.ok(one('.v2-question'))
+  await back()
+  assert.equal(one('[data-view=viva]').getAttribute('aria-pressed'), 'true')
+  await click(one('[data-view=pairs]'))
+  assert.equal(rows().length, 2)
+  assert.equal(reads.filter(s => s === book).length, 1)
+})
+
+test('Dashboard opens the pending queue and restores the chosen filter after review', async t => {
+  const { back, reads } = await setup(t, { query: entry + '&queue=review', size: 4 })
+  assert.equal(one(status).value, 'PENDING_REVIEW')
+  assert.equal(rows().length, 2)
+  await click(one('[data-filter=PUBLISHED]'))
+  await click(link(0))
+  await back()
+  assert.equal(one(status).value, 'PUBLISHED')
+  assert.equal(reads.filter(s => s === book).length, 1)
+})
+
+test('v2 navigation keeps the scope across assessment screens without copying review details', async () => {
+  const { WorkspaceNavigation } = await vite.ssrLoadModule('/src/layouts/WorkspaceNavigation.tsx')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const links = ['/lecturer/deliveries', '/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/assignments']
+  function paths(from) {
+    const html = renderToStaticMarkup(h(MemoryRouter, { initialEntries: [from] },
+      h(WorkspaceNavigation, { close() {}, groups: [{ label: 'Assessment', items: links.map(to => ({ to, label: to })) }] })))
+    return [...JSDOM.fragment(html).querySelectorAll('a')].map(a => a.getAttribute('href'))
+  }
+  assert.deepEqual(paths(links[1] + entry + '&submission=' + id(1001) + '#compare'),
+    [links[0] + '?class=' + room.id, links[1] + entry, links[2] + entry, links[3]])
+  assert.equal(paths(links[2] + entry)[1], links[1] + entry)
+  assert.equal(paths(links[0] + '?class=' + room.id)[1], links[1] + '?class=' + room.id)
+  assert.deepEqual(paths(links[2] + '?class=invalid&delivery=' + delivery.id), links)
+})
+
 test('reversed duplicate pairs use the same highest match and oriented evidence in list and comparison', async t => {
   const second = [{ from_line: 2, to_line: 2 }]
   const { reads } = await setup(t, { custom: {

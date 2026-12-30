@@ -20,9 +20,24 @@ const routeIcons: Record<string, WorkspaceIconName> = {
   '/lecturer/jobs': 'activity',
 }
 
+const deliveryList = '/lecturer/deliveries'
+const assessment = new Set(['/lecturer/gradebook', '/lecturer/similarity-viva'])
+
+// Carry only validated list context, never the selected student, filter or review pane.
+function scopedDestination(from: string, params: URLSearchParams, to: string) {
+  const room = params.get('class')
+  if (!isUuid(room) || (!assessment.has(from) && from !== deliveryList)) return to
+  const scope = '?class=' + room
+  if (to === deliveryList) return to + scope
+  if (!assessment.has(to)) return to
+  const delivery = params.get('delivery')
+  return to + scope + (assessment.has(from) && isUuid(delivery) ? '&delivery=' + delivery : '')
+}
+
 export function WorkspaceNavigation({ groups, close }: { groups: NavigationGroup[]; close: () => void }) {
   const { ui } = useLanguage()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const params = new URLSearchParams(search)
   const result = matchPath('/student/assignments/:id/result', pathname)
   const assignment = matchPath('/student/assignments/:id', pathname)
   const current = isUuid(result?.params.id) ? '/student/results'
@@ -34,7 +49,7 @@ export function WorkspaceNavigation({ groups, close }: { groups: NavigationGroup
       {group.items.map(item => {
         const active = current === item.to
         const label = ui(item.label)
-        return <Link key={item.to} to={item.to} aria-label={label} aria-current={active ? 'page' : undefined}
+        return <Link key={item.to} to={scopedDestination(pathname, params, item.to)} aria-label={label} aria-current={active ? 'page' : undefined}
           className={'nav-link' + (active ? ' is-active' : '')} onClick={close}>
           <WorkspaceIcon name={routeIcons[item.to]} />
           <span className="nav-label">{label}</span>
