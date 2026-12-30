@@ -46,7 +46,7 @@ test('Auth API adapter', async t => {
     })
     const user = await registerWithApi({ username: 'new_student', password: 'synthetic-password-123', display_name: 'Synthetic Student', student_code: 'SYN-NEW' })
     assert.equal(request.mock.callCount(), 1)
-    assert.deepEqual(user, { id: 'demo-new', username: 'new_student', displayName: 'Synthetic Student', role: 'student' })
+    assert.deepEqual(user, { id: 'demo-new', username: 'new_student', displayName: 'Synthetic Student', role: 'student', studentCode: 'SYN-NEW' })
   })
 
   await t.test('revokes the current bearer token on logout', async context => {

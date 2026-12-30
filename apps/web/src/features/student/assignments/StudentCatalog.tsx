@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -11,7 +12,6 @@ import { MetricCard } from '../../../shared/components/MetricCard.tsx'
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { StatusBadge } from '../../../shared/components/StatusBadge.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { deliveryCode } from '../../../shared/delivery.ts'
 import { studentList } from '../StudentListBack.tsx'
 import { filters, state, type Filter } from './catalog.ts'
@@ -28,6 +28,7 @@ const screens = {
 const tones = { ready: 'info', submitted: 'positive', closed: 'neutral', scheduled: 'pending', unknown: 'neutral' } as const
 
 export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
+  const { formatDateTime, zone } = useTimeZone()
   const { ui, language } = useLanguage()
   const location = useLocation()
   const origin = studentList({ listPath: location.pathname, listSearch: location.search, listKey: location.key })
@@ -97,7 +98,7 @@ export function StudentCatalog({ api, view }: { api: V2Client; view: View }) {
                 { key: 'status', label: ui('Status'), render: row => {
                   if (row.retryAt) return <>
                     <StatusBadge tone="neutral">{ui('Not verified')}</StatusBadge>
-                    <span className="table-subtext">{ui('Retry after')} {language === 'vi' ? formatDateTime(row.retryAt, true) : new Date(row.retryAt).toLocaleString()}</span>
+                    <span className="table-subtext">{ui('Retry after')} {language === 'vi' ? formatDateTime(row.retryAt, true) : new Date(row.retryAt).toLocaleString(undefined, { timeZone: zone })}</span>
                   </>
                   if (row.checking) return <StatusBadge tone="neutral">{ui('Checking…')}</StatusBadge>
                   const status = state(row, now)

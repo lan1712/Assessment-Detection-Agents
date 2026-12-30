@@ -1,3 +1,4 @@
+import { deviceZone, parseScheduleTime } from '../../../../shared/timeZone.ts'
 import type { CreateRevision, Format, Language, ManualCase, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { statementText } from '../../../../shared/components/problem-editor/statement.ts'
 import { rubricError, type RubricRow } from '../../../../mocks/authoring.ts'
@@ -105,8 +106,9 @@ export function approvalIds(tests: TestDraft[], ids: string[]) {
   return selected.map(t => t.id)
 }
 
-export function schedule(start: string, end: string, now = Date.now()) {
-  const opens = Date.parse(start), due = Date.parse(end)
+export function schedule(start: string, end: string, now = Date.now(), zone = deviceZone()) {
+  const opens = parseScheduleTime(start, zone), due = parseScheduleTime(end, zone)
+  if (!Number.isFinite(opens) || !Number.isFinite(due)) throw new InputError('Choose valid, unambiguous times in this time zone.')
   if (!(due > opens && due > now)) throw new InputError('The deadline must be in the future and after opening.')
   return { opens_at: new Date(opens).toISOString(), deadline_at: new Date(due).toISOString() }
 }

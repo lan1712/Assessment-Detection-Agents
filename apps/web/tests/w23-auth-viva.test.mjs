@@ -48,6 +48,7 @@ test('loginWithApi reads login and me from the local Auth router', async t => {
     const session = await loginWithApi(user.username, password)
     assert.deepEqual(session.user, {
       id: user.id, username: user.username, displayName: user.display_name, role: user.role.toLowerCase(),
+      ...(user.role === 'STUDENT' ? { studentCode: 'S001' } : {}),
     })
   }
   await assert.rejects(loginWithApi(users[0].username, 'wrong-demo-password'),

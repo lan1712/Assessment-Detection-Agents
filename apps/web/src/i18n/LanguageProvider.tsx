@@ -17,6 +17,7 @@ function readLanguage(): Language {
 
 const LanguageContext = createContext({
   language: 'en' as Language,
+  languageSaved: true,
   setLanguage: (_language: Language) => {},
   t: (key: Key) => en[key],
   ui: english,
@@ -24,15 +25,19 @@ const LanguageContext = createContext({
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(readLanguage)
+  const [languageSaved, setSaved] = useState(true)
   useLayoutEffect(() => { document.documentElement.lang = language }, [language])
 
   function select(next: Language) {
     setLanguage(next)
-    try { window.localStorage.setItem(storageKey, next) } catch { /* Keep the in-memory preference. */ }
+    try {
+      window.localStorage.setItem(storageKey, next)
+      setSaved(true)
+    } catch { setSaved(false) }
   }
   const t = (key: Key) => messages[language][key] ?? en[key]
   const ui = language === 'vi' ? vietnamese : english
-  return <LanguageContext.Provider value={{ language, setLanguage: select, t, ui }}>{children}</LanguageContext.Provider>
+  return <LanguageContext.Provider value={{ language, languageSaved, setLanguage: select, t, ui }}>{children}</LanguageContext.Provider>
 }
 
 export function useLanguage() {

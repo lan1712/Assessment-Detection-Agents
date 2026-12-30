@@ -1,3 +1,4 @@
+import { dateInput } from '../../../shared/timeZone.ts'
 import type { BatchProgress, Delivery, GradebookRow, GradePreview } from '../../../shared/api/v2/types.ts'
 
 export const statusLabel: Record<GradebookRow['status'], string> = {
@@ -35,7 +36,4 @@ export function needsPoll(status: BatchProgress['status'], rows: GradebookRow[])
     ['SUBMITTED', 'PROCESSING', 'WAITING_SIMILARITY', 'GRADING'].includes(r.status))
 }
 
-export function localDeadline(value: string) {
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19)
-}
+export const localDeadline = dateInput
