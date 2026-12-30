@@ -238,7 +238,7 @@ export async function startRun(ctx, delivery) {
 export async function readRun(ctx, run) {
   if (run.ide_queued_at != null && run.state === 'PROCESSING') {
     if (run.ide_started_at == null) return json({ status: 'QUEUED' })
-    if (run.ide_released_at == null || !(await finishUnknownIdeRun(ctx, run)))
+    if (!(await finishUnknownIdeRun(ctx, run)))
       return json({ status: 'PROCESSING' })
     const current = await ctx.one('SELECT state,output,passed,total FROM runs WHERE id=?', run.id)
     check(current, 'NOT_FOUND', 404)

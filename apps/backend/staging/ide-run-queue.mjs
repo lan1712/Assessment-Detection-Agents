@@ -130,9 +130,9 @@ async function lookup(ctx, ide, run) {
   const result = await requestJudge(ide, run.id, cases, undefined, true)
   if (result.boxStatus === 'RELEASED') return settle(ctx, run, result, true)
   if (hasOutcome(result)) return settle(ctx, run, result)
-  if (result.status === 'PROCESSING') return false
-  // A timeout can end the receipt without proving a box is free.
+  // A timeout can end the receipt even while Judge confirms the box is busy.
   await finishUnknownIdeRun(ctx, run)
+  if (result.status === 'PROCESSING') return false
   if (run.checked_at < run.ide_started_at + fenceDelay) return false
   if (result.boxStatus === 'BUSY' || result.boxStatus === 'QUARANTINED') return false
   if (await fenceJudgeRun(ide, run.id, run.mode)) return releaseBox(ctx, run.id)
