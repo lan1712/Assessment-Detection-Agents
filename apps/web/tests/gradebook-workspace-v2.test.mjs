@@ -1021,3 +1021,14 @@ test('a late preview is discarded if the lecturer switches deliveries', async t 
   assert.ok(!dialog())
   assert.equal(writes.length, 0)
 })
+
+test('gradebook separates maximum from actions and filters without reading evidence', async t => {
+  const { reads } = await setup(t)
+  const before = reads.length
+  assert.match(one('.submission-list thead').textContent, /Max similarity/i)
+  assert.equal(link(0).textContent.trim(), 'Review')
+  await click(one('[data-filter="PUBLISHED"]'))
+  assert.equal(rows().length, 20)
+  assert.equal(one(status).value, 'PUBLISHED')
+  assert.equal(reads.length, before)
+})

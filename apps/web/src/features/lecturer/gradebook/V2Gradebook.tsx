@@ -1,3 +1,4 @@
+import { pageOf } from '../../../shared/assignmentSearch.tsx'
 import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -46,14 +47,14 @@ export default function V2Gradebook({ api, evidence, jobs, deliveries }: Props &
     <PageHeader eyebrow={ui('Lecturer workspace')} title={deliveries ? ui('Class deliveries') : jobs ? ui('Job monitoring') : evidence ? ui('Similarity & Viva') : ui('Gradebook')}
       description={deliveries ? ui('Schedule approved assignments and manage deadlines.')
         : jobs ? ui('A completed job does not mean a grade is published.') : evidence ? ui('Select a submission to compare code and review sample questions.') : ui('Designated sessions use Native Judge for submission checks. Scores are simulated. Published scores are visible to students.')}
-      action={<Link className="text-link" to="/lecturer/assignments">{ui('Assignments')}</Link>} />
-    <Panel title={ui('Select class')}>
+      />
+    {(!room || jobs) && <Panel title={ui('Select class')}>
       {missingClass && <p role="alert">{ui('Incomplete review link. Select a class and assignment.')}</p>}
       {error ? <FeedbackState kind="error" title={ui('Classes unavailable')} message={ui(error)} action={{ label: ui('Retry'), onClick: reload }} />
         : !value ? <FeedbackState kind="loading" title={ui('Loading classes')} message={ui('Checking your class list…')} />
         : !value.length ? <Link className="text-link" to="/lecturer/classes">{ui('Create a class first')}</Link>
         : picker}
-    </Panel>
+    </Panel>}
     </>}
     {room && <ScheduleSelector api={api} room={room} view={view} history={history} schedules={schedules} picker={picker} />}
   </>
@@ -101,7 +102,7 @@ function ScheduleSelector({ api, room, view, history, schedules, picker }: Props
     {view !== 'deliveries' && revisions.error && <p role="alert">{ui('Assignment titles unavailable.')} {ui(revisions.error)}{' '}
       <button type="button" className="text-link" onClick={revisions.reload}>{ui('Retry titles')}</button></p>}
     {view === 'deliveries' ? <ClassSchedule key={entry} entry={entry} schedules={schedules} api={api} room={room} selection={selection} picker={picker} />
-      : <Deliveries history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
+      : <Deliveries picker={picker} history={history} jobs={view === 'jobs'} key={view + room.id} api={api} room={room.id} selection={selection} />}
   </>
 }
 
@@ -198,18 +199,20 @@ function ClassSchedule({ api, room, selection, picker, entry, schedules }: Props
   </div>
 }
 
-function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHistory & { room: string; jobs: boolean; selection: Selector }) {
+function Deliveries({ api, room, jobs, selection, history, picker }: Props & ReviewHistory & { picker: ReactNode; room: string; jobs: boolean; selection: Selector }) {
   const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const [params, navigate] = useSearchParams()
   const { value: scheduleData, error, reload } = selection
   const value = scheduleData?.rows
   const [query, setQuery] = useState('')
+  const [choosing, show] = useState(false)
+  const [page, go] = useState(1)
   const missingDelivery = params.has('submission') && !params.get('delivery')
   const row = missingDelivery ? undefined : params.has('delivery') ? value?.find(d => d.id === params.get('delivery')) : value?.[0]
   const submission = params.get('submission')
   const selectedId = params.get('delivery')
-  const { state, key } = useLocation()
+  const { state, key, pathname } = useLocation()
   const [filter, setFilter] = useState(initialFilter)
   useLayoutEffect(() => {
     if (!submission) return
@@ -218,8 +221,13 @@ function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHisto
     history.set(key, saved)
     setFilter({ ...saved, review: { id: submission, index: state?.rowIndex ?? saved.offset } })
   }, [submission, selectedId, room, state, key, history])
+  // The overview supplies the initial queue. Returning from a review restores
+  // the lecturer's live filter, including changes made after following the link.
   useLayoutEffect(() => {
-    if (!submission) setFilter(initialFilter)
+    if (submission) return
+    const queue = params.get('queue')
+    const status = queue === 'review' ? 'PENDING_REVIEW' : queue === 'grade' ? 'SUBMITTED' : ''
+    setFilter({ ...initialFilter, status })
   }, [selectedId])
   const [notice, setNotice] = useState<{ id: string; submission: string | null; message: string }>()
   useEffect(() => {
@@ -227,37 +235,62 @@ function Deliveries({ api, room, jobs, selection, history }: Props & ReviewHisto
   }, [row, room, params, navigate])
   const receipt = notice && notice.id === params.get('delivery') && notice.submission === submission &&
     <p role="status">{ui(notice.message)}</p>
-  if (error) return <>{receipt}<p role="alert">{ui(error)} <button className="text-link" onClick={reload}>{ui('Retry')}</button></p></>
+  if (error) return <>{!jobs && picker}{receipt}<p role="alert">{ui(error)} <button className="text-link" onClick={reload}>{ui('Retry')}</button></p></>
   if (!value) return <>{receipt}<p role="status">{ui('Loading deliveries…')}</p></>
   const matches = filterDeliveries(value, query)
+  const result = pageOf(matches, page, 8)
+  const choose = (id: string) => {
+    setNotice(undefined)
+    setQuery('')
+    show(false)
+    go(1)
+    navigate({ class: room, delivery: id })
+  }
   const selectedOutsideFilter = row && !matches.includes(row)
   return <>
-    <Panel title={ui('Assignment delivery')} action={<button className="button button-secondary" onClick={() => {
+    <Panel className={jobs ? '' : 'gb-context'} title={ui('Assignment delivery')} action={<button className="button button-secondary" onClick={() => {
       setNotice(undefined); reload()
-    }}>{jobs ? ui('Refresh deliveries') : ui('Refresh gradebook')}</button>}>
+    }}>{jobs ? ui('Refresh deliveries') : pathname.endsWith('/similarity-viva') ? ui('Refresh') : ui('Refresh gradebook')}</button>}>
+      {!jobs && picker}
       {missingDelivery && <p role="alert" className="field-error">{ui('Incomplete review link. Select an assignment.')}</p>}
       {!missingDelivery && params.has('delivery') && !row && <p role="alert" className="field-error">{ui('Delivery no longer available. Select another assignment.')}</p>}
       {!value.length ? <p>{ui('No assignments have been delivered to this class.')}{' '}
         <Link className="text-link" to={'/lecturer/deliveries?class=' + room}>{ui('Assign to this class')}</Link></p>
-        : <>
-          <div className="v2-options">
+        : !jobs && value.length > 10 ? <>
+          <button type="button" className="button button-secondary gb-picker" aria-haspopup="dialog"
+            onClick={() => { setQuery(''); go(1); show(true) }}>
+            {row ? row.title + ' · ' + deliveryCode(row.id) : ui('Select an available delivery')} ▾
+          </button>
+          {choosing && <ClassModal title={ui('Assignment delivery')} close={() => show(false)}>
             <label className="field">{ui('Search assignments')}
+              <input data-initial type="search" placeholder={ui('Title or delivery ID')} value={query}
+                onChange={e => { setQuery(e.target.value); go(1) }} />
+            </label>
+            {!matches.length && <p role="status">{ui('No matching assignments.')}</p>}
+            {result.items.map(d => <button key={d.id} type="button" className="gb-choice" onClick={() => choose(d.id)}>
+              {d.title}<small>{formatDateTime(d.deadline_at)} · {deliveryCode(d.id)}</small>
+            </button>)}
+            {result.pages > 1 && <div className="gb-pages">
+              <button className="text-link" disabled={result.page === 1} onClick={() => go(result.page - 1)}>{ui('Previous page')}</button>
+              {result.page} / {result.pages}
+              <button className="text-link" disabled={result.page === result.pages} onClick={() => go(result.page + 1)}>{ui('Next page')}</button>
+            </div>}
+          </ClassModal>}
+        </> : <>
+          <div className="v2-options">
+            {jobs && <label className="field">{ui('Search assignments')}
               <input type="search" placeholder={ui('Title or delivery ID')} value={query}
                 onChange={e => setQuery(e.target.value)} />
-            </label>
+            </label>}
             <label className="field">{ui('Assignment')}<select aria-label={ui('Assignment')} value={row?.id ?? ''}
-              onChange={e => {
-                setNotice(undefined)
-                setQuery('')
-                navigate({ class: room, delivery: e.target.value })
-              }}>
+              onChange={e => choose(e.target.value)}>
               {!row && <option disabled value="">{ui('Select an available delivery')}</option>}
               {selectedOutsideFilter && <option disabled value={row.id}>{ui('Current:')} {row.title} · {deliveryCode(row.id)}</option>}
               {matches.map(d => <option key={d.id} value={d.id}>{d.title} · {formatDateTime(d.deadline_at)} · {deliveryCode(d.id)}</option>)}
             </select></label>
           </div>
           {query && <div className="v2-actions">
-            <span role="status">{matches.length ? matches.length + ' of ' + value.length + ' assignments' : ui('No matching assignments.')}
+            <span role="status">{matches.length ? matches.length + ' ' + ui('of') + ' ' + value.length + ' ' + ui('Assignments') : ui('No matching assignments.')}
               {selectedOutsideFilter && ' ' + ui('The current assignment is still displayed below.')}</span>
             <button type="button" className="text-link" onClick={() => setQuery('')}>{ui('Clear search')}</button>
           </div>}
@@ -374,6 +407,7 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
 }) {
   const { formatDateTime, zone } = useTimeZone()
   const { ui } = useLanguage()
+  const [editingSchedule, editSchedule] = useState(false)
   const ownAction = useAction()
   const action = sharedAction ?? ownAction
   const mounted = useRef(false)
@@ -454,9 +488,10 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
     }
   }
 
-  return <Panel title={title ?? ui('Grading schedule')} description={ui(row.status) + ' · ' + ui(row.mode) + ' ' + ui('· Due') + ' ' + formatDateTime(row.deadline_at)}>
+  const expanded = editingSchedule || count === undefined || changed
+  return <Panel className={count === undefined ? '' : 'gb-schedule'} title={title ?? ui('Grading schedule')} description={ui(row.status) + ' · ' + ui(row.mode) + ' ' + ui('· Due') + ' ' + formatDateTime(row.deadline_at)}>
     <fieldset className="v2-author" disabled={((action.busy || checking) && !preview) || locked}>
-      {canEdit(row) && !preview && <div className="v2-options">
+      {canEdit(row) && !preview && <div className="v2-options" hidden={!expanded}>
         <label className="field">{ui('Deadline')} ({inputZone})<input type="datetime-local" step="1" value={deadline}
           onChange={e => { action.clear(); setEdit(e.target.value === original ? undefined : { value: e.target.value, zone: inputZone }) }} /></label>
         <label className="field">{ui('Grading mode')}<select aria-label={ui('Grading mode')} value={mode}
@@ -481,7 +516,11 @@ function Controls({ api, row, refresh, rows, title, action: sharedAction, guard 
           </div>
         </div>
       </ClassModal> : <div className="v2-actions">
-        {canEdit(row) && <button className={'button ' + (count === undefined ? 'button-primary' : 'button-secondary')} disabled={!changed} onClick={() => action.run(async () => {
+        {canEdit(row) && count !== undefined && !changed && <button type="button" className="button button-secondary"
+          aria-expanded={editingSchedule} onClick={() => editSchedule(!editingSchedule)}>
+          {editingSchedule ? ui('Cancel') : ui('Edit schedule')}
+        </button>}
+        {canEdit(row) && expanded && <button className={'button ' + (count === undefined ? 'button-primary' : 'button-secondary')} disabled={!changed} onClick={() => action.run(async () => {
           if (!canEdit(row)) throw new InputError('This schedule has closed. Refresh to see the latest status.')
           const { deadline_at } = schedule(row.opens_at, deadline === original ? row.deadline_at : deadline, Date.now(), inputZone)
           await mutate(async () => {
