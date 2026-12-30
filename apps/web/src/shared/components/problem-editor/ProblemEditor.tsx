@@ -1,5 +1,5 @@
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CKEditor } from '@ckeditor/ckeditor5-react'
 import {
   ClassicEditor, Essentials, Paragraph, Heading, Bold, Italic, Underline, Superscript, Subscript,
@@ -19,8 +19,8 @@ function editorConfig(language: 'en' | 'vi', ui: (text: string) => string): Edit
     placeholder: ui('Describe the task, input, output and constraints…'),
     plugins: [Essentials, Paragraph, Heading, Bold, Italic, Underline, Superscript, Subscript, List,
       Table, TableToolbar, Code, CodeBlock],
-    toolbar: ['undo', 'redo', '|', 'heading', '|', 'bold', 'italic', 'underline', 'superscript',
-      'subscript', '|', 'bulletedList', 'numberedList', '|', 'insertTable', 'code', 'codeBlock'],
+    toolbar: { shouldNotGroupWhenFull: true, items: ['undo', 'redo', '|', 'heading', '|', 'bold', 'italic', 'underline', 'superscript',
+      'subscript', '|', 'bulletedList', 'numberedList', '|', 'insertTable', 'code', 'codeBlock'] },
     table: { contentToolbar: ['tableColumn', 'tableRow', 'mergeTableCells'] },
     codeBlock: { languages: [
       { language: 'plaintext', label: ui('Plain text') },
@@ -30,7 +30,9 @@ function editorConfig(language: 'en' | 'vi', ui: (text: string) => string): Edit
   }
 }
 
-export default function ProblemEditor({ value, onChange }: { value: string; onChange: (html: string) => void }) {
+type Props = { value: string; onChange: (html: string) => void; fallback?: ReactNode }
+
+export default function ProblemEditor({ value, onChange, fallback }: Props) {
   const { ui, language } = useLanguage()
   const config = useMemo(() => editorConfig(language, ui), [language, ui])
   const editor = useRef<ClassicEditor | null>(null)
@@ -46,6 +48,7 @@ export default function ProblemEditor({ value, onChange }: { value: string; onCh
     })
     instance.editing.view.focus()
   }
+  if (status === 'error' && fallback) return fallback
   return <div className="problem-editor">
     <CKEditor id={language} editor={ClassicEditor} data={value} config={config}
       onReady={instance => { editor.current = instance; setStatus('ready') }}

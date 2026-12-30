@@ -48,12 +48,25 @@ export function testActions(saved: TestDraft, draft: ManualCase) {
   return { save: valid && changed, verify: valid && !changed && !saved.verified }
 }
 
+export function selectableTest(test: TestDraft) {
+  return test.verified && validTestCase(test, test.origin === 'GEMINI' ? testFieldLimit.gemini : testFieldLimit.manual)
+}
+
+// Approval only accepts IDs. Detect changes since the lecturer last reviewed these rows.
+export function unchangedSelection(selected: TestDraft[], current: TestDraft[]) {
+  return selected.every(before => {
+    const after = current.find(test => test.id === before.id)
+    return after && selectableTest(after) && after.version === before.version && after.origin === before.origin &&
+      after.input === before.input && after.expected_output === before.expected_output && after.visibility === before.visibility
+  })
+}
+
 export function reviewHint(tests: TestDraft[], ids: string[], verificationAvailable = false) {
   if (canReview('DONE', tests, ids)) return 'Ready for review.'
-  if (ids.some(id => !tests.some(test => test.id === id && test.verified)))
+  if (ids.some(id => !tests.some(test => test.id === id && selectableTest(test))))
     return 'Refresh tests and select the current cases.'
   if (!tests.length) return 'Enter a public test or choose Generate Mock tests.'
-  if (verificationAvailable && !tests.some(t => t.verified && t.visibility === 'PUBLIC') &&
+  if (verificationAvailable && !tests.some(t => selectableTest(t) && t.visibility === 'PUBLIC') &&
       tests.some(t => canEditTest(t, false)))
     return 'Check the answer and verify at least one test marked Visible.'
   if (tests.length >= 10 && !tests.some(test => test.verified && test.visibility === 'PUBLIC'))
@@ -100,7 +113,7 @@ export function canReview(state: string | undefined, tests: TestDraft[], ids: st
 
 export function approvalIds(tests: TestDraft[], ids: string[]) {
   const selected = tests.filter(t => ids.includes(t.id))
-  if (ids.length > 10 || selected.length !== ids.length || selected.some(t => !t.verified) ||
+  if (ids.length > 10 || selected.length !== ids.length || selected.some(t => !selectableTest(t)) ||
     !selected.some(t => t.visibility === 'PUBLIC'))
     throw new InputError('Select 1–10 verified tests including a public test.')
   return selected.map(t => t.id)

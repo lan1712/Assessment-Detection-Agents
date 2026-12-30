@@ -43,6 +43,7 @@ type Props = {
   test: TestDraft
   api: V2Client
   close: () => void
+  remove: () => void
   checking: boolean
   unavailable: string
   stale: (changes?: TestChanges) => void
@@ -50,7 +51,7 @@ type Props = {
   conflict: (locked: boolean, changes?: TestChanges) => void
 }
 
-export function TestEditor({ revision, test, api, close, changed, conflict, checking, unavailable, stale }: Props) {
+export function TestEditor({ revision, test, api, close, remove, changed, conflict, checking, unavailable, stale }: Props) {
   const { ui } = useLanguage()
   const [intent] = useState(() => crypto.randomUUID())
   const dialog = useRef<HTMLDialogElement>(null)
@@ -91,8 +92,15 @@ export function TestEditor({ revision, test, api, close, changed, conflict, chec
       }
     })
   }
+  const dirty = !!unsavedChanges(test, draft, '')
+  function cancel() {
+    if (busy) return
+    if (!dirty) return close()
+    ask({ title: 'Discard test edits?', message: 'Your unsaved test changes will be lost.',
+      action: 'Discard changes', danger: true, accept: close })
+  }
   return <><dialog className="test-editor" ref={dialog} aria-labelledby="test-editor-title"
-    onCancel={e => { e.preventDefault(); if (!busy) close() }}>
+    onCancel={e => { e.preventDefault(); cancel() }}>
     <fieldset className="v2-author" disabled={busy} aria-busy={busy}>
       <h2 id="test-editor-title">{ui('Edit test case')}</h2>
       <strong>{sourceLabel(test, ui)}</strong>
@@ -102,7 +110,7 @@ export function TestEditor({ revision, test, api, close, changed, conflict, chec
       {save && !blocked && <p>{ui('Save your changes, then review the saved test before verifying it.')}</p>}
       {error && <p className="field-error" role="alert">{ui(error)}</p>}
       <div className="v2-actions">
-        <button type="button" className="text-link" onClick={close}>{ui('Cancel')}</button>
+        <button type="button" className="text-link" onClick={cancel}>{ui('Cancel')}</button>
         <button type="button" className="button button-secondary" disabled={blocked || !save}
           onClick={() => submit('save')}>{ui('Save changes')}</button>
         <button type="button" className="button button-primary" disabled={blocked || !verify}
@@ -111,6 +119,8 @@ export function TestEditor({ revision, test, api, close, changed, conflict, chec
             action: 'Verify test', accept: () => submit('verify'),
           })}>{ui('Verify')}</button>
       </div>
+      <button type="button" className="text-link author-delete" disabled={blocked || dirty}
+        onClick={remove}>{ui('Delete')}</button>
     </fieldset>
   </dialog>{confirmation}</>
 }
