@@ -261,6 +261,80 @@ function clock(t) {
   }
 }
 
+const batchPath = base + '/batch'
+const readFailure = status => Response.json({ code: status === 404 ? 'NOT_FOUND' : 'FORBIDDEN' }, { status })
+const unverifiedTitle = 'Unable to verify the grading batch'
+
+for (const state of ['GRADING', 'COMPLETED']) {
+  test('R4 ' + state + ' batch 404 stops polling and retries the same delivery once', async t => {
+    const timer = clock(t)
+    const { data, reads, writes, location } = await setup(t, { custom: {
+      [path]: [{ ...delivery, status: state }, { ...delivery, id: id(9) }],
+      [batchPath]: () => readFailure(404),
+    } })
+    const count = key => reads.filter(p => p === key).length
+    assert.equal(one('[role="alert"] h2').textContent, unverifiedTitle)
+    assert.equal(one('.gb-progress, progress, .submission-list'), null)
+    assert.doesNotMatch(text(), /0 jobs|0 accepted|No jobs yet/i)
+    assert.equal(timer.count(), 0)
+    assert.deepEqual([count(book), count(batchPath), count(jobs)], [1, 1, 0])
+    const pending = Promise.withResolvers()
+    data[batchPath] = () => pending.promise
+    await click('Reload')
+    assert.equal(button('Reload'), undefined)
+    assert.equal(one('.submission-list, .gb-progress'), null)
+    assert.equal(timer.count(), 0)
+    await act(async () => pending.resolve({ batch, status: 'COMPLETED', published: 100, blocked: 0 }))
+    assert.ok(one('.gb-progress'))
+    assert.equal(location().search, entry)
+    assert.deepEqual([count(book), count(batchPath), count(path), count(jobs)], [2, 2, 1, 0])
+    assert.equal(timer.count(), 0)
+    assert.equal(writes.length, 0)
+  })
+}
+
+for (const [url, status, expected] of [
+  [book, 404, /This item is no longer available/],
+  [batchPath, 403, /do not have permission/],
+  [batchPath, 401, /session has expired/],
+]) {
+  test('R4 preserves the original error for ' + url.split('/').pop() + ' ' + status, async t => {
+    const { writes } = await setup(t, { frozen: true, custom: { [url]: () => readFailure(status) } })
+    assert.equal(one('[role="alert"] h2').textContent, 'Gradebook unavailable')
+    assert.match(text(), expected)
+    assert.ok(button('Try again'))
+    assert.equal(writes.length, 0)
+  })
+}
+
+test('R4 batch 404 during polling closes the decision and resumes only after a verified reload', async t => {
+  const timer = clock(t)
+  const running = { ...apiRow(3), status: 'PROCESSING' }
+  const { data, reads, writes, location } = await openPublication(t, {
+    custom: { [book]: [apiRow(1), apiRow(2), running] },
+  })
+  const query = location().search
+  const submit = button(confirmPublish)
+  const progress = data[batchPath]
+  data[batchPath] = () => readFailure(404)
+  await timer.tick()
+  assert.equal(one('[role="alert"] h2').textContent, unverifiedTitle)
+  assert.equal(timer.count(), 0)
+  assert.ok(!dialog() && !submit.isConnected && !button('Publish score'))
+  await act(async () => submit.click())
+  data[batchPath] = progress
+  await click('Reload')
+  assert.equal(location().search, query)
+  assert.ok(!dialog() && button('Publish score').disabled)
+  assert.equal(timer.count(), 1)
+  data[book] = [apiRow(1), apiRow(2)]
+  await timer.tick()
+  assert.equal(timer.count(), 0)
+  assert.equal(reads.filter(p => p === book).length, 4)
+  assert.equal(reads.filter(p => p === batchPath).length, 4)
+  assert.equal(writes.length, 0)
+})
+
 test('a single poll uses the entire batch, pauses when hidden or offline and stops at a stable state', async t => {
   const timer = clock(t)
   const running = { ...apiRow(1), status: 'PROCESSING' }

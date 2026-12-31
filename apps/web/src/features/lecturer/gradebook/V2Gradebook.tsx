@@ -365,7 +365,11 @@ function Board({ api, row, refresh, filter, setFilter }: BoardProps & {
     }
   }, [reviewing, ready, state, detail])
   if (!data && activity === 'offline') return <p role="status">{ui('Offline. The gradebook will refresh when you reconnect.')}</p>
-  if (error || (!data && paused)) return <FeedbackState kind="error" title={ui('Gradebook unavailable')} message={ui(error) || ui(blocked)}
+  if (error?.kind === 'unverified-batch') return <FeedbackState kind="error"
+    title={ui('Unable to verify the grading batch')}
+    message={ui('Reload to check grading progress before reviewing scores.')}
+    action={{ label: ui('Reload'), onClick: reload }} />
+  if (error || (!data && paused)) return <FeedbackState kind="error" title={ui('Gradebook unavailable')} message={ui(error?.message ?? blocked)}
     action={{ label: ui('Try again'), onClick: reload }} />
   if (!data) return <FeedbackState kind="loading" title={ui('Loading submissions')} message={ui('Checking the latest grading status…')} />
   const { rows, progress } = data

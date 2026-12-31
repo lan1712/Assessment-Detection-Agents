@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { V2Client } from '../../../app/workspace.ts'
 import type { BatchProgress, Delivery, GradebookRow } from '../../../shared/api/v2/types.ts'
-import { readError } from '../../../shared/api/errors.ts'
+import { ApiError, readError } from '../../../shared/api/errors.ts'
 import { usePageActivity } from '../../../shared/usePageActivity.ts'
 import { needsPoll } from './grading.ts'
 
@@ -15,6 +15,18 @@ export type GradebookGuard = {
 }
 
 type Snapshot = { rows: GradebookRow[]; progress?: BatchProgress; paused: boolean }
+type ReadFailure = { kind: 'unverified-batch' } | { kind: 'read'; message: string }
+
+class BatchNotFound extends Error {}
+
+function readBatch(api: V2Client, row: Delivery, signal: AbortSignal) {
+  if (row.status !== 'GRADING' && row.status !== 'COMPLETED') return
+  // Only this resource's 404 means an expected batch could not be verified.
+  return api.getBatch(row.id, signal).catch(cause => {
+    if (cause instanceof ApiError && cause.status === 404) throw new BatchNotFound()
+    throw cause
+  })
+}
 
 // The caller keys the board by delivery. Filters and page changes are local to the view.
 export function useGradebook(api: V2Client, row: Delivery) {
@@ -25,7 +37,7 @@ export function useGradebook(api: V2Client, row: Delivery) {
   const verified = useRef<Snapshot | undefined>(undefined)
   const canWrite = useCallback(() => !!data && verified.current === data &&
     !document.hidden && navigator.onLine, [data])
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReadFailure>()
   const [version, bump] = useState(0)
   // One initial read and at most 20 follow-ups, including tab and network resumes.
   const readsLeft = useRef(maxReads)
@@ -34,7 +46,7 @@ export function useGradebook(api: V2Client, row: Delivery) {
     readsLeft.current = maxReads
     setVerification('checking')
     setData(undefined)
-    setError('')
+    setError(undefined)
     bump(n => n + 1)
   }, [])
   useEffect(() => api.onGradebookChange(row.id, reload), [api, row.id, reload])
@@ -57,14 +69,14 @@ export function useGradebook(api: V2Client, row: Delivery) {
       setVerification(poll ? 'polling' : 'checking')
       readsLeft.current--
       try {
-        const frozen = row.status === 'GRADING' || row.status === 'COMPLETED'
-        const [rows, progress] = await Promise.all([api.gradebook(row.id, signal),
-          frozen ? api.getBatch(row.id, signal) : undefined])
+        const [rows, progress] = await Promise.all([
+          api.gradebook(row.id, signal), readBatch(api, row, signal),
+        ])
         if (signal.aborted) return
         if (progress && progress.batch.delivery_id !== row.id) throw new Error()
         if (new Set(rows.map(r => r.submission_id)).size !== rows.length) throw new Error()
         const pending = !!progress && needsPoll(progress.status, rows)
-        setError('')
+        setError(undefined)
         const next = { rows, progress, paused: pending && !readsLeft.current }
         verified.current = next
         setData(next)
@@ -73,7 +85,9 @@ export function useGradebook(api: V2Client, row: Delivery) {
       } catch (cause) {
         if (!signal.aborted) {
           controller.abort()
-          setError(readError(cause))
+          setError(cause instanceof BatchNotFound
+            ? { kind: 'unverified-batch' }
+            : { kind: 'read', message: readError(cause) })
         }
       }
     }
