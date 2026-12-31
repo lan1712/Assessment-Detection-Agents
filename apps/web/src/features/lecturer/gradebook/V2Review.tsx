@@ -61,7 +61,9 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
       <p>{ui('Simulated proposal:')} <strong>{row.proposed_score ?? '—'}</strong> {ui('· Published score:')} <strong>{published ? row.final_score ?? '—' : '—'}</strong></p>
       {published && <span className="table-subtext">{ui(publicationLabel(row) ?? '')}</span>}
     </Panel>
-    <Panel title={ui('Similarity')} description={ui('Percentages and highlighted lines are simulated. They do not establish misconduct.')}>
+    <Panel title={ui('Similarity')} description={ui(scan.value?.availability === 'AVAILABLE' && scan.value.provider === 'GROUP11'
+      ? 'Source: Group 1.1 Similarity API. These results do not establish misconduct.'
+      : 'Percentages and highlighted lines are simulated. They do not establish misconduct.')}>
       {scan.error ? <p role="alert">{ui('Similarity unavailable. Refresh the gradebook.')}</p>
         : !scan.value ? <p role="status">{ui('Checking similarity…')}</p>
         : scan.value.availability === 'UNAVAILABLE' ? <p>{scan.value.reason === 'NO_PEER'

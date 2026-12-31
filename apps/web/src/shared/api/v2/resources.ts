@@ -146,7 +146,8 @@ export function similarity(data: V.Similarity): V.Similarity {
     return { availability: 'UNAVAILABLE', pairs: [], reason: choice('NO_PEER', 'PROVIDER_ERROR')(data.reason) }
   }
   if (!data || data.reason !== undefined) return invalid()
-  return { availability: choice('AVAILABLE', 'PARTIAL', 'WAITING')(data.availability), pairs: pairs(data.pairs) }
+  return { availability: choice('AVAILABLE', 'PARTIAL', 'WAITING')(data.availability), pairs: pairs(data.pairs),
+    ...(data.provider === 'GROUP11' ? { provider: data.provider } : {}) }
 }
 
 export const source = record<V.Source>({ language: choice(...languages), source_code: required })

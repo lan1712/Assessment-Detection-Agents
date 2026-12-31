@@ -1,3 +1,4 @@
+import { advanceSimilarity } from './group11-similarity.mjs'
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
 import { dispatchGrade, reserveGrades } from './native-grade.mjs'
 import { processBatch, resimulateSubmission } from './simulation.mjs'
@@ -78,7 +79,8 @@ export async function tick(db, judge) {
   for (const d of due) await grade(ctx, d, true)
   await dispatchGrade(ctx, judge)
   const pending = await ctx.all(
-    "SELECT b.* FROM batches b WHERE EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
+    "SELECT b.* FROM batches b WHERE b.id<>? AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
+    judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
   await ctx
@@ -95,6 +97,13 @@ export async function tick(db, judge) {
  (SELECT 1 FROM submissions s WHERE s.delivery_id=deliveries.id AND NOT EXISTS(SELECT 1 FROM current_publications p WHERE p.submission_id=s.id))`,
     )
     .run()
+  if (judge?.group11Batch && judge.group11Key) {
+    try {
+      await advanceSimilarity({DB: db, GROUP11_SYNTHETIC_BATCH: judge.group11Batch, GROUP11_SIMILARITY_KEY: judge.group11Key})
+    } catch {
+      console.error('GROUP11_SYNTHETIC_SCAN_FAILED')
+    }
+  }
 }
 
 // Recheck evidence inside the decision INSERT. A retry can supersede a ready
@@ -124,7 +133,7 @@ const reviewEvidence = `
 const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.student_code,e.revision base_revision,
  e.proposed_cents,e.held,e.risk,e.ready,e.ai_feedback,p.final_cents,p.teacher_feedback,p.decision,
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
- sc.availability,sc.reason,f.batch_id,
+ sc.availability,sc.reason,sc.provider scan_provider,f.batch_id,
  (EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='guard_revoked_evaluation')
    AND sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
    AND NOT EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND provider IS NOT 'MOCK')) mock_evidence,
@@ -215,6 +224,7 @@ export async function board(ctx, d) {
     return json({
       availability: r.availability ?? 'WAITING',
       reason: r.reason ?? undefined,
+      ...(r.scan_provider === 'GROUP11' && r.availability === 'AVAILABLE' ? { provider: 'GROUP11' } : {}),
       pairs: pairs.map((p) => ({
         left_id: p.left_id,
         right_id: p.right_id,
