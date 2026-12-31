@@ -1,0 +1,191 @@
+.guest {
+  --surface: #fff;
+  --text: #101828;
+  --muted: #606b80;
+  --border: #c6cdda;
+  --accent: #5842d4;
+  --primary: #6952e8;
+  --on-primary: white;
+  --error: #bc263b;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  min-height: 100svh;
+  padding: 28px 4vw 20px;
+  gap: 28px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: radial-gradient(ellipse at 50% 23%, white 5%, transparent 62%), linear-gradient(160deg, #efefff, #f5f7ff 55%, #e6e4ff);
+}
+.guest[data-theme=dark] {
+  color-scheme: dark;
+  --surface: #161c2e;
+  --text: #f4f5ff;
+  --muted: #b1bad0;
+  --border: #56607a;
+  --primary: #aba4ff;
+  --accent: #c3bfff;
+  --on-primary: #151233;
+  --error: #ffa6b1;
+  background: radial-gradient(ellipse at center, #292353, #0e1323 75%);
+}
+.guest-waves {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  pointer-events: none;
+}
+.guest-waves g { stroke: #5578ff; transform-origin: center; animation: guest-drift 13s ease-in-out infinite alternate }
+.guest-waves g + g { stroke: #8063ff; animation-duration: 17s; animation-direction: alternate-reverse }
+.guest header, .guest-brand, .guest-tools, .guest-input, .guest button { display: flex; align-items: center }
+.guest header { justify-content: space-between; gap: 8px }
+.guest-brand { font-size: 20px; font-weight: 730; letter-spacing: -.7px; gap: 10px; white-space: nowrap }
+.guest-brand svg { width: 36px; height: 36px }
+.guest-tools { gap: 10px; color: var(--muted) }
+.guest .language-picker { color: inherit }
+.guest .language-picker select { border: none; font-weight: 500 }
+.guest button {
+  justify-content: center;
+  min-width: 40px;
+  min-height: 42px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  color: inherit;
+  background: none;
+}
+.guest button:hover { background: #817aea17; color: var(--accent) }
+.guest :is(button, a, select):focus-visible { outline: 3px solid var(--primary); outline-offset: 3px }
+.guest :is(button, .guest-input, .guest-terminal) svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.guest form {
+  margin: auto;
+  width: min(504px, 100%);
+  padding: 44px 46px 37px;
+  border: 1px solid #8379da30;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 18px 64px #32248b13, 0 3px 10px #44309e08;
+  animation: guest-enter .48s cubic-bezier(.21,.71,.24,1);
+}
+.guest-terminal {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 20px;
+  color: white;
+  background: linear-gradient(140deg, #897aff, #5741d6);
+  border-radius: 16px;
+  box-shadow: 0 0 0 6px #836aff14, inset 0 1px 3px #ffffff60;
+}
+.guest .guest-terminal svg { width: 32px; height: 32px; stroke-width: 2.7 }
+.guest-terminal path:last-child { animation: guest-blink 1.8s ease-in-out 2 }
+.guest h1 { font-size: 30px; font-weight: 690; line-height: 1.2; letter-spacing: -1px; text-align: center; margin: 0 0 7px }
+.guest p, .guest footer { margin: 0; color: var(--muted); text-align: center }
+.guest .guest-intro { margin-bottom: 27px }
+.guest-field { display: block; font-size: 14px; font-weight: 590; margin-bottom: 18px }
+.guest-input, .guest-field select {
+  width: 100%;
+  margin-top: 8px;
+  background: transparent;
+  font-weight: 400;
+  gap: 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 14px;
+  height: 52px;
+  color: var(--muted);
+  transition: box-shadow .16s, border-color .16s;
+}
+.guest-input input {
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  padding: 0;
+  color: var(--text);
+  border: none;
+  outline: none;
+}
+.guest-input input::placeholder { font-size: 15px; color: var(--muted) }
+.guest-input:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px #6952e823 }
+.guest-input:focus-within > svg { color: var(--accent) }
+.guest-input button { margin-right: -9px }
+.guest-input:has([aria-invalid=true]) { border-color: var(--error) }
+.guest p[role] { text-align: left; font-weight: 400; font-size: 14px; margin: 5px 0 14px }
+.guest p[role=alert] { color: var(--error) }
+.guest p[role=status] { color: var(--accent) }
+.guest .guest-submit {
+  width: 100%;
+  height: 52px;
+  margin-top: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 10px;
+  font-weight: 600;
+  gap: 10px;
+  transition: background .18s, transform .18s;
+}
+.guest .guest-submit:hover { background: var(--accent); color: var(--on-primary) }
+.guest-submit:active { transform: scale(.99) }
+.guest-submit svg { transition: transform .2s }
+.guest-submit:hover svg { transform: translateX(3px) }
+.guest-submit:disabled { opacity: .75; cursor: wait }
+.guest-submit:disabled::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 2px solid;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: guest-spin .8s linear infinite;
+}
+.guest .guest-switch { margin-top: 21px; font-size: 14px }
+.guest-switch a { color: var(--accent); font-weight: 620 }
+.guest-switch a:hover { text-decoration: underline }
+.guest footer { font-size: 12px }
+@keyframes guest-enter { from { opacity: 0; transform: translateY(13px) } }
+@keyframes guest-spin { to { transform: rotate(360deg) } }
+@keyframes guest-blink { 65% { opacity: .15 } }
+@keyframes guest-drift {
+  from { transform: translate(-1.5%,1.5%) rotate(-2deg) }
+  to { transform: translate(1.5%,-2%) rotate(2deg) }
+}
+@media (max-width: 600px) {
+  .guest { padding: 18px 16px; gap: 24px }
+  .guest form { padding: 30px 22px 24px; border-radius: 20px }
+  .guest h1 { font-size: 26px }
+  .guest-intro { font-size: 14px }
+  .guest-waves { opacity: .55 }
+  .guest-brand { font-size: 17px; gap: 7px }
+  .guest-brand svg { width: 31px }
+  .guest-tools { gap: 0 }
+  .guest-terminal { width: 46px; height: 46px; border-radius: 13px }
+  .guest-input, .guest .guest-submit { height: 48px }
+}
+@media (max-width: 390px) {
+  .guest { padding-inline: 12px }
+  .guest form { padding-inline: 16px }
+  .guest h1 { font-size: 23px }
+  .guest .language-picker svg { display: none }
+  .guest .language-picker select { padding: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guest *, .guest *::after { animation: none !important; transition: none !important }
+  .guest-submit:hover svg, .guest-submit:active { transform: none }
+  .guest-submit:disabled::after { display: none }
+}

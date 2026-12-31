@@ -1,3 +1,5 @@
+import { ProfileProvider, ProfileTrigger } from '../features/profile/Profile.tsx'
+import { TimeZoneProvider } from '../i18n/TimeZoneProvider.tsx'
 import { useConfirmation } from '../shared/components/Confirmation.tsx'
 import { ListNavigation } from '../shared/components/PagedResults.tsx'
 import { hasIdeDrafts } from '../shared/ideStorage.ts'
@@ -90,8 +92,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </NavLink>)}
     </section>)}
   </nav>
-  return (
-    <div className="app-root" data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
+  const v2 = workspace === 'v2'
+  const content = <>
       {dialog}
       <a className="skip-link button button-primary" href="#main-content">{ui('Skip to content')}</a>
       <header className="topbar">
@@ -112,7 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </svg>
             <span className="theme-toggle-label">{t(isDark ? 'light' : 'dark')}</span>
           </button>
-          {logout}
+          {v2 ? <ProfileTrigger compact /> : logout}
         </div>
       </header>
       <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label={ui('Workspace menu')}>
@@ -121,13 +123,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         {navigation}
         <LanguagePicker />
         {error && <p role="alert">{ui(error)}</p>}
-        <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>
+        {v2 ? <ProfileTrigger /> : <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>}
       </dialog>
       <div className="workspace-layout">
         <aside aria-label={ui(`${role} navigation`)} className="sidebar">
           <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>{ui('Every code has an identity.')}</span></div></div>
           {navigation}
-          <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>
+          {v2 ? <ProfileTrigger /> : <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>}
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
           {error && <p role="alert">{ui(error)}</p>}
@@ -136,6 +138,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </LeaveWarning.Provider>
         </div></main>
       </div>
-    </div>
-  )
+  </>
+  return <div className="app-root" data-account={v2 ? role : undefined} data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
+    {v2 ? <TimeZoneProvider>
+      <ProfileProvider key={user.id} user={user} busy={!!(loading || warning?.busy)} error={error} logout={handleLogout}>
+        {content}
+      </ProfileProvider>
+    </TimeZoneProvider> : content}
+  </div>
 }

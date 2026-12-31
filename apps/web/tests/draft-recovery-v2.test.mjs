@@ -38,6 +38,7 @@ const { Draft } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v
 const { tabDraft, blankDraft } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/tabDraft.ts')
 const { default: Assignments } = await vite.ssrLoadModule('/src/features/lecturer/assignments/v2/Assignments.tsx')
 const { AppShell } = await vite.ssrLoadModule('/src/layouts/AppShell.tsx')
+const { LanguageProvider } = await vite.ssrLoadModule('/src/i18n/LanguageProvider.tsx')
 const { AuthContext } = await vite.ssrLoadModule('/src/features/auth/AuthProvider.tsx')
 const one = selector => document.querySelector(selector)
 const button = label => [...document.querySelectorAll('button')].find(el => el.textContent === label)
@@ -391,18 +392,99 @@ test('S7-12 recovered IDE edits survive canceled navigation and guard a tab relo
   assert.equal(router.state.location.pathname, '/student/results')
 })
 
-async function shell(t, signOut, child = null) {
+async function shell(t, signOut, child = null, profile = {}) {
   window.scrollTo = () => {}
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
-  const value = { user: { id: 'lecturer', role: 'lecturer', displayName: 'Teacher' }, signOut, mode: 'api', workspace: 'v2' }
-  return mount(t, h(AuthContext.Provider, { value }, h(AppShell, null, child)))
+  const value = { user: { id: 'lecturer', role: 'lecturer', displayName: 'Teacher', username: 'demo', ...profile }, signOut, mode: 'api', workspace: 'v2' }
+  return mount(t, h(LanguageProvider, null, h(AuthContext.Provider, { value }, h(AppShell, null, child))))
 }
+
+async function openProfile(trigger = '.topbar .pf-trigger') {
+  const button = one(trigger)
+  assert.ok(button)
+  await act(async () => { button.focus(); button.click() })
+  const dialog = one('dialog#profile[open]')
+  assert.ok(dialog)
+  return dialog
+}
+
+test('profile preserves the current page and draft, and shows the student fields only for students', async t => {
+  const router = await shell(t, assert.fail, h('input', { id: 'unsaved' }), {
+    id: 'student', role: 'student', displayName: 'Synthetic Student', studentCode: 'DEMO024', email: 'demo@example.com',
+  })
+  one('#unsaved').value = 'unsaved'
+  const profile = await openProfile('.sidebar .pf-person')
+  assert.match(profile.textContent, /Student profile/)
+  assert.match(profile.textContent, /Student ID.*DEMO024/)
+  assert.match(profile.textContent, /Email.*demo@example.com/)
+  assert.ok(button('Edit').disabled)
+  await click('Change password')
+  assert.match(profile.textContent, /Changing your password is not available yet/)
+  assert.equal(one('input[type=password]'), null)
+  await act(async () => profile.dispatchEvent(new window.Event('cancel', { cancelable: true })))
+  assert.equal(one('dialog#profile[open]'), null)
+  assert.ok(document.activeElement === one('.sidebar .pf-person'))
+  assert.equal(router.state.location.pathname, '/')
+  assert.equal(one('#unsaved').value, 'unsaved')
+})
+
+test('lecturer profile has a role, no student ID and no invented email', async t => {
+  await shell(t, assert.fail, null, { studentCode: 'hidden' })
+  const profile = await openProfile()
+  assert.match(profile.textContent, /Lecturer profile/)
+  assert.match(profile.textContent, /RoleLecturer/)
+  assert.doesNotMatch(profile.textContent, /Student ID|hidden/)
+  assert.match(profile.textContent, /EmailNot provided/)
+})
+
+test('profile updates both language pickers and saves only preferences, without account requests', async t => {
+  const storage = window.localStorage
+  storage.setItem('codentity:time-zone', 'Unknown/Invalid')
+  t.after(() => storage.clear())
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request') })
+  await shell(t, assert.fail, null, { role: 'student', email: 'synthetic@example.com' })
+  const profile = await openProfile()
+  assert.match(one('#pfZoneValue').textContent, /Automatic/)
+  assert.equal(document.querySelectorAll('.pf-copy').length, 0)
+  await change(one('#pfLang'), 'vi')
+  assert.match(profile.textContent, /Hồ sơ sinh viên/)
+  assert.match(profile.textContent, /Mã sinh viênChưa cung cấp/)
+  assert.equal(one('.topbar .language-picker select').value, 'vi')
+  await act(async () => one('#pfZone').click())
+  assert.equal(document.querySelectorAll('#pfZoneList button[tabindex="0"]').length, 1)
+  await change(one('#pfFind'), 'nhat ban')
+  await act(async () => {
+    const japan = one('#pfZoneList button')
+    japan.focus()
+    japan.click()
+  })
+  assert.equal(document.activeElement.id, 'pfZone')
+  assert.match(one('#pfZoneValue').textContent, /Nhật Bản/)
+  assert.equal(storage.getItem('codentity:language'), 'vi')
+  assert.equal(storage.getItem('codentity:time-zone'), 'Asia/Tokyo')
+  assert.doesNotMatch(JSON.stringify(storage), /synthetic@example/)
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('profile stays usable when the browser blocks preference storage', async t => {
+  t.mock.method(window.Storage.prototype, 'setItem', () => { throw new Error('Blocked') })
+  await shell(t, assert.fail)
+  const profile = await openProfile()
+  await change(one('#pfLang'), 'vi')
+  assert.match(profile.textContent, /Không thể lưu cài đặt/)
+  await act(async () => one('#pfZone').click())
+  await change(one('#pfFind'), 'ho chi minh')
+  await act(async () => one('#pfZoneList button').click())
+  assert.match(one('#pfZoneValue').textContent, /Việt Nam/)
+  assert.match(profile.textContent, /Không thể lưu cài đặt/)
+})
 
 test('S7-12 logout protects stored drafts and ignores a second click, failure leaves the session open', async t => {
   const store = tabDraft('lecturer')
   store.save({ ...blankDraft(), title: 'Synthetic' })
   let calls = 0
   const router = await shell(t, async () => ++calls > 1)
+  await openProfile()
   await click('Log out')
   await escapeConfirmation()
   assert.ok(document.activeElement === button('Log out'))
@@ -421,6 +503,7 @@ test('S7-12 logout protects stored drafts and ignores a second click, failure le
 test('S7-12 logout without a draft goes straight to sign out', async t => {
   let calls = 0
   const router = await shell(t, async () => { calls++; return true })
+  await openProfile()
   await click('Log out')
   assert.equal(calls, 1)
   assert.equal(router.state.location.pathname, '/login')
@@ -506,6 +589,7 @@ test('S7-12 browser navigation dismisses a logout request from a previous page',
   let calls = 0
   const router = await shell(t, async () => { calls++; return true })
   await act(async () => router.navigate('/lecturer/classes'))
+  await openProfile()
   await click('Log out')
   assert.ok(confirmDialog())
   await act(async () => router.navigate(-1))
@@ -517,6 +601,7 @@ test('S7-12 browser navigation dismisses a logout request from a previous page',
 test('S7-12 only one leave decision survives Back while logout is open in the draft editor', async t => {
   tabDraft('lecturer').save({ ...blankDraft(), title: 'Keep' })
   const router = await shell(t, async () => assert.fail('unexpected logout'), h(Draft, { api: {}, userId: 'lecturer' }))
+  await openProfile()
   await click('Log out')
   assert.ok(confirmDialog())
   await act(async () => router.navigate('/lecturer/classes'))
@@ -540,6 +625,7 @@ for (const outcome of ['success', 'uncertain']) {
     await click('Load sample A')
     await click('Submit solution')
     await click('Confirm submission')
+    await openProfile()
     assert.ok(button('Log out').disabled)
     assert.equal(text().includes('Not submitted.'), false)
     assert.equal(canUnload(), false)
@@ -751,6 +837,32 @@ for (const scenario of ['delivery denied', 'run missing', 'run scope']) {
     }
   })
 }
+
+test('IDE shows queued, running and output and sends one request on a double click', async t => {
+  solutionDrafts('student', row).save(languages[0], { 0: 'int main() { return 0; }' })
+  let status = { status: 'QUEUED' }
+  const requests = []
+  const api = {
+    myDeliveries: async () => [row],
+    openAssignment: async () => ({ ...problem, ide_queue: true }),
+    mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
+    tryCode: async (_id, body) => { requests.push(body); return { run_id: 'local-run' } },
+    runStatus: async () => status,
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  const run = button('Run code')
+  await act(async () => { run.click(); run.click() })
+  assert.equal(requests.length, 1)
+  assert.match(text(), /Waiting in the run queue/)
+  assert.ok(run.closest('fieldset').disabled)
+  status = { status: 'PROCESSING' }
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1550)) })
+  assert.match(text(), /Running on Native Judge/)
+  status = { status: 'DONE', output: 'local output\n' }
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)) })
+  assert.match(text(), /local output/)
+  assert.ok(!run.closest('fieldset').disabled)
+})
 
 test('P3-02 only student changes on partially edited starter lines can be copied', async t => {
   const config = { language: 'cpp', template: 'Locked header\nSTARTER_PREFIX = ___; // STARTER_SUFFIX\nLocked tail',

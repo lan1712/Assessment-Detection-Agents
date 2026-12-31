@@ -11,7 +11,7 @@ export type RevisionIdentity = { assessment_id: string; revision_id: string }
 export type RevisionSummary = RevisionIdentity & { title: string; version: number; approved: boolean }
 export type RevisionDetail = RevisionSummary & Problem & { rubric: Criterion[] }
 export type PublicTest = { input: string; expected_output: string }
-export type StudentAssignment = Problem & { public_tests: PublicTest[] }
+export type StudentAssignment = Problem & { public_tests: PublicTest[]; ide_queue?: true }
 export type ManualCase = PublicTest & { visibility: 'PUBLIC' | 'HIDDEN' }
 export type TestDraft = ManualCase & {
   id: string; verified: boolean; origin?: 'MANUAL' | 'MOCK' | 'GEMINI'
@@ -38,7 +38,7 @@ export type Receipt = { submission_id: string; accepted_at: string; language: La
 export type Source = { language: Language; source_code: string }
 export type RunInput = Source & ({ mode: 'RUN_CODE'; input: string } | { mode: 'RUN_TEST'; input?: never })
 export type RunResult =
-  | { status: 'PROCESSING' | 'FAILED'; error_code?: string; output?: never; passed?: never; total?: never }
+  | { status: 'QUEUED' | 'PROCESSING' | 'FAILED'; error_code?: string; output?: never; passed?: never; total?: never }
   | { status: 'DONE'; output: string; passed?: never; total?: never }
   | { status: 'DONE'; passed: number; total: number; output?: never }
 

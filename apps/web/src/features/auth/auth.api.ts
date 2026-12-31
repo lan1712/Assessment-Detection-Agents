@@ -5,7 +5,12 @@ function mapAuthUser(response: AuthMeResponse): AuthUser {
   if (!response?.id || !response.username || typeof response.role !== 'string') throw new Error('Invalid account profile.')
   const normalizedRole = response.role.toLowerCase()
   if (normalizedRole !== 'student' && normalizedRole !== 'lecturer') throw new Error(`Unsupported account role: ${response.role}`)
-  return { id: response.id, username: response.username, displayName: response.display_name || response.username, role: normalizedRole }
+  const studentCode = normalizedRole === 'student' && typeof response.student_code === 'string' && response.student_code.trim()
+  const email = typeof response.email === 'string' && response.email.trim()
+  return {
+    id: response.id, username: response.username, displayName: response.display_name || response.username,
+    role: normalizedRole, ...(studentCode && { studentCode }), ...(email && { email }),
+  }
 }
 
 // Serialize cookie changes even when several tabs reload together.

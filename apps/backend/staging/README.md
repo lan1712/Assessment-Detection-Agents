@@ -200,3 +200,42 @@ and replaces the evaluation in one D1 transaction. The decision history stays
 intact and a Lecturer must publish the result manually. This action is scoped
 to the synthetic simulator. Until the migration is applied, the action is hidden
 and its API rejects requests.
+## Hàng đợi chạy IDE
+
+Candidate dùng migration `0004-ide-run-queue.sql` trên D1 local khi kiểm thử.
+Luồng này chỉ bật cho lớp được chỉ định bằng `IDE_RUN_CLASS_ID`, có
+`IDE_JUDGE_PRIVATE` và `IDE_JUDGE_API_KEY` riêng. Delivery của QA114 tiếp tục
+dùng luồng hiện có. Các tài khoản phải nằm trong danh sách nhận bài và bài còn mở.
+
+Hai nút dùng chung hàng đợi FIFO, tối đa 20 lượt chờ và 2 lượt đang chạy.
+Staging đặt `IDE_RUN_CONCURRENCY=2`. Worker dùng một box nếu giá trị thiếu hoặc khác 2.
+Mỗi sinh viên có tối đa 1 lượt chờ hoặc chạy và 6 lượt mới trong 60 giây.
+Worker tra trạng thái từ Judge theo `run_id` khi kết quả chưa về.
+Worker không gửi lại POST thực thi khi kết quả chưa rõ.
+
+Candidate trả `box_status` riêng với `status` của kết quả. Bốn giá trị là
+`RELEASED`, `BUSY`, `QUARANTINED` và `UNKNOWN`. Worker chỉ trả chỗ khi
+Judge trả HTTP 200 với `box_status: "RELEASED"`, đúng `run_id` và `mode`.
+Judge chỉ xác nhận khi cleanup và quota đã đạt và lượt đó không thể bắt
+đầu hoặc tiếp tục chạy. Nếu chưa nhận POST, Judge phải bảo đảm POST đến
+muộn cho ID đó cũng bị từ chối trước khi xác nhận release.
+
+Judge có thể bỏ trường kết quả khi chỉ có xác nhận box, ví dụ
+`{ "run_id": "...", "mode": "RUN_CODE", "box_status": "RELEASED" }`.
+Kết quả terminal thiếu xác nhận release, GET lỗi và phản hồi sai ID đều giữ chỗ.
+Từ giây 20 sau khi cấp chỗ, nếu GET vẫn chưa xác định được lượt, Worker gọi
+`POST /internal/v1/runs/{run_id}/fence` với JSON `{ "mode": "RUN_CODE" }`
+hoặc `RUN_TEST`, dùng credential riêng của candidate. Judge trả trạng thái
+hiện có nếu đã nhận lượt, hoặc khóa ID chưa từng nhận trước khi xác nhận
+`RELEASED`. Fence phải lặp lại an toàn với cùng ID/mode, và từ chối POST
+thực thi đến muộn sau khi đã khóa ID.
+
+Worker giữ chỗ nếu fence chưa xác nhận được release. Sau khi mất phản hồi
+fence, Worker tra GET trước và có thể gọi lại fence cùng ID. Worker không
+fence lượt biết đang chạy hoặc đang cách ly. Mốc báo
+`RUN_OUTCOME_UNKNOWN` vẫn là 60 giây nếu chưa xác minh được kết quả.
+Nếu nhận xác nhận release sớm, Worker trả chỗ ngay và chỉ báo lỗi thiếu
+kết quả từ giây 60. Hết hạn đọc kết quả không xóa chỗ đang giữ.
+Xác nhận đến muộn trả chỗ và giữ nguyên kết quả đã ghi cho Student.
+
+Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.

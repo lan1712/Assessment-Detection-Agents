@@ -1,3 +1,4 @@
+import { useTimeZone } from '../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../i18n/LanguageProvider.tsx'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { waitForActivePage } from '../../../shared/usePageActivity.ts'
@@ -15,7 +16,6 @@ import { accessLost, loadSubmission, verifySubmission } from './loadSubmission.t
 import { PageHeader } from '../../../shared/components/PageHeader.tsx'
 import { Panel } from '../../../shared/components/Panel.tsx'
 import { ProblemViewer } from '../../../shared/components/problem-editor/ProblemViewer.tsx'
-import { formatDateTime } from '../../../shared/display.ts'
 import { Examples } from '../../../mocks/AssignmentGrading.tsx'
 import './solutionWorkspace.css'
 import { assemble, sections } from '../../../mocks/editorModel.ts'
@@ -28,6 +28,9 @@ const SolutionEditor = lazy(() => import('./SolutionEditor.tsx'))
 const runErrors = new Map([
   ['PUBLIC_TESTS_UNAVAILABLE', 'Public tests are unavailable. Ask your instructor to check the assignment.'],
   ['LIMIT_REACHED', 'Run limit reached. Wait a minute before running again.'],
+  ['IDE_QUEUE_FULL', 'The run queue is full. Try again shortly.'],
+  ['IDE_RUN_ACTIVE', 'You already have a run waiting or running.'],
+  ['WINDOW_CLOSED', 'The assignment closed before this run could start.'],
   ['EXECUTION_DISABLED', 'Native Judge is locked. Ask your instructor to open a test session.'],
   ['JUDGE_UNAVAILABLE', 'Native Judge is unavailable. Try again later.'],
   ['RUN_OUTCOME_UNKNOWN', 'Could not confirm the run result. The code was not sent again.'],
@@ -79,6 +82,7 @@ function useSubmissionWait() {
 }
 
 export default function V2Submission({ api, id, userId }: Props & { userId: string }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   const origin = studentList(useLocation().state)
   const [snapshot, setSnapshot] = useState<Snapshot>()
@@ -175,6 +179,7 @@ export default function V2Submission({ api, id, userId }: Props & { userId: stri
 function SubmissionReceipt({ receipt, id, notSent, origin }: {
   receipt: Receipt; id: string; notSent?: boolean; origin?: StudentList
 }) {
+  const { formatDateTime } = useTimeZone()
   const { ui } = useLanguage()
   return <div role="status" className="mock-example">
     <h3>{notSent ? ui('Already submitted') : ui('Submission received')}</h3>
@@ -267,7 +272,7 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   const { language } = config
   const supportsRun = problem.statement === sumStatement || problem.statement === 'Add two numbers.'
   const options = supportsRun ? compatibleSamples(config) : []
-  const sampleHint = !supportsRun
+  const sampleHint = problem.ide_queue ? '' : !supportsRun
     ? 'Staging supports running and submitting the synthetic sum assignment only.'
     : options.length === 0
       ? 'No supported sample fits this starter code. Ask your lecturer for a revision with a compatible template or an empty starter.'
@@ -349,9 +354,11 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     } catch (cause) {
       return setError(cause instanceof Error ? cause.message : 'Check your source.')
     }
-    if (action === 'RUN_CODE' && (!/^-?\d{1,4}[ \t]+-?\d{1,4}$/.test(input.trim()) ||
+    if (action === 'RUN_CODE' && !problem.ide_queue && (!/^-?\d{1,4}[ \t]+-?\d{1,4}$/.test(input.trim()) ||
         input.trim().split(/\s+/).some(n => Math.abs(Number(n)) > 1000)))
       return setError('Enter two integers between -1000 and 1000.')
+    if (action === 'RUN_CODE' && problem.ide_queue && new TextEncoder().encode(input).length > 65536)
+      return setError('Standard input must be at most 64 KiB.')
     const submit = action === 'SUBMIT'
     let uploadStarted = false
     let readingRun = false
@@ -360,7 +367,8 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
     active.current = controller
     const { signal } = controller
     setSubmitting(submit)
-    setBusy(submit ? 'Checking submission status…' : action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…')
+    const running = action === 'RUN_CODE' ? 'Running on Native Judge…' : 'Running public tests on Native Judge…'
+    setBusy(submit ? 'Checking submission status…' : problem.ide_queue ? 'Sending run…' : running)
     try {
       const key = crypto.randomUUID()
       if (submit) {
@@ -387,7 +395,8 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
       const { run_id } = await api.tryCode(row.id, action === 'RUN_CODE'
         ? { language, source_code, mode: action, input } : { language, source_code, mode: action }, key)
       readingRun = true
-      for (let i = 0; i < 75 && !signal.aborted; i++) {
+      const stopPollingAt = Date.now() + (problem.ide_queue ? 900_000 : 60_000)
+      for (let polls = 0; (problem.ide_queue ? Date.now() < stopPollingAt : polls < 75) && !signal.aborted; polls++) {
         await waitForActivePage(signal)
         const result = await api.runStatus(row.id, run_id, signal)
         if (result.status === 'FAILED') return setError(runErrors.get(result.error_code ?? '') ?? 'Run failed.')
@@ -397,7 +406,8 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
             return setTests('Passed ' + result.passed + '/' + result.total + ' (' + percentage(result.passed, result.total) + ')')
           return setError('Unexpected run result.')
         }
-        await new Promise(resolve => setTimeout(resolve, 800))
+        setBusy(result.status === 'QUEUED' ? 'Waiting in the run queue…' : running)
+        await new Promise(resolve => setTimeout(resolve, result.status === 'QUEUED' ? 1500 : 800))
       }
       if (!signal.aborted) setError('Still waiting for the run result. No result was confirmed.')
     } catch (cause) {
@@ -454,7 +464,9 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
   return <div className="solution-tools" ref={workspace}>
     {leaveDialog}
     <div className="solution-actions">
-      <span className="solution-mode">{ui('Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.')}</span>
+      <span className="solution-mode">{ui(problem.ide_queue
+        ? 'Run your current code with your own input or the public tests.'
+        : 'Run code and public tests use Native Judge during an open session. Only sum samples are accepted. Submission checks use Native Judge for designated sessions. Scores are simulated.')}</span>
       <button className="button button-secondary" onClick={async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen()
@@ -489,9 +501,14 @@ function Editor({ userId, api, data: { row, problem, submitted, warning }, refre
         <SolutionEditor key={language} config={config} edits={edits} onChange={update} busy={!!busy} />
       </Suspense>
       <div className="solution-console">
-        <label className="field">{ui('Standard input')} <input maxLength={64} value={input} onChange={event => {
-          setInput(event.target.value); setOutput(undefined); setError('')
-        }} /></label>
+        <label className="field">{ui('Standard input')} {problem.ide_queue
+          ? <textarea maxLength={65536} value={input} onChange={event => {
+            setInput(event.target.value); setOutput(undefined); setError('')
+          }} />
+          : <input maxLength={64} value={input} onChange={event => {
+            setInput(event.target.value); setOutput(undefined); setError('')
+          }} />}
+        </label>
         <div>{ui('Standard output')}<pre aria-live="polite">{output === undefined ? ui('Run code to see output.') : output || ui('No output.')}</pre></div>
         <div>{ui('Public test results')}<pre aria-live="polite">{ui(tests) || ui('No tests run yet.')}</pre></div>
       </div>

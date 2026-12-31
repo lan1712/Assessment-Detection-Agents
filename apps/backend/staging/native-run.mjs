@@ -3,7 +3,9 @@ import { variant } from './simulation.mjs'
 
 const runLifetime = 900
 const runsPerMinute = 6
+export const ideOutcomeDelay = 60
 const failures = new Set(['COMPILE_ERROR', 'RUNTIME_ERROR', 'TIME_LIMIT', 'RESOURCE_LIMIT'])
+const boxStatuses = new Set(['RELEASED', 'BUSY', 'QUARANTINED', 'UNKNOWN'])
 const unknown = { status: 'FAILED', error_code: 'RUN_OUTCOME_UNKNOWN' }
 const unavailable = { status: 'FAILED', error_code: 'JUDGE_UNAVAILABLE' }
 
@@ -34,54 +36,85 @@ function testSummary(result, cases) {
   return { status: 'DONE', passed, total: cases.length }
 }
 
-async function requestJudge(judge, runId, cases, body) {
-  const method = body ? 'POST' : 'GET'
-  const url = 'http://judge.internal/internal/v1/runs' + (body ? '' : '/' + runId)
-  const headers = { 'X-Internal-API-Key': judge.key, 'X-Request-ID': id() }
-  if (body) headers['Content-Type'] = 'application/json'
-  let response, result
-  try {
-    response = await judge.service.fetch(url, {
-      method,
-      headers,
-      body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(body ? 15000 : 5000),
-    })
-    console.info('JUDGE_RUN', {
-      runId,
-      requestId: headers['X-Request-ID'],
-      method,
-      status: response.status,
-    })
-    result = await response.json()
-  } catch {
-    // The POST might have reached the sandbox. Only look up its original ID.
-    return body ? requestJudge(judge, runId, cases) : unknown
-  }
-  if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
-    return { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
-  if (!response.ok) return body ? unavailable : unknown
-  if (result?.run_id !== runId || result.mode !== (cases ? 'RUN_TEST' : 'RUN_CODE')) return unknown
-  if (result.status === 'PROCESSING' && [200, 202].includes(response.status))
-    return { status: 'PROCESSING' }
-  if (response.status !== 200) return unknown
+function runResult(status, result, cases) {
+  if (result.status === 'PROCESSING' && [200, 202].includes(status)) return { status: 'PROCESSING' }
+  if (status !== 200) return unknown
   if (result.status === 'FAILED' && failures.has(result.error_code))
     return { status: 'FAILED', error_code: result.error_code }
-  if (cases) return result.status === 'DONE' ? testSummary(result, cases) : unknown
-  if (
-    result.status === 'DONE' &&
-    typeof result.output === 'string' &&
-    new TextEncoder().encode(result.output).length <= 65536
-  )
+  if (result.status !== 'DONE') return unknown
+  if (cases) return testSummary(result, cases)
+  if (typeof result.output === 'string' && new TextEncoder().encode(result.output).length <= 65536)
     return { status: 'DONE', output: result.output }
   return unknown
 }
 
-async function finish(ctx, runId, result) {
+const runsUrl = 'http://judge.internal/internal/v1/runs'
+
+async function judgeRequest(judge, runId, url, body, timeout) {
+  const method = body ? 'POST' : 'GET'
+  const headers = { 'X-Internal-API-Key': judge.key, 'X-Request-ID': id() }
+  if (body) headers['Content-Type'] = 'application/json'
+  const response = await judge.service.fetch(url, {
+    method,
+    headers,
+    body,
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeout),
+  })
+  console.info('JUDGE_RUN', {
+    runId,
+    requestId: headers['X-Request-ID'],
+    method,
+    status: response.status,
+    ...(url.endsWith('/fence') && { operation: 'fence' }),
+  })
+  return { response, result: await response.json() }
+}
+
+export async function requestJudge(judge, runId, cases, body, queued = false) {
+  const url = runsUrl + (body ? '' : '/' + runId)
+  let response, result
+  try {
+    const exchange = await judgeRequest(judge, runId, url, body, body ? 15000 : 5000)
+    response = exchange.response
+    result = exchange.result
+  } catch {
+    // The POST might have reached the sandbox. Only look up its original ID.
+    if (body && queued) return { status: 'PROCESSING' }
+    return body ? requestJudge(judge, runId, cases) : unknown
+  }
+  if (response.status === 503 && result?.error === 'EXECUTION_DISABLED')
+    return queued && !body ? unknown : { status: 'FAILED', error_code: 'EXECUTION_DISABLED' }
+  if (!response.ok) return body ? unavailable : unknown
+  if (result?.run_id !== runId || result.mode !== (cases ? 'RUN_TEST' : 'RUN_CODE')) return unknown
+  const outcome = runResult(response.status, result, cases)
+  if (!queued) return outcome
+  // A release is final and bound to this run, independent of its visible result.
+  const boxStatus = boxStatuses.has(result.box_status) ? result.box_status : 'UNKNOWN'
+  if (boxStatus === 'RELEASED' && (response.status !== 200 || result.status === 'PROCESSING'))
+    return { ...outcome, boxStatus: 'UNKNOWN' }
+  return { ...outcome, boxStatus }
+}
+
+export async function fenceJudgeRun(judge, runId, mode) {
+  try {
+    const { response, result } = await judgeRequest(
+      judge, runId, runsUrl + '/' + runId + '/fence', JSON.stringify({ mode }), 5000,
+    )
+    return response.status === 200 && result?.run_id === runId && result.mode === mode &&
+      result.box_status === 'RELEASED' && result.status !== 'PROCESSING'
+  } catch {
+    // The Judge may have persisted the fence. A later lookup or the same fence
+    // can confirm it. Neither path repeats the execution POST.
+    return false
+  }
+}
+
+export async function finish(ctx, runId, result) {
   if (result.status === 'PROCESSING') return
   const update = ctx.q(
-    "UPDATE runs SET state=?,output=?,passed=?,total=? WHERE id=? AND student_id=? AND state='PROCESSING'",
+    'UPDATE runs SET state=?,output=?,passed=?,total=?' +
+      (ctx.ideRun ? ',source_code=NULL' : '') + " WHERE id=? AND student_id=? AND state='PROCESSING'",
     result.status,
     result.output ?? null,
     result.passed ?? null,
@@ -104,6 +137,13 @@ async function finish(ctx, runId, result) {
       ),
     ])
   } else await update.run()
+}
+
+export async function finishUnknownIdeRun(ctx, run) {
+  if (run.state !== 'PROCESSING' || run.ide_started_at == null ||
+      !(run.checked_at >= run.ide_started_at + ideOutcomeDelay)) return false
+  await finish({ ...ctx, user: { id: run.student_id }, ideRun: true }, run.id, unknown)
+  return true
 }
 
 const sessionUse = "SELECT count(*) n FROM events WHERE action='RUN_TEST_QA114_RESERVED' AND actor_id=?"
@@ -196,7 +236,14 @@ export async function startRun(ctx, delivery) {
 }
 
 export async function readRun(ctx, run) {
-  if (run.state === 'PROCESSING') {
+  if (run.ide_queued_at != null && run.state === 'PROCESSING') {
+    if (run.ide_started_at == null) return json({ status: 'QUEUED' })
+    if (!(await finishUnknownIdeRun(ctx, run)))
+      return json({ status: 'PROCESSING' })
+    const current = await ctx.one('SELECT state,output,passed,total FROM runs WHERE id=?', run.id)
+    check(current, 'NOT_FOUND', 404)
+    run = { ...run, ...current }
+  } else if (run.state === 'PROCESSING') {
     // Allow the reserving request to reach Judge before a concurrent replay polls it.
     if (run.expires_at > run.checked_at + runLifetime - 2) return json({ status: 'PROCESSING' })
     check(ctx.judge?.service && ctx.judge.key, 'JUDGE_UNAVAILABLE', 503)
