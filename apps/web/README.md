@@ -1,5 +1,37 @@
 # Codentity web
 
+## API v2 lecturer classrooms
+
+On `/lecturer/classes`, search the loaded class list or the selected class roster. The two pagers show up to ten classes and twenty students respectively. On phones, select a class to open its roster and use **All classes** to return. **Invite** asks for confirmation before generating a code. Generating one immediately replaces the previous code and the new code expires after 24 hours.
+
+### L3 backlog · Delete class
+
+**Delete class** is disabled at the end of the menu beside **Invite**. Neither the v2 client nor the staging classroom handler supports deletion. Removing a student only changes membership.
+
+Before enabling deletion, agree with the backend owners on ownership checks, restrictions for existing members and deliveries, retention of submissions and grades, and how stale or repeated requests are handled. A proposed first scope is to allow deletion of unused classes and preserve classes with assessment history. This policy is pending review.
+
+Once supported, confirm the class name and identifier, guard against duplicate submissions, and refresh the directory and dashboard after confirmed success. Handle permission errors, conflicts and uncertain results without hiding the class locally. Test mobile focus recovery, duplicate names and deletion of the last class on a page.
+
+## API v2 lecturer overview
+
+On `/lecturer`, use the class picker for one class or the class pager for groups of five. Search checks all loaded class names locally. Selecting a name scopes the dashboard. The arrow opens the class roster. The open filter applies to the current group. The assignment library is independent of class scope and shows the highest version of each assessment.
+
+The three submission counts cover the indicated group of up to five deliveries. The queue shows five action groups per page. Check the next delivery group even when this group is empty. Manual closed deliveries past their deadline and grading deliveries come first. Completed deliveries come last because revocation can reopen a review. Gradebook and Similarity & Viva links carry the class and delivery IDs. The dashboard never starts grading or publishes results.
+
+Due today uses the profile time zone and shows three open deadlines per page. Progress uses the delivery's eligible recipients. Refresh to reconcile changes from other sessions and schedule transitions. Missing totals show a dash.
+
+One normal initial load reads classes and revisions once, up to five schedules, five gradebooks and three previews. The v2 API returns full lists for these resources. Cross-class totals and bounded response sizes need backend support. Do not sum partial results as workspace totals.
+
+Run `node --test tests/class-directory-v2.test.mjs` for the synthetic dashboard and directory checks.
+
+## API v2 workspace and lecturer assignment library
+
+Open the existing profile dialog from the header avatar. On desktop the sidebar toggle switches between icons and full labels. Between 761 and 1023 px it opens the full menu over the workspace. On smaller screens use the header menu. Escape dismisses a compact navigation hint or closes the open dialog.
+
+On `/lecturer/assignments`, use `/` to focus search and Escape to clear the search. Search accepts a title, the displayed revision suffix or the full revision ID. The approval filter refers to tests. Results keep the API order and show up to ten revisions per page. Filtering and paging use the loaded list. Refresh requests the list again. Follow a title for setup or **View details** for review. Returning to the list within this view preserves the filters, page and link focus.
+
+Run `node --test tests/draft-recovery-v2.test.mjs` from this directory for navigation, focus, request count and profile checks using synthetic data.
+
 ## 37.3.61-65 - API v2 local integration
 
 From apps/web on Node 24 with the approved Review 05 schema available, run in PowerShell:

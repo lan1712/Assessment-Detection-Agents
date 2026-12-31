@@ -1,4 +1,6 @@
 import { ProfileProvider, ProfileTrigger } from '../features/profile/Profile.tsx'
+import { WorkspaceIcon, WorkspaceLogo } from '../shared/components/WorkspaceIcon.tsx'
+import { SidebarArt, SidebarControl, WorkspaceNavigation } from './WorkspaceNavigation.tsx'
 import { TimeZoneProvider } from '../i18n/TimeZoneProvider.tsx'
 import { useConfirmation } from '../shared/components/Confirmation.tsx'
 import { ListNavigation } from '../shared/components/PagedResults.tsx'
@@ -32,18 +34,48 @@ export function AppShell({ children }: { children: ReactNode }) {
   const signingOut = useRef(false)
   const { ask, dialog } = useConfirmation(warning ?? user)
   const drawer = useRef<HTMLDialogElement>(null)
+  const [collapsed, setCollapsed] = useState(false)
+  const [tablet, setTablet] = useState(false)
+  const [hideHint, setHideHint] = useState(false)
+  const sidebar = useRef<HTMLElement>(null)
+  const menuTrigger = useRef<HTMLButtonElement>(null)
+  const v2 = workspace === 'v2'
+  const compact = v2 && (tablet || collapsed)
   const location = useLocation()
+  useEffect(() => {
+    if (!compact) return
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === 'Escape') setHideHint(true)
+    }
+    document.addEventListener('keydown', dismiss)
+    return () => document.removeEventListener('keydown', dismiss)
+  }, [compact])
   useEffect(() => {
     drawer.current?.close()
     document.getElementById('main-content')?.focus({ preventScroll: true })
     if (!location.hash) window.scrollTo(0, 0)
   }, [location.pathname, location.hash])
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 761px)')
-    const close = () => { if (desktop.matches) drawer.current?.close() }
-    desktop.addEventListener('change', close)
-    return () => desktop.removeEventListener('change', close)
-  }, [])
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    const hasSidebar = window.matchMedia('(min-width: 761px)')
+    function update() {
+      const menu = drawer.current
+      const transfer = menu?.open || sidebar.current?.contains(document.activeElement) || document.activeElement === menuTrigger.current
+      menu?.close()
+      setTablet(v2 && hasSidebar.matches && !desktop.matches)
+      if (transfer && v2) {
+        const control = hasSidebar.matches ? sidebar.current?.querySelector<HTMLButtonElement>('.sidebar-toggle') : menuTrigger.current
+        control?.focus({ preventScroll: true })
+      }
+    }
+    update()
+    desktop.addEventListener('change', update)
+    hasSidebar.addEventListener('change', update)
+    return () => {
+      desktop.removeEventListener('change', update)
+      hasSidebar.removeEventListener('change', update)
+    }
+  }, [v2])
   if (!user) return null
   const role: UserRole = user.role
   const staging = workspace === 'stage'
@@ -83,29 +115,33 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const logout = <button className="button button-secondary logout-button" disabled={loading || warning?.busy}
     onClick={handleLogout} type="button">{t('logout')}</button>
-  const navigation = <nav aria-label={ui('Main navigation')} className="sidebar-navigation">
-    {groups.map(group => <section className="nav-group" key={group.label}>
-      <h2>{ui(group.label)}</h2>
-      {group.items.map(item => <NavLink className={({ isActive }) => 'nav-link' + (isActive ? ' is-active' : '')}
-        end={item.end} key={item.to} to={item.to} onClick={() => drawer.current?.close()}>
-        <span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{ui(item.label)}</span>
-      </NavLink>)}
-    </section>)}
-  </nav>
-  const v2 = workspace === 'v2'
+  const navigation = v2 ? <WorkspaceNavigation groups={groups} close={() => drawer.current?.close()} />
+    : <nav aria-label={ui('Main navigation')} className="sidebar-navigation">
+        {groups.map(group => <section className="nav-group" key={group.label}>
+          <h2>{ui(group.label)}</h2>
+          {group.items.map(item => <NavLink className={({ isActive }) => 'nav-link' + (isActive ? ' is-active' : '')}
+            end={item.end} key={item.to} to={item.to} onClick={() => drawer.current?.close()}>
+            <span aria-hidden="true" className="nav-icon">{item.icon}</span><span>{ui(item.label)}</span>
+          </NavLink>)}
+        </section>)}
+      </nav>
   const content = <>
       {dialog}
       <a className="skip-link button button-primary" href="#main-content">{ui('Skip to content')}</a>
       <header className="topbar">
-        <button className="menu-trigger button button-ghost" aria-label={ui('Menu')} aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
+        <button ref={menuTrigger} className="menu-trigger button button-ghost" aria-label={ui('Menu')} aria-haspopup="dialog" aria-controls="workspace-menu" type="button"
           onClick={() => drawer.current?.showModal()}>
           <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M3 6h18M3 12h18M3 18h18" />
           </svg>
         </button>
-        <Link aria-label={ui('Codentity AI home')} className="topbar-brand" to={homeFor(role)}><span aria-hidden="true" className="brand-mark">C</span><span>Codentity AI</span></Link>
+        {v2 && <span className="workspace-context">{ui(role === 'lecturer' ? 'Lecturer workspace' : 'Student workspace')}</span>}
+        <Link aria-label={ui('Codentity AI home')} className="topbar-brand" to={homeFor(role)}>
+          {!v2 && <span aria-hidden="true" className="brand-mark">C</span>}<span>Codentity AI</span>
+        </Link>
         <div className="topbar-tools">
-          <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? ui('Explicit mock mode') : staging ? 'D1 · MOCK' : workspace === 'v2' ? 'API v2 · Demo' : 'Auth PoC API'}</span>
+          {v2 ? <span className="demo-label" title="API v2 · Demo"><WorkspaceIcon name="flask" /><span>API v2 · </span>Demo</span>
+            : <span className="demo-label"><span className="demo-dot" />{mode === 'mock' ? ui('Explicit mock mode') : staging ? 'D1 · MOCK' : 'Auth PoC API'}</span>}
           <LanguagePicker />
           <button aria-label={t(isDark ? 'switchLight' : 'switchDark')} className="theme-toggle" onClick={toggleTheme} type="button">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -118,18 +154,31 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <dialog ref={drawer} id="workspace-menu" className="workspace-menu" aria-label={ui('Workspace menu')}>
-        <div className="menu-heading"><strong>Codentity AI</strong>
-          <button type="button" onClick={() => drawer.current?.close()}>{t('close')}</button></div>
+        <div className="menu-heading">
+          {v2 && <WorkspaceLogo />}<strong>Codentity AI</strong>
+          <button type="button" aria-label={t('close')} onClick={() => drawer.current?.close()}>
+            {v2 ? <WorkspaceIcon name="close" /> : t('close')}
+          </button>
+        </div>
         {navigation}
-        <LanguagePicker />
+        {!v2 && <LanguagePicker />}
         {error && <p role="alert">{ui(error)}</p>}
-        {v2 ? <ProfileTrigger /> : <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>}
+        {!v2 && <div className="menu-account"><strong>{user.displayName}</strong>{logout}</div>}
       </dialog>
       <div className="workspace-layout">
-        <aside aria-label={ui(`${role} navigation`)} className="sidebar">
-          <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>{ui('Every code has an identity.')}</span></div></div>
+        <aside ref={sidebar} id="workspace-navigation" aria-label={ui(`${role} navigation`)} className="sidebar"
+          data-hide-hint={compact && hideHint || undefined} onFocus={() => setHideHint(false)} onPointerOver={() => setHideHint(false)}>
+          {v2 ? <Link className="sidebar-home" to={homeFor(role)} aria-label={ui('Codentity AI home')}>
+            <WorkspaceLogo /><span>Codentity <em>AI</em></span>
+          </Link> : <div className="sidebar-identity"><span aria-hidden="true" className="brand-mark brand-mark-large">C</span><div><strong>Codentity AI</strong><span>{ui('Every code has an identity.')}</span></div></div>}
           {navigation}
-          {v2 ? <ProfileTrigger /> : <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>}
+          {v2 ? <>
+            <SidebarArt />
+            <SidebarControl compact={compact} tablet={tablet} toggle={() => {
+              if (tablet) drawer.current?.showModal()
+              else setCollapsed(value => !value)
+            }} />
+          </> : <div className="sidebar-profile"><span className="avatar">{role === 'student' ? 'ST' : 'LE'}</span><div><strong>{user.displayName}</strong><span>{user.username}</span></div></div>}
         </aside>
         <main className="main-content" id="main-content" tabIndex={-1}><div className="content-wrap">
           {error && <p role="alert">{ui(error)}</p>}
@@ -139,7 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div></main>
       </div>
   </>
-  return <div className="app-root" data-account={v2 ? role : undefined} data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
+  return <div className="app-root" data-compact={compact || undefined} data-account={v2 ? role : undefined} data-workspace={workspace} data-theme={isDark ? 'dark' : 'light'}>
     {v2 ? <TimeZoneProvider>
       <ProfileProvider key={user.id} user={user} busy={!!(loading || warning?.busy)} error={error} logout={handleLogout}>
         {content}

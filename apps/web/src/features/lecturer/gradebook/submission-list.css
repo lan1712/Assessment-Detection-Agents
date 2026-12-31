@@ -28,6 +28,14 @@
 .submission-list .paged-results { scroll-margin-top: 88px; }
 .submission-list .directory-pagination { padding: 14px 0 0; border: 0; }
 .submission-list .data-table td { font-variant-numeric: tabular-nums; }
+@media (min-width:761px) {
+  .submission-list .data-table td:first-child .cell-value { min-width:9ch; font-weight:600 }
+  .submission-list .data-table td:last-child .text-link { white-space:nowrap }
+}
+@media (min-width:761px) and (max-width:1120px) {
+  .submission-list .data-table tr > :is(th,td) { padding-inline:6px }
+  .submission-list .gb-percent meter { display:none }
+}
 .submission-list .text-link { scroll-margin-top: 92px; }
 .submission-list .data-table tbody tr:is(:hover,:focus-within) { background: var(--surface-muted); }
 .grade-confirm { display: grid; gap: 14px; }
@@ -41,3 +49,45 @@
 }
 
 .review-back { display: inline-block; scroll-margin-top: 88px; margin-bottom: 14px; }
+.gb-tabs { display:flex; flex-wrap:wrap; gap:4px 18px; border-bottom:1px solid var(--border); margin-bottom:16px }
+.gb-tabs button { display:flex; align-items:center; gap:7px; border:0; border-bottom:3px solid transparent; background:none; color:var(--text-faint); font:inherit; font-size:14px; font-weight:600; padding:12px 0; cursor:pointer }
+.gb-tabs button[aria-pressed=true] { color:var(--primary, #6952e8); border-color:currentColor }
+.gb-tabs span,.gb-badge { background:var(--surface-muted); padding:3px 8px; border-radius:8px; font-size:12px; font-weight:600 }
+.gb-badge { display:inline-block }
+.gb-badge.PUBLISHED { color:var(--green); background:var(--green-bg) }
+.gb-badge.MEET_LECTURER { color:var(--primary); background:var(--primary-soft) }
+.gb-badge.FAILED,.gb-badge.HELD { color:var(--amber); background:var(--amber-bg) }
+.gb-percent { display:inline-flex; gap:8px; align-items:center; font-weight:600; font-variant-numeric:tabular-nums }
+.gb-percent meter { width:clamp(32px,4vw,70px); height:12px }
+.gb-percent meter::-webkit-meter-optimum-value { background:#7764eb }
+.gb-percent meter::-moz-meter-bar { background:#7764eb }
+.submission-list .data-table :is(td,th) { padding-inline:10px }
+.gb-context.panel { display:flex; gap:16px; align-items:center; flex-wrap:wrap; padding:16px 20px }
+.gb-context .panel-heading { order:3; margin:0; padding:0 }
+.gb-context .panel-heading > div:first-child { display:none }
+.gb-context .class-picker,.gb-context .v2-options,.gb-context .gb-picker { flex:1 1 220px; min-width:0; max-width:100%; margin:0 }
+.gb-context .v2-options { display:block }
+.gb-context .v2-options .field { min-width:0; margin:0 }
+.gb-context .v2-options select { max-width:100%; min-width:0; text-overflow:ellipsis }
+.gb-context .gb-picker { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; text-align:left }
+.gb-choice { display:block; width:100%; text-align:left; border:0; background:transparent; color:var(--text); padding:12px; font:inherit; cursor:pointer; overflow-wrap:anywhere }
+.gb-choice:hover { background:var(--primary-soft) }
+.gb-choice small { display:block; margin-top:4px; color:var(--text-soft) }
+.gb-schedule .v2-options[hidden] { display:none }
+.gb-progress progress { display:block; width:100%; height:7px; appearance:none; border:0; border-radius:6px; overflow:hidden; background:var(--border); margin-bottom:12px }
+.gb-progress progress::-webkit-progress-bar { background:var(--border) }
+.gb-progress progress::-webkit-progress-value { background:var(--green); border-radius:6px }
+.gb-progress progress::-moz-progress-bar { background:var(--green); border-radius:6px }
+.gb-schedule.panel:not(:has(.v2-options:not([hidden]))) { display:flex; align-items:center; flex-wrap:wrap; gap:12px; justify-content:space-between }
+.gb-schedule.panel .panel-heading { margin:0 }
+.gb-schedule.panel .v2-author { min-width:0; max-width:100% }
+.gb-schedule.panel:has(.v2-options:not([hidden])) .panel-heading { margin-bottom:14px }
+@media (max-width:760px) {
+  .gb-tabs { gap:4px 12px }
+  .gb-tabs button { min-height:42px; font-size:13px; gap:5px }
+  .submission-list .gb-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:0 }
+  .submission-list .gb-tabs button { justify-content:space-between; font-size:12px; padding:7px 0; text-align:left }
+  .submission-list .gb-tabs span { padding-inline:5px }
+  .gb-context.panel,.gb-schedule.panel { padding:14px }
+  .gb-schedule.panel .button { padding-inline:9px; font-size:13px }
+}

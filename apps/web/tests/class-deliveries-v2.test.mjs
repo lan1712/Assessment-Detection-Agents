@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { JSDOM } from 'jsdom'
 import { act, createElement as h } from 'react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { createServer } from 'vite'
 
 const dom = new JSDOM('<main></main>', { url: 'http://localhost/', pretendToBeVisual: true })
@@ -51,7 +51,47 @@ async function change(el, value) {
     input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
-const selectRevision = () => change('select[aria-label="Approved assignment"]', revision.revision_id)
+const selectRevision = async () => {
+  await click('Assign')
+  await click(one('dialog .delivery-choice'))
+}
+
+async function openEdit() {
+  await click(one('tbody .delivery-actions'))
+  await click('Edit schedule')
+}
+
+test('delivery filters and details use loaded data and only link to the correct gradebook', async t => {
+  const initial = Array.from({ length: 10 }, (_, i) => ({ ...row, id: id(i+501), status: i === 9 ? 'GRADING' : 'OPEN' }))
+  const { reads, writes } = await setup(t, { initial })
+  await change('select[aria-label="Filter by status"]', 'GRADING')
+  assert.equal(all('tbody tr').length, 1)
+  await change('input[placeholder="Title or delivery ID"]', '#00000510')
+  await click(one('tbody .delivery-title'))
+  assert.equal(one('dialog a').getAttribute('href'), '/lecturer/gradebook?class='+room.id+'&delivery='+id(510))
+  assert.equal(button('Edit schedule'), undefined)
+  await click('Close')
+  assert.equal(reads.length, 3)
+  assert.equal(writes.length, 0)
+})
+
+test('approved chooser pages locally, keeps the chosen revision and reuses the roster on review', async t => {
+  const { data, reads } = await setup(t)
+  data['/revisions'] = Array.from({length: 100}, (_, i) => ({...revision, revision_id: id(1000+i), title:'Exercise '+i}))
+  await click('Refresh deliveries')
+  const count = reads.length
+  await click('Assign')
+  assert.equal(all('dialog .delivery-choice').length, 6)
+  await click('Next assignment page')
+  assert.match(one('dialog .delivery-choice').textContent, /Exercise 6/)
+  await change('dialog input[type=search]', 'Exercise 98')
+  assert.equal(all('dialog .delivery-choice').length, 1)
+  assert.equal(reads.length, count)
+  await click(one('dialog .delivery-choice'))
+  await click('Review')
+  assert.match(dialog().textContent, /Exercise 98/)
+  assert.deepEqual(reads.slice(count), [members])
+})
 const error = (status, code) => Response.json({ code, message: 'internal' }, { status })
 
 async function setup(t, { view = 'deliveries', query = '', initial = [row] } = {}) {
@@ -76,16 +116,102 @@ async function setup(t, { view = 'deliveries', query = '', initial = [row] } = {
   const api = createV2Client('synthetic')
   const root = createRoot(one('main'))
   t.after(() => act(async () => root.unmount()))
-  let location
+  let location, navigate
   function Screen() {
     location = useLocation()
+    navigate = useNavigate()
     return view === 'author' ? h(DeliveryForm, { api, revision: revision.revision_id, title: revision.title })
-      : h(Workspace, { api, deliveries: view === 'deliveries', evidence: view === 'viva', jobs: view === 'jobs' })
+      : h(Workspace, { api, deliveries: location.pathname === '/lecturer/deliveries', evidence: view === 'viva', jobs: view === 'jobs' })
   }
   const render = (show = true) => act(async () => root.render(show
     ? h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(TimeZoneProvider, null, h(Screen))) : null))
   await render()
-  return { reads, writes, data, handlers, location: () => location, api, render }
+  return { reads, writes, data, handlers, location: () => location, api, render, go: to => act(async () => navigate(to)) }
+}
+
+test('Back and Forward restore the delivery list per entry without leaking search or refetching', async t => {
+  const initial = Array.from({ length: 12 }, (_, i) => ({ ...row, id: id(501 + i) }))
+  const { go, reads, location } = await setup(t, { initial })
+  const search = '.schedule-toolbar input'
+  const status = '.schedule-toolbar select'
+  await change(search, 'tim kiem')
+  await change(status, 'OPEN')
+  await click('Next delivery page')
+  const checkList = () => {
+    assert.equal(one(search).value, 'tim kiem')
+    assert.equal(one(status).value, 'OPEN')
+    assert.equal(all('tbody tr').length, 4)
+    assert.match(one('.delivery-title').textContent, /00000509/)
+    assert.equal(location().search, '')
+  }
+  checkList()
+  await click(one('.delivery-title'))
+  await click(one('dialog a'))
+  assert.equal(location().search, '?class=' + room.id + '&delivery=' + id(509))
+  assert.equal(JSON.stringify(location().state)?.includes('tim kiem'), false)
+  await go(-1)
+  checkList()
+  await go(1)
+  assert.match(one('.gb-picker').textContent, /00000509/)
+  await click(one('.gb-picker'))
+  assert.equal(all('dialog .gb-choice').length, 8)
+  await change('dialog input[type=search]', '00000509')
+  assert.equal(all('dialog .gb-choice').length, 1)
+  await act(async () => one('dialog').dispatchEvent(new window.Event('cancel', { cancelable: true })))
+  await go(-1)
+  checkList()
+  assert.equal(reads.filter(p => p === path).length, 1)
+  assert.equal(reads.filter(p => p === '/revisions').length, 1)
+  await click('Change class')
+  await click(all('dialog .directory-row')[1])
+  assert.equal(one(search).value, '')
+  assert.equal(one(status).value, '')
+  await go(-1)
+  checkList()
+  await go('/lecturer/deliveries')
+  assert.equal(one(search).value, '')
+  assert.equal(one(status).value, '')
+  assert.equal(all('tbody tr').length, 8)
+})
+
+test('Back clamps the delivery page when a refreshed schedule has fewer rows', async t => {
+  const initial = Array.from({ length: 10 }, (_, i) => ({ ...row, id: id(501 + i) }))
+  const { data, go } = await setup(t, { initial })
+  await change('.schedule-toolbar select', 'OPEN')
+  await click('Next delivery page')
+  await click('Change class')
+  await click(all('dialog .directory-row')[1])
+  data[path] = [row]
+  await go(-1)
+  assert.equal(one('.schedule-toolbar select').value, 'OPEN')
+  assert.equal(all('tbody tr').length, 1)
+  assert.match(one('.delivery-title').textContent, /00000501/)
+  assert.equal(button('Next delivery page'), undefined)
+})
+
+for (const changeSearch of [false, true]) {
+  test('late revision titles ' + (changeSearch ? 'respect a newer search' : 'restore scroll after Back'), async t => {
+    let now = Date.now()
+    t.mock.method(Date, 'now', () => now)
+    const scrolls = []
+    t.mock.method(window, 'scrollTo', (_, y) => scrolls.push(y))
+    const { handlers, data, go } = await setup(t)
+    window.scrollY = 380
+    t.after(() => { window.scrollY = 0 })
+    await click(one('.delivery-title'))
+    await click(one('dialog a'))
+    window.scrollY = 0
+    now += 31_000
+    const pending = Promise.withResolvers()
+    handlers['/revisions'] = () => pending.promise
+    await go(-1)
+    assert.ok(one('.schedule-toolbar input'))
+    assert.deepEqual(scrolls, [])
+    if (changeSearch) await change('.schedule-toolbar input', 'another')
+    await act(async () => pending.resolve(Response.json(data['/revisions'])))
+    await new Promise(resolve => window.requestAnimationFrame(resolve))
+    assert.deepEqual(scrolls, changeSearch ? [] : [380])
+  })
 }
 
 test('class picker searches 100 rooms locally and switching drops all dependent IDs', async t => {
@@ -125,8 +251,10 @@ test('eight deliveries per page, scoped to the current class, search before slic
   assert.equal(all('tbody tr').length, 1)
   await change('input[placeholder="Title or delivery ID"]', '00000501')
   assert.equal(all('tbody tr').length, 1)
+  await click('Assign')
+  assert.equal(all('dialog .delivery-choice').length, 2)
   await change('input[placeholder="Search approved assignments"]', 'tim kiem')
-  assert.equal(all('select[aria-label="Approved assignment"] option').length, 2)
+  assert.equal(all('dialog .delivery-choice').length, 1)
   assert.doesNotMatch(text(), /Private draft/)
   assert.equal(reads.length, 3)
 })
@@ -152,7 +280,7 @@ test('edit schedule converts its zoned wall clock to UTC and rejects a repeated 
   window.localStorage.setItem('codentity:time-zone', 'America/New_York')
   t.after(() => window.localStorage.removeItem('codentity:time-zone'))
   const { writes } = await setup(t)
-  await click('Edit schedule')
+  await openEdit()
   const input = one('dialog input[type=datetime-local]')
   assert.match(input.value, /^2098-03-04T04:00/)
   await change(input, '2098-11-02T01:30')
@@ -173,7 +301,7 @@ test('a device time zone change refreshes the list without reinterpreting a part
     return { ...resolved.call(this), timeZone: device }
   })
   const { writes, reads } = await setup(t)
-  await click('Edit schedule')
+  await openEdit()
   const input = one('dialog input[type=datetime-local]')
   await change(input, '2098-03-04T19:15')
   const initialReads = reads.length
@@ -275,7 +403,7 @@ test('a lost POST response never replays the write and offers a readback', async
 
 test('a schedule conflict closes the stale editor and reads the updated version once', async t => {
   const { data, handlers, reads, writes } = await setup(t)
-  await click('Edit schedule')
+  await openEdit()
   await change('dialog select', 'AUTO')
   data[path] = [{ ...row, revision: 98, mode: 'AUTO' }]
   handlers[patch] = () => error(409, 'STALE_PREVIEW')
@@ -284,15 +412,17 @@ test('a schedule conflict closes the stale editor and reads the updated version 
   assert.ok(!dialog())
   assert.deepEqual(reads.slice(3), [path])
   assert.deepEqual(writes[0].body, { revision: 97, deadline_at: new Date(row.deadline_at).toISOString(), mode: 'AUTO' })
-  await click('Edit schedule')
+  await openEdit()
   assert.equal(one('dialog select').value, 'AUTO')
   assert.equal(writes.length, 1)
 })
 
 test('a closed delivery is not editable and a failed PATCH readback only retries GET', async t => {
   const { handlers, writes, reads } = await setup(t, { initial: [row, { ...row, id: id(502), status: 'CLOSED' }] })
-  assert.equal(all('button').filter(b => b.textContent === 'Edit schedule').length, 1)
-  await click('Edit schedule')
+  await click(all('tbody .delivery-actions')[1])
+  assert.equal(button('Edit schedule'), undefined)
+  await click('Close')
+  await openEdit()
   await change('dialog select', 'AUTO')
   handlers[path] = () => error(503, 'UNAVAILABLE')
   await click('Save schedule')
@@ -347,7 +477,7 @@ test('refresh and schedule conflict preserve the delivery page and query', async
   await click('Refresh deliveries')
   assert.equal(all('tbody tr').length, 1)
   await change('input[placeholder="Title or delivery ID"]', '00000501')
-  await click('Edit schedule')
+  await openEdit()
   await change('dialog select', 'AUTO')
   handlers[patch] = () => error(409, 'STALE_PREVIEW')
   await click('Save schedule')
@@ -426,7 +556,7 @@ test('a wrong mode on create never reports success and checks the original sched
 
 test('a stale revision on PATCH re-reads once without replay or false success', async t => {
   const { handlers, reads, writes } = await setup(t)
-  await click('Edit schedule')
+  await openEdit()
   await change('dialog select', 'AUTO')
   handlers[patch] = () => Response.json({ ...row, mode: 'AUTO' })
   await click('Save schedule')
@@ -478,7 +608,8 @@ for (const method of ['POST', 'PATCH']) {
       assert.equal(writes.length, 1)
       assert.doesNotMatch(text(), /Assigned to Room|Schedule updated/)
       if (view === 'deliveries') assert.equal(one('input[placeholder="Title or delivery ID"]').value, 'tim')
-      if (view !== 'gradebook') assert.match(text(), /AUTO/)
+      if (view === 'deliveries') assert.match(one('tbody').textContent, /Automatic/)
+      if (view === 'author') assert.match(text(), /AUTO/)
     })
   }
 }

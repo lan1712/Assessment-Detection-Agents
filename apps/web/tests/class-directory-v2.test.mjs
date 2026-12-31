@@ -52,6 +52,10 @@ async function mount(t, { size = 100, count = 100, mobile = false, url = '/lectu
   let changed, saved
   const api = {
     onClassesChange: () => () => {},
+    onRevisionsChange: () => () => {},
+    onGradebookChange: () => () => {}, onScheduleChange: () => () => {},
+    async listRevisions() { return [] },
+    async listDeliveries() { return [] },
     onClassSaved(fn) { saved = fn; return () => { saved = undefined } },
     onMembersChange(id, fn) { changed = fn; return () => { changed = undefined } },
     async listClasses() { calls.push('classes'); return rooms },
@@ -90,6 +94,35 @@ async function renderDirectory(t, api, entries) {
     h(Route, { path: '/lecturer/classes', element: h(Classes, props) })))))
   return { location: () => location, go: to => act(async () => { navigate(to) }) }
 }
+
+test('lecturer options keep unavailable class deletion separate from member removal', async t => {
+  const { calls, writes, rooms } = await mount(t)
+  const start = calls.length
+  await click(button('Class options for Class 1'))
+  const unavailable = document.querySelector('.class-options button:disabled')
+  assert.match(unavailable?.textContent ?? '', /Delete class/)
+  assert.equal(unavailable, document.querySelector('.class-options > :last-child'))
+  await click(unavailable)
+  assert.equal(document.querySelector('.class-options a').getAttribute('href'), '/lecturer/deliveries?class=' + rooms[0].id)
+  assert.equal(document.querySelectorAll('.class-options a').length, 2)
+  await click(button('Close'))
+  assert.equal(people().length, 20)
+  assert.equal(calls.length, start)
+  assert.deepEqual(writes, [])
+})
+
+test('Invite is beside class options and asks before issuing a new code', async t => {
+  const { calls, writes } = await mount(t, { count: 0 })
+  const start = calls.length
+  const invite = button('Invite')
+  assert.ok(invite && invite.nextElementSibling === button('Class options for Class 1'))
+  await click(invite)
+  assert.match(text(), /replaces the previous code immediately/)
+  await click(button('Cancel'))
+  assert.ok(button('Add students'))
+  assert.equal(calls.length, start)
+  assert.deepEqual(writes, [])
+})
 
 const directory = '/lecturer/classes'
 const first = { id: crypto.randomUUID(), name: 'Algorithms' }
@@ -133,7 +166,7 @@ async function pendingClassSave(t, method, { mobile = false, extra = 0, entries 
 
 for (const method of ['POST', 'PATCH']) {
   test(method + ' after Back updates Overview without navigating back into Classrooms', async t => {
-    const { go, location, calls, finish } = await pendingClassSave(t, method)
+    const { go, location, calls, finish, saved } = await pendingClassSave(t, method)
     await go(-1)
     const overview = location()
     assert.equal(overview.pathname, '/lecturer')
@@ -144,7 +177,7 @@ for (const method of ['POST', 'PATCH']) {
     assert.equal(location().pathname, '/lecturer')
     assert.equal(field(0).value, 'New name')
     assert.match(text(), /New name/)
-    assert.deepEqual(calls.slice(start), ['GET /classes'])
+    assert.deepEqual(calls.slice(start), method === 'POST' ? ['GET /classes', 'GET /classes/' + saved.id + '/deliveries'] : ['GET /classes'])
     await go(1)
     assert.equal(location().pathname, directory)
     assert.equal(rows()[0].textContent, 'New name')
@@ -279,6 +312,83 @@ test('navigating to the same class via a new history entry retires the original 
   assert.deepEqual(calls.slice(start), [])
 })
 
+test('overview ignores retired reads, rejects foreign deliveries and keeps revoked grades visible', async t => {
+  const pending = Promise.withResolvers()
+  const seen = []
+  const noop = () => () => {}
+  const rooms = Array.from({length: 6}, (_, i) => ({id: 'c'+i, name: 'Section '+i}))
+  const api = {
+    onClassesChange: noop, onRevisionsChange: noop, onScheduleChange: noop, onGradebookChange: noop,
+    async listClasses() { return rooms }, async listRevisions() { return [] },
+    async listDeliveries(id) {
+      if (id === 'c0') return pending.promise
+      if (id === 'c5') return [{id:'archived', class_id:id, revision_id:'r1', status:'COMPLETED'}]
+      return []
+    },
+    async gradebook(id) {
+      seen.push(id)
+      return ['PENDING_REVIEW','MEET_LECTURER','FAILED','HELD','PUBLISHED'].map(status => ({status}))
+    },
+  }
+  await renderDirectory(t, api, ['/lecturer'])
+  await input(field(0), 'Section 5')
+  await click(button('Section 5'))
+  await act(async () => pending.resolve([{id:'late',class_id:'c0',status:'GRADING'}]))
+  assert.deepEqual(seen, ['archived'])
+  assert.deepEqual(all('.ld-stats strong').map(n => n.textContent), ['0','1','1','0 / 1'])
+  assert.match(all('.ld-queue a')[1].href, /similarity-viva\?class=c5&delivery=archived/)
+  api.listDeliveries = async () => [{id:'wrong',class_id:'c0',status:'GRADING'}]
+  await click(button('Refresh'))
+  assert.deepEqual(seen, ['archived'])
+  assert.equal(all('.ld-queue a').length, 0)
+  assert.equal(all('.ld-stats strong')[0].textContent, '—')
+  assert.ok(document.querySelector('.ld-warning'))
+})
+
+test('overview deadlines follow the selected zone, with manual and automatic grading separate', async () => {
+  const { schedule, latest } = await vite.ssrLoadModule('/src/features/lecturer/overview/workload.ts')
+  const now = Date.parse('2026-12-30T15:30:00Z')
+  const open = { status: 'OPEN', opens_at: '2026-12-30T12:00:00Z', deadline_at: '2026-12-30T16:30:00Z' }
+  const manual = { status: 'CLOSED', mode:'MANUAL', deadline_at: '2026-12-30T15:00:00Z' }
+  const rows = [open, manual, {...manual, mode:'AUTO'}]
+  assert.deepEqual(schedule(rows, now, 'Asia/Ho_Chi_Minh').due, [open])
+  assert.deepEqual(schedule(rows, now, 'Asia/Singapore').due, [])
+  assert.deepEqual(schedule(rows, now, 'UTC').checks, [manual])
+  assert.deepEqual(latest([3,1,2].map(version => ({assessment_id:'a',version}))), [{assessment_id:'a',version:3}])
+})
+
+test('overview bounds both GETs and rows and scopes grade links', async t => {
+  const rooms = Array.from({ length: 100 }, (_, i) => ({ id: 'room'+i, name: 'Room '+i }))
+  const revisions = Array.from({ length: 100 }, (_, i) => ({
+    title: 'X'.repeat(200), version: i+1, revision_id: 'rev'+i, assessment_id: 'task'+(i%20), approved: true,
+  }))
+  const requests = []
+  const noop = () => () => {}
+  const api = {
+    onClassesChange: noop, onRevisionsChange: noop, onScheduleChange: noop, onGradebookChange: noop,
+    async listClasses() { return rooms }, async listRevisions() { return revisions },
+    async listDeliveries(id) {
+      requests.push(id)
+      return Array.from({ length: 40 }, (_, i) => ({
+        class_id: id, id: id+'job'+i, status: 'CLOSED', mode: 'MANUAL', revision_id: 'rev'+i,
+        deadline_at: new Date(Date.now()-100000).toISOString(),
+      }))
+    },
+    async gradebook(id) { requests.push(id); return [{ status: 'SUBMITTED' }] },
+  }
+  await renderDirectory(t, api, ['/lecturer'])
+  assert.equal(requests.length, 10)
+  assert.equal(all('.ld-queue a').length, 5)
+  assert.equal(all('.ld-library .ld-row').length, 5)
+  assert.match(all('.ld-queue a')[0].href, /gradebook\?class=room0&delivery=room0job0/)
+  await input(field(0), 'Room 98')
+  assert.equal(requests.length, 10)
+  await click(button('Room 98'))
+  assert.equal(requests.length, 16)
+  assert.match(button('View class schedule →').href, /lecturer\/deliveries\?class=room98$/)
+  assert.match(all('.ld-queue a')[0].href, /class=room98&delivery=room98job0/)
+})
+
 test('overview searches every room, shows at most five and passes the filter to Manage classes', async t => {
   await mount(t, { url: '/lecturer' })
   assert.equal(all('a[href*="?class="]').length, 5)
@@ -295,6 +405,7 @@ test('two pagers are independent and searching every student or class costs no a
   assert.equal(rows().length, 10)
   assert.equal(people().length, 20)
   assert.match(rows()[1].textContent, /Duplicate · ID 000002/)
+  assert.equal(rows()[1].querySelector('.room-id').textContent.trim(), '· ID 000002')
   await click(button('Next student page'))
   assert.match(people()[0].textContent, /00021/)
   await input(field(1), 'dinh  minh chau')
@@ -485,14 +596,14 @@ for (const method of ['POST', 'PATCH']) {
   for (const reopen of [true, false]) {
     test('P3-08 ' + method + ' rechecks a mismatched response after leaving for ' +
       (reopen ? 'a reopened directory' : 'Overview'), async t => {
-      const { calls, go, location, finish } = await pendingClassSave(t, method)
+      const { calls, go, location, finish, saved } = await pendingClassSave(t, method)
       await go(-1)
       if (reopen) await go(1)
       await input(field(0), 'New name')
       const before = location().key
       const start = calls.length
       await finish('saved-but-wrong')
-      assert.deepEqual(calls.slice(start), ['GET /classes'])
+      assert.deepEqual(calls.slice(start), !reopen && method === 'POST' ? ['GET /classes', 'GET /classes/' + saved.id + '/deliveries'] : ['GET /classes'])
       assert.equal(location().key, before)
       assert.equal(field(0).value, 'New name')
       assert.match(text(), /New name/)

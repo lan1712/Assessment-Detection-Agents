@@ -1,7 +1,7 @@
 import { useTimeZone } from '../../../../i18n/TimeZoneProvider.tsx'
 import { useLanguage } from '../../../../i18n/LanguageProvider.tsx'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import type { V2Client } from '../../../../app/workspace.ts'
 import type { RevisionDetail, RevisionSummary, TestDraft } from '../../../../shared/api/v2/types.ts'
 import { ApiError, readbackError } from '../../../../shared/api/errors.ts'
@@ -10,7 +10,8 @@ import { PageHeader } from '../../../../shared/components/PageHeader.tsx'
 import { FeedbackState } from '../../../../shared/components/FeedbackState.tsx'
 import { Panel } from '../../../../shared/components/Panel.tsx'
 import { DataTable, type DataColumn } from '../../../../shared/components/DataTable.tsx'
-import { normalize } from '../../../../shared/normalize.ts'
+import { WorkspaceIcon } from '../../../../shared/components/WorkspaceIcon.tsx'
+import { initialFilters, RevisionLibrary } from './RevisionLibrary.tsx'
 import { usePageActivity } from '../../../../shared/usePageActivity.ts'
 import { Draft } from './Draft.tsx'
 import { DeliveryForm } from './DeliveryForm.tsx'
@@ -31,36 +32,33 @@ export default function Assignments({ api, create, userId }: Props & { create: b
 function Library({ api, userId }: Props & { userId: string }) {
   const { ui } = useLanguage()
   const [params] = useSearchParams()
-  const [search, setSearch] = useState('')
+  const { state } = useLocation()
+  const [filters, setFilters] = useState(initialFilters)
   const { value, error, reload } = useList(api.listRevisions)
   useEffect(() => api.onRevisionsChange(reload), [api, reload])
   const id = params.get('revision')
   const match = value?.find(row => row.revision_id === id)
-  const rows = value?.filter(r => normalize(r.title).includes(normalize(search)))
+  const details = params.get('view') === 'details'
+  // Setup and review share the list pathname, so AppShell doesn't see a route change.
+  useLayoutEffect(() => {
+    if (!id) return
+    document.getElementById('main-content')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [id, details])
   return <>
-    <PageHeader eyebrow={ui('Lecturer workspace')} title={match?.title ?? ui('Assignments')}
-      action={id ? <Link className="text-link" to="/lecturer/assignments">{ui('All assignments')}</Link>
-        : <Link className="button button-primary" to="/lecturer/assignments/new">{ui('Create assignment')}</Link>} />
-    {error || (id && value && !match) ? <FeedbackState kind="error" title={ui('Assignments unavailable')}
-        message={ui(error) || ui('Revision not found. Choose another revision from All assignments.')}
-        action={{ label: ui('Refresh assignments'), onClick: reload }} />
-      : !rows ? <FeedbackState kind="loading" title={ui('Loading assignments')} message={ui('Checking revisions and approval status…')} />
-      : match ? <ReadRevision key={match.revision_id + ':' + match.approved} api={api} userId={userId} summary={match}
-          latest={!value?.some(item => item.assessment_id === match.assessment_id && item.version > match.version)}
-          details={params.get('view') === 'details'} reload={reload} />
-      : <Panel title={ui('Assignment library')} action={<button className="text-link" onClick={reload}>{ui('Refresh assignments')}</button>}>
-          <label className="field">{ui('Search assignments')}<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
-          {search && <button className="text-link" onClick={() => setSearch('')}>{ui('Clear search')}</button>}
-          <DataTable rows={rows} getRowKey={r => r.revision_id}
-            emptyTitle={search ? ui('No matches') : ui('No assignments yet')} emptyMessage={search ? ui('Try another title.') : ui('Create a draft to get started.')}
-            columns={[
-              { key: 'title', label: ui('Title'), render: r => <Link className="text-link" to={'?revision=' + r.revision_id}>{r.title}</Link> },
-              { key: 'version', label: ui('Revision'), render: r => 'v' + r.version + ' · ' + r.revision_id.slice(-6) },
-              { key: 'state', label: ui('Tests'), render: r => ui(r.approved ? 'Approved' : 'Draft') },
-              { key: 'details', label: ui('Review'), render: r => <Link className="text-link"
-                to={'?revision=' + r.revision_id + '&view=details'}>{ui('View details')}</Link> },
-            ]} />
-        </Panel>}
+    <PageHeader eyebrow={id ? ui('Lecturer workspace') : undefined} title={match?.title ?? ui('Assignments')}
+      action={id ? <Link className="text-link" to="/lecturer/assignments" state={{ listKey: state?.listKey }}>{ui('All assignments')}</Link>
+        : <Link className="button button-primary create-revision" to="/lecturer/assignments/new">
+            <WorkspaceIcon name="plus" />{ui('Create assignment')}
+          </Link>} />
+    {!id ? <RevisionLibrary rows={value} error={error} filters={filters} setFilters={setFilters} reload={reload} />
+      : error || (value && !match) ? <FeedbackState kind="error" title={ui('Assignments unavailable')}
+          message={ui(error) || ui('Revision not found. Choose another revision from All assignments.')}
+          action={{ label: ui('Refresh assignments'), onClick: reload }} />
+      : !value || !match ? <FeedbackState kind="loading" title={ui('Loading assignments')} message={ui('Checking revisions and approval status…')} />
+      : <ReadRevision key={match.revision_id + ':' + match.approved} api={api} userId={userId} summary={match}
+          latest={!value.some(item => item.assessment_id === match.assessment_id && item.version > match.version)}
+          details={details} reload={reload} />}
   </>
 }
 
@@ -128,6 +126,7 @@ function ReadRevision({ api, summary, userId, details, latest, reload }: Props &
 }
 
 function RevisionDetails({ api, row }: RevisionProps) {
+  const { state } = useLocation()
   const { zone } = useTimeZone()
   const { ui } = useLanguage()
   const id = row.revision_id
@@ -137,7 +136,7 @@ function RevisionDetails({ api, row }: RevisionProps) {
   return <>
     <div className="setup-actions">
       <strong>{ui('Revision v')}{row.version} · {id.slice(-6)} · {row.approved ? ui('Approved') : ui('Draft')}</strong>
-      <Link className="text-link" to={'?revision=' + id}>{ui('Open assignment setup')}</Link>
+      <Link className="text-link" state={{ listKey: state?.listKey }} to={'?revision=' + id}>{ui('Open assignment setup')}</Link>
     </div>
     <SavedDetails revision={row} step={3} />
     <Panel title={row.approved ? ui('Approved test cases') : ui('Draft test cases')} className="setup-summary"

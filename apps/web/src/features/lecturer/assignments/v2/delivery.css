@@ -1,10 +1,5 @@
-.delivery-assign, .delivery-schedule, .delivery-notice { overflow-wrap: anywhere; }
-.delivery-assign .search-field { width: 100%; margin-bottom: 12px; }
-.delivery-schedule > .field { margin-bottom: 14px; }
-.delivery-schedule .directory-pagination { padding: 14px 0 0; border: 0; }
-.delivery-schedule .paged-results { scroll-margin-top: 85px; }
-.delivery-schedule .v2-actions { gap: 6px 14px; }
 .delivery-notice {
+  overflow-wrap: anywhere;
   padding: 12px 16px;
   margin-bottom: 16px;
   border-radius: 8px;
@@ -27,8 +22,3 @@
 .class-modal .v2-options { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .class-modal .v2-author .field { margin-block: 0; }
 .class-modal .v2-author .v2-actions { justify-content: flex-start; flex-direction: row-reverse; }
-@media (max-width: 760px) {
-  .delivery-assign .search-field input, .delivery-assign .field select, .delivery-schedule .field input { font-size: 16px; }
-  .delivery-assign .search-field input::placeholder { font-size: 13px; }
-  .delivery-schedule .text-link { min-height: 40px; display: inline-flex; align-items: center; }
-}

@@ -41,6 +41,22 @@ export function comparison(row: GradebookRow, pair: Pair, rows: GradebookRow[]) 
   return { peer, own: left ? pair.left_lines : pair.right_lines, other: left ? pair.right_lines : pair.left_lines }
 }
 
+export type PeerMatch = NonNullable<ReturnType<typeof comparison>> & { percent: number }
+
+// Orient once before grouping. A reversed duplicate can have different ranges.
+// Publication validation still checks the original scan, including rejected pairs.
+export function peerMatches(row: GradebookRow, pairs: Pair[], rows: GradebookRow[]) {
+  const unique = new Map<string, PeerMatch>()
+  for (const pair of pairs) {
+    const item = comparison(row, pair, rows)
+    if (!item) continue
+    const id = item.peer.submission_id
+    const previous = unique.get(id)
+    if (!previous || previous.percent < pair.percent) unique.set(id, { ...item, percent: pair.percent })
+  }
+  return [...unique.values()]
+}
+
 export const lineCount = (source: Source) => source.source_code.replace(/\n$/, '').split(/\r?\n/).length
 
 export function canHold(row: GradebookRow, previouslyPublished = false) {

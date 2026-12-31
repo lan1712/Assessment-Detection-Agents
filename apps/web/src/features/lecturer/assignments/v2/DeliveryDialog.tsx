@@ -17,6 +17,7 @@ type Props = {
   revision: string
   title: string
   repeat: boolean
+  back?: () => void
   close: () => void
   check: () => void
   unconfirmed: (message: string) => void
@@ -38,7 +39,7 @@ function deliveryError(cause: unknown) {
   return 'Could not confirm the delivery. Check existing deliveries before assigning again.'
 }
 
-export function DeliveryDialog({ api, room, revision, title, repeat, close, check, unconfirmed, saved }: Props) {
+export function DeliveryDialog({ api, room, revision, title, repeat, back, close, check, unconfirmed, saved }: Props) {
   const { ui, language } = useLanguage()
   const read = useCallback(async (signal: AbortSignal) => (await api.listMembers(room.id, signal)).length, [api, room.id])
   const { value: count, error, reload } = useList(read)
@@ -106,11 +107,13 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
       <Link data-initial className="button button-primary" to={classroom}>{ui('Open classrooms')}</Link>
     </div> :
     <form onSubmit={submit} noValidate aria-busy={action.busy}>
+      {back && <div className="delivery-step">{ui('Step')} {review ? 3 : 2}/3</div>}
       <div className="class-info delivery-summary">
         <strong>{room.name} · ID {room.id.slice(-6)}</strong>
         <span>{title} · {revision.slice(-6)}</span>
         <span>{count} {ui(count === 1 ? 'student' : 'students')} {ui('at last check')}</span>
       </div>
+      {repeat && <p className="class-info warning">{ui('This revision was already assigned to this class. Confirming creates another delivery.')}</p>}
       {review ? <>
         <dl className="delivery-dates">
           <dt>{ui('Opens')}</dt><dd>{formatDateTime(review.opens_at, false, zone)}</dd>
@@ -118,7 +121,6 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
           <dt>{ui('Time zone')}</dt><dd>{zone}</dd>
           <dt>{language === 'vi' ? ui('Grading mode') : 'Grading'}</dt><dd>{mode === 'AUTO' ? ui('Automatic at deadline') : ui('Manual')}</dd>
         </dl>
-        {repeat && <p className="class-info warning">{ui('This revision was already assigned to this class. Confirming creates another delivery.')}</p>}
         <p>{ui('Only students in the class when you confirm will receive this assignment. Students who join later will not receive it.')}</p>
       </> : <>
         <label className="field">{ui('Opens')}
@@ -140,7 +142,7 @@ export function DeliveryDialog({ api, room, revision, title, repeat, close, chec
       </>}
       <div className="class-dialog-actions">
         <button type="button" data-initial={review ? true : undefined} className="button button-secondary" disabled={action.busy}
-          onClick={review ? () => setReview(undefined) : close}>{review ? ui('Edit') : ui('Cancel')}</button>
+          onClick={review ? () => setReview(undefined) : back ?? close}>{review ? ui('Edit') : back ? ui('Back') : ui('Cancel')}</button>
         <button key={review ? 'confirm' : 'review'} type="submit" className="button button-primary"
           onClick={event => { if (review && event.detail > 1) event.preventDefault() }} disabled={action.busy}>
           {action.busy ? ui('Assigning…') : review ? ui('Confirm delivery') : ui('Review')}

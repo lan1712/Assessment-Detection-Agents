@@ -58,6 +58,11 @@ async function change(el, value) {
     input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })
 }
+async function inspectPair() {
+  await click(one('[data-compare="0"]'))
+  assert.ok(one('#matched-code'))
+  await click(one('a.review-back'))
+}
 const rows = () => all('.submission-list tbody tr')
 const code = '.submission-list input[type=search]'
 const status = 'select[aria-label="Submission status"]'
@@ -96,7 +101,7 @@ async function setup(t, { view = 'gradebook', size = 100, mobile = false, frozen
   function Screen() {
     navigate = useNavigate()
     location = useLocation()
-    return h(Workspace, { api, deliveries: false, evidence: view === 'similarity-viva', jobs: view === 'jobs' })
+    return h(Workspace, { api, deliveries: false, evidence: location.pathname.endsWith('/similarity-viva'), jobs: view === 'jobs' })
   }
   await act(async () => root.render(h(MemoryRouter, { initialEntries: ['/lecturer/' + view + query] }, h(Screen))))
   return {
@@ -189,10 +194,16 @@ test('details load evidence only on demand and validate the selected peer', asyn
   await click(link(0))
   assert.deepEqual(reads.slice(-3), [detail + '/source', detail + '/pairs', detail + '/viva'])
   assert.ok(button('Publish score').disabled)
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   assert.equal(reads.at(-1), base + '/submissions/' + id(1002) + '/source')
   assert.ok(button('Publish score').disabled)
+  await click('Go to Viva')
   await click(one('input[type=checkbox]'))
+  await click('Confirm Viva')
+  await click(one('dialog [data-viva-confirm]'))
+  assert.equal(one('dialog'), null)
+  await click(one('a.review-back'))
+  assert.equal(reads.filter(r => r === detail + '/viva').length, 1)
   assert.ok(!button('Publish score').disabled)
 })
 
@@ -249,6 +260,80 @@ function clock(t) {
     },
   }
 }
+
+const batchPath = base + '/batch'
+const readFailure = status => Response.json({ code: status === 404 ? 'NOT_FOUND' : 'FORBIDDEN' }, { status })
+const unverifiedTitle = 'Unable to verify the grading batch'
+
+for (const state of ['GRADING', 'COMPLETED']) {
+  test('R4 ' + state + ' batch 404 stops polling and retries the same delivery once', async t => {
+    const timer = clock(t)
+    const { data, reads, writes, location } = await setup(t, { custom: {
+      [path]: [{ ...delivery, status: state }, { ...delivery, id: id(9) }],
+      [batchPath]: () => readFailure(404),
+    } })
+    const count = key => reads.filter(p => p === key).length
+    assert.equal(one('[role="alert"] h2').textContent, unverifiedTitle)
+    assert.equal(one('.gb-progress, progress, .submission-list'), null)
+    assert.doesNotMatch(text(), /0 jobs|0 accepted|No jobs yet/i)
+    assert.equal(timer.count(), 0)
+    assert.deepEqual([count(book), count(batchPath), count(jobs)], [1, 1, 0])
+    const pending = Promise.withResolvers()
+    data[batchPath] = () => pending.promise
+    await click('Reload')
+    assert.equal(button('Reload'), undefined)
+    assert.equal(one('.submission-list, .gb-progress'), null)
+    assert.equal(timer.count(), 0)
+    await act(async () => pending.resolve({ batch, status: 'COMPLETED', published: 100, blocked: 0 }))
+    assert.ok(one('.gb-progress'))
+    assert.equal(location().search, entry)
+    assert.deepEqual([count(book), count(batchPath), count(path), count(jobs)], [2, 2, 1, 0])
+    assert.equal(timer.count(), 0)
+    assert.equal(writes.length, 0)
+  })
+}
+
+for (const [url, status, expected] of [
+  [book, 404, /This item is no longer available/],
+  [batchPath, 403, /do not have permission/],
+  [batchPath, 401, /session has expired/],
+]) {
+  test('R4 preserves the original error for ' + url.split('/').pop() + ' ' + status, async t => {
+    const { writes } = await setup(t, { frozen: true, custom: { [url]: () => readFailure(status) } })
+    assert.equal(one('[role="alert"] h2').textContent, 'Gradebook unavailable')
+    assert.match(text(), expected)
+    assert.ok(button('Try again'))
+    assert.equal(writes.length, 0)
+  })
+}
+
+test('R4 batch 404 during polling closes the decision and resumes only after a verified reload', async t => {
+  const timer = clock(t)
+  const running = { ...apiRow(3), status: 'PROCESSING' }
+  const { data, reads, writes, location } = await openPublication(t, {
+    custom: { [book]: [apiRow(1), apiRow(2), running] },
+  })
+  const query = location().search
+  const submit = button(confirmPublish)
+  const progress = data[batchPath]
+  data[batchPath] = () => readFailure(404)
+  await timer.tick()
+  assert.equal(one('[role="alert"] h2').textContent, unverifiedTitle)
+  assert.equal(timer.count(), 0)
+  assert.ok(!dialog() && !submit.isConnected && !button('Publish score'))
+  await act(async () => submit.click())
+  data[batchPath] = progress
+  await click('Reload')
+  assert.equal(location().search, query)
+  assert.ok(!dialog() && button('Publish score').disabled)
+  assert.equal(timer.count(), 1)
+  data[book] = [apiRow(1), apiRow(2)]
+  await timer.tick()
+  assert.equal(timer.count(), 0)
+  assert.equal(reads.filter(p => p === book).length, 4)
+  assert.equal(reads.filter(p => p === batchPath).length, 4)
+  assert.equal(writes.length, 0)
+})
 
 test('a single poll uses the entire batch, pauses when hidden or offline and stops at a stable state', async t => {
   const timer = clock(t)
@@ -350,7 +435,7 @@ for (const [name, confirm, path, response] of [
       [detail + path]: response,
     } })
     await click(link(0))
-    if (path === '/review') await change('select[aria-label="Compare with"]', '0')
+    if (path === '/review') await inspectPair()
     await click(name)
     await click(confirm)
     assert.equal(writes.length, 1)
@@ -450,7 +535,7 @@ async function online(value) {
 async function openPublication(t, options = {}) {
   const result = await setup(t, { frozen: true, ...options })
   await click(link(0))
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Publish score')
   assert.ok(button(confirmPublish))
   return result
@@ -594,7 +679,7 @@ test('a second decision clears the previous success even on a 409', async t => {
 
 test('a correction receipt is replaced by revocation and expires after another pending revision', async t => {
   const { data, writes } = await publishFirst(t)
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Edit published score')
   await change('input[inputmode="decimal"]', '8.25')
   await change('textarea', 'Synthetic correction')
@@ -820,7 +905,7 @@ test('a live offline check prevents both writes even before React receives the o
   delete navigator.onLine
   await click('Cancel')
   await click(link(0))
-  await change('select[aria-label="Compare with"]', '0')
+  await inspectPair()
   await click('Publish score')
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
   await click(confirmPublish)
@@ -1020,4 +1105,332 @@ test('a late preview is discarded if the lecturer switches deliveries', async t 
   assert.ok(old.aborted)
   assert.ok(!dialog())
   assert.equal(writes.length, 0)
+})
+
+test('gradebook separates maximum from actions and filters without reading evidence', async t => {
+  const { reads } = await setup(t)
+  const before = reads.length
+  assert.match(one('.submission-list thead').textContent, /Max observed similarity/i)
+  assert.equal(link(0).textContent.trim(), 'Review')
+  await click(one('[data-filter="PUBLISHED"]'))
+  assert.equal(rows().length, 20)
+  assert.equal(one(status).value, 'PUBLISHED')
+  assert.equal(reads.length, before)
+})
+
+test('evidence tabs isolate searches, never offer batch grading and open Viva on demand', async t => {
+  const { reads } = await setup(t, { view: 'similarity-viva', custom: {
+    [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)]
+  } })
+  assert.ok(!button('Grade Now'))
+  await change(code, '00002')
+  await click(one('[data-view="viva"]'))
+  assert.equal(rows().length, 1)
+  assert.ok(!reads.some(r => r.endsWith('/pairs')))
+  await click(link(0))
+  assert.match(text(), /Sample question/)
+  assert.ok(!one('.v2-question details').open)
+  assert.ok(!button('Publish score'))
+  await click('Open in Gradebook')
+  assert.ok(button('Publish score').disabled)
+  assert.equal(reads.filter(r => r.endsWith('/pairs')).length, 1)
+})
+
+test('browser Back closes a pending decision and preserves unsent feedback across Compare', async t => {
+  const { back, writes, reads } = await setup(t, { view: 'similarity-viva' })
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  assert.ok(one('a[data-peer-grade]')?.href.endsWith('submission=' + id(1002)))
+  await click('Open in Gradebook')
+  await change('textarea', 'Synthetic feedback')
+  await click('Publish score')
+  assert.ok(dialog())
+  await back()
+  assert.ok(!dialog())
+  assert.ok(one('#peer-code'))
+  await click('Open in Gradebook')
+  assert.equal(one('textarea').value, 'Synthetic feedback')
+  assert.equal(reads.filter(r => r.endsWith('/source')).length, 2)
+  assert.equal(writes.length, 0)
+})
+
+test('pair search, threshold, and revisiting a peer reuse scoped evidence', async t => {
+  const third = base + '/submissions/' + id(1003) + '/source'
+  const { reads, back } = await setup(t, { view: 'similarity-viva', custom: {
+    [third]: source,
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [pair, { ...pair, right_id: id(1003), percent: 81 }] }
+  } })
+  await click(link(0))
+  await change('.gb-tools select', '80')
+  assert.equal(all('[data-compare]').length, 1)
+  await click(one('[data-compare="1"]'))
+  await back()
+  await change('.gb-tools select', '0')
+  await click(one('[data-compare="0"]'))
+  await back()
+  await click(one('[data-compare="1"]'))
+  await click('Next pair')
+  assert.match(one('.gb-heading').textContent, /00002/)
+  await back()
+  assert.equal(one('.gb-tools select').value, '0')
+  assert.equal(reads.filter(r => r === third).length, 1)
+  assert.equal(reads.filter(r => r.endsWith('/pairs')).length, 1)
+})
+
+test('Dashboard Viva queue matches the gradebook status and excludes held submissions with high risk', async t => {
+  const { reads, back } = await setup(t, { view: 'similarity-viva', query: entry + '&queue=viva', custom: {
+    [book]: [{ ...apiRow(1), status: 'MEET_LECTURER', risk: 'high' },
+      { ...apiRow(2), status: 'HELD', risk: 'high', held: true, final_score: undefined, publication_method: undefined }]
+  } })
+  assert.equal(one('[data-view=viva]').getAttribute('aria-pressed'), 'true')
+  assert.equal(rows().length, 1)
+  assert.equal(reads.filter(s => s.endsWith('/pairs')).length, 0)
+  await click(link(0))
+  assert.ok(one('.v2-question'))
+  await back()
+  assert.equal(one('[data-view=viva]').getAttribute('aria-pressed'), 'true')
+  await click(one('[data-view=pairs]'))
+  assert.equal(rows().length, 2)
+  assert.equal(reads.filter(s => s === book).length, 1)
+})
+
+test('Dashboard opens the pending queue and restores the chosen filter after review', async t => {
+  const { back, reads } = await setup(t, { query: entry + '&queue=review', size: 4 })
+  assert.equal(one(status).value, 'PENDING_REVIEW')
+  assert.equal(rows().length, 2)
+  await click(one('[data-filter=PUBLISHED]'))
+  await click(link(0))
+  await back()
+  assert.equal(one(status).value, 'PUBLISHED')
+  assert.equal(reads.filter(s => s === book).length, 1)
+})
+
+test('v2 navigation keeps the scope across assessment screens without copying review details', async () => {
+  const { WorkspaceNavigation } = await vite.ssrLoadModule('/src/layouts/WorkspaceNavigation.tsx')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const links = ['/lecturer/deliveries', '/lecturer/gradebook', '/lecturer/similarity-viva', '/lecturer/assignments']
+  function paths(from) {
+    const html = renderToStaticMarkup(h(MemoryRouter, { initialEntries: [from] },
+      h(WorkspaceNavigation, { close() {}, groups: [{ label: 'Assessment', items: links.map(to => ({ to, label: to })) }] })))
+    return [...JSDOM.fragment(html).querySelectorAll('a')].map(a => a.getAttribute('href'))
+  }
+  assert.deepEqual(paths(links[1] + entry + '&submission=' + id(1001) + '#compare'),
+    [links[0] + '?class=' + room.id, links[1] + entry, links[2] + entry, links[3]])
+  assert.equal(paths(links[2] + entry)[1], links[1] + entry)
+  assert.equal(paths(links[0] + '?class=' + room.id)[1], links[1] + '?class=' + room.id)
+  assert.deepEqual(paths(links[2] + '?class=invalid&delivery=' + delivery.id), links)
+})
+
+test('observed similarity keeps mixed rows, zero, null and absent values without extra reads', async t => {
+  const missing = apiRow(3)
+  delete missing.max_similarity
+  const { reads, resize } = await setup(t, { custom: { [book]: [
+    { ...apiRow(1), max_similarity: 0 }, { ...apiRow(2), max_similarity: null }, missing,
+    { ...apiRow(4), max_similarity: 42 }, { ...apiRow(5), risk: null, reason: 'NO_PEER', max_similarity: null },
+  ] } })
+  const cells = () => rows().map(row => row.cells[3].querySelector('.cell-value').textContent)
+  assert.deepEqual(cells(), ['0%', '—', '—', '42%', '—'])
+  assert.equal(reads.filter(path => path === book).length, 1)
+  assert.equal(reads.some(path => path.includes('/submissions/')), false)
+  const before = reads.length
+  await resize(true)
+  await change(status, 'PUBLISHED')
+  assert.deepEqual(cells(), ['—', '42%'])
+  assert.equal(reads.length, before)
+})
+
+test('observed similarity rejects malformed values and inconsistent NO_PEER data', async () => {
+  const { gradebookRows } = await vite.ssrLoadModule('/src/shared/api/v2/response.ts')
+  for (const max_similarity of [-1, 101, '0', false, NaN, Infinity]) {
+    assert.throws(() => gradebookRows([{ ...apiRow(1), max_similarity }]), { code: 'INVALID_RESPONSE' })
+  }
+  assert.throws(() => gradebookRows([{ ...apiRow(1), reason: 'NO_PEER', risk: null, max_similarity: 0 }]),
+    { code: 'INVALID_RESPONSE' })
+})
+
+for (const [availability, reason, message] of [
+  ['WAITING', undefined, 'Waiting for the scan.'],
+  ['UNAVAILABLE', 'NO_PEER', 'No other submission in this language.'],
+  ['UNAVAILABLE', 'PROVIDER_ERROR', 'Similarity provider failed.'],
+]) {
+  test('observed similarity detail explains ' + (reason ?? availability), async t => {
+    const { reads } = await setup(t, { custom: {
+      [book]: [{ ...apiRow(1), max_similarity: null, risk: null, reason }],
+      [detail + '/pairs']: { availability, reason, pairs: [] },
+    } })
+    await click(link(0))
+    assert.ok(one('.gb-evidence').textContent.includes(message))
+    assert.equal(one('.gb-evidence .gb-percent'), null)
+    assert.equal(one('[data-compare]'), null)
+    assert.deepEqual(reads.filter(path => path.endsWith('/pairs')), [detail + '/pairs'])
+  })
+}
+
+test('observed similarity PARTIAL keeps the 42% pair and marks both review and comparison', async t => {
+  const { reads, writes } = await setup(t, { custom: {
+    [book]: [1, 2].map(n => ({ ...apiRow(n), max_similarity: 42 })),
+    [detail + '/pairs']: { availability: 'PARTIAL', pairs: [{ ...pair, percent: 42 }] },
+  } })
+  assert.equal(reads.some(path => path.endsWith('/pairs')), false)
+  await click(link(0))
+  assert.match(one('.gb-evidence .gb-stats').textContent, /42% · Partial result/)
+  assert.equal(all('[data-compare]').length, 1)
+  await click(one('[data-compare]'))
+  assert.match(one('.gb-heading').textContent, /42% · Partial result/)
+  await click(one('a.review-back'))
+  assert.deepEqual(reads.filter(path => path.endsWith('/pairs')), [detail + '/pairs'])
+  assert.equal(reads.filter(path => path.endsWith('/source')).length, 2)
+  assert.equal(writes.length, 0)
+})
+
+for (const provider of ['GROUP11', undefined]) {
+  test('similarity provenance in review and comparison: ' + (provider ?? 'simulated'), async t => {
+    const { reads } = await setup(t, { custom: {
+      [detail + '/pairs']: { availability: 'AVAILABLE', provider, pairs: [pair] },
+    } })
+    assert.doesNotMatch(text(), /similarity percentages are simulated/i)
+    assert.equal(reads.some(path => path.endsWith('/pairs')), false)
+    await click(link(0))
+    function checkSource(node) {
+      assert.equal(node.textContent.includes('Source: Group 1.1 Similarity API'), !!provider)
+      assert.equal(node.textContent.includes('highlighted lines are simulated'), !provider)
+      assert.match(node.textContent, /do not establish misconduct/)
+    }
+    checkSource(one('.gb-evidence'))
+    await click(one('[data-compare]'))
+    checkSource(one('.v2-comparison + p'))
+    assert.equal(reads.filter(path => path.endsWith('/pairs')).length, 1)
+  })
+}
+
+const peerSource = n => base + '/submissions/' + id(1000 + n) + '/source'
+const withPeers = count => ({
+  [detail + '/pairs']: { availability: 'AVAILABLE', pairs: Array.from({ length: count }, (_, i) =>
+    ({ ...pair, right_id: id(1002 + i), percent: 90 - i })) },
+  ...Object.fromEntries(Array.from({ length: count }, (_, i) =>
+    [peerSource(i + 2), { ...source, source_code: 'peer ' + (i + 2) }])),
+})
+
+test('R3 six peers keep the five most recently viewed sources, then clear on leaving review', async t => {
+  const { reads } = await setup(t, { view: 'similarity-viva', custom: withPeers(6) })
+  await click(link(0))
+  for (const n of [2, 3, 4, 5, 6, 2, 7, 2, 3]) {
+    await click(one('[data-compare="' + (n - 2) + '"]'))
+    assert.match(one('#peer-code').textContent, new RegExp('peer ' + n))
+    await click(one('a.review-back'))
+  }
+  const times = path => reads.filter(r => r === path).length
+  assert.equal(times(peerSource(2)), 1)
+  assert.equal(times(peerSource(3)), 2)
+  assert.equal(times(detail + '/pairs'), 1)
+  await click(one('a.review-back'))
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  assert.equal(times(peerSource(2)), 2)
+})
+
+test('R3 stale source cannot overwrite a reversed peer after rapid navigation', async t => {
+  const late = Promise.withResolvers()
+  const second = [{ from_line: 2, to_line: 2 }]
+  const custom = withPeers(3)
+  custom[peerSource(3)] = () => late.promise
+  custom[detail + '/source'] = { ...source, source_code: 'first\nsecond' }
+  custom[detail + '/pairs'].pairs[2] = { ...pair, percent: 88, left_id: id(1004),
+    right_id: id(1001), right_lines: second }
+  const { reads, signals } = await setup(t, { custom })
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  await click('Next pair')
+  assert.equal(one('#peer-code'), null)
+  await click('Next pair')
+  assert.ok(signals[reads.indexOf(peerSource(3))].aborted)
+  await act(async () => late.resolve({ ...source, source_code: 'stale' }))
+  assert.match(one('#matched-code .is-matched').textContent, /second/)
+  assert.match(one('#peer-code .is-matched').textContent, /peer 4/)
+  assert.doesNotMatch(text(), /stale/)
+  assert.equal(reads.filter(path => path.endsWith('/pairs')).length, 1)
+})
+
+test('R3 reversed peer with no line data never borrows ranges from the other side', async t => {
+  await setup(t, { view: 'similarity-viva', custom: {
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [
+      { ...pair, left_id: id(1002), right_id: id(1001), right_lines: [] },
+    ] },
+  } })
+  await click(link(0))
+  assert.match(one('.gb-pair:not(.gb-columns)').textContent, /— ↔ 1/)
+  await click(one('[data-compare]'))
+  assert.equal(one('#matched-code .is-matched'), null)
+  assert.ok(one('#peer-code .is-matched'))
+})
+
+for (const [label, override] of [
+  ['denied peer', { [peerSource(2)]: Response.json({ code: 'FORBIDDEN', private_reason: 'PRIVATE' }, { status: 403 }) }],
+  ['out-of-range peer', { [detail + '/pairs']: { availability: 'AVAILABLE',
+    pairs: [{ ...pair, right_lines: [{ from_line: 3, to_line: 3 }] }] } }],
+  ['partial scan', { [detail + '/pairs']: { availability: 'PARTIAL', pairs: [pair] } }],
+  ['incomplete Viva', { [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)],
+    [detail + '/viva']: [question] }],
+]) {
+  test('R3 blocks publication after comparison with ' + label, async t => {
+    const { writes } = await setup(t, { custom: override })
+    await click(link(0))
+    await inspectPair()
+    assert.doesNotMatch(text(), /PRIVATE/)
+    assert.ok(button('Publish score').matches(':disabled'))
+    assert.equal(writes.length, 0)
+  })
+}
+
+for (const decision of ['KEEP', 'ADJUST']) {
+  test('R3 Viva Back preserves draft but only explicit confirmation enables ' + decision, async t => {
+    const { back, writes, reads } = await setup(t, { custom: {
+      [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)],
+      [detail + '/review']: { ...publication, final_score: decision === 'KEEP' ? 7 : 8 },
+    } })
+    await click(link(0))
+    await inspectPair()
+    if (decision === 'ADJUST') {
+      await change('select[aria-label="Decision"]', decision)
+      await change('input[inputmode="decimal"]', '8')
+      await change('textarea', 'Synthetic justification')
+    }
+    await click('Go to Viva')
+    await click(one('.gb-check input'))
+    await back()
+    assert.ok(button('Publish score').disabled)
+    await click('Go to Viva')
+    assert.equal(one('.gb-check input').checked, false)
+    await click(one('.gb-check input'))
+    await click('Confirm Viva')
+    await click(one('[data-viva-confirm]'))
+    await click(one('a.review-back'))
+    assert.equal(writes.length, 0)
+    assert.equal(reads.filter(p => p.endsWith('/viva')).length, 1)
+    await click('Publish score')
+    await click(confirmPublish)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].body.decision, decision)
+    assert.equal(writes[0].body.viva_confirmed, true)
+    assert.equal(writes[0].body.private_reason, decision === 'KEEP' ? undefined : 'Synthetic justification')
+  })
+}
+
+test('reversed duplicate pairs use the same highest match and oriented evidence in list and comparison', async t => {
+  const second = [{ from_line: 2, to_line: 2 }]
+  const { reads } = await setup(t, { custom: {
+    [detail + '/source']: { ...source, source_code: 'first\nsecond' },
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [pair,
+      { left_id: pair.right_id, right_id: pair.left_id, percent: 90, left_lines: range, right_lines: second }] }
+  } })
+  await click(link(0))
+  assert.equal(all('[data-compare]').length, 1)
+  assert.match(one('.gb-pair:not(.gb-columns)').textContent, /90%/)
+  await click(one('[data-compare]'))
+  assert.match(one('.gb-heading').textContent, /90%/)
+  assert.match(one('#matched-code .is-matched').textContent, /second/)
+  assert.equal(one('#peer-code .is-matched .line-number').textContent, '1')
+  await click(one('a.review-back'))
+  assert.equal(one('.gb-stats strong').textContent, '1')
+  assert.equal(reads.filter(s => s.endsWith('/source')).length, 2)
 })

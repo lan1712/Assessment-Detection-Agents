@@ -19,14 +19,17 @@ export type SubmissionFilter = {
 export const initialFilter: SubmissionFilter = { code: '', status: '', offset: 0 }
 
 type Props = {
+  evidence?: boolean
+  oral?: boolean
   rows: GradebookRow[]
   base: string
   filter: SubmissionFilter
   setFilter: (next: SubmissionFilter) => void
 }
 
-export function SubmissionList({ rows, base, filter, setFilter }: Props) {
-  const { ui } = useLanguage()
+export function SubmissionList({ evidence, oral, rows, base, filter, setFilter }: Props) {
+  const { ui, language } = useLanguage()
+  const vi = language === 'vi'
   const size = usePhoneLayout() ? 10 : 20
   const container = useRef<HTMLDivElement>(null)
   const { code, status, offset, review } = filter
@@ -51,7 +54,16 @@ export function SubmissionList({ rows, base, filter, setFilter }: Props) {
   }, [review, code, status, offset, start, position, setFilter])
 
   return <div ref={container} className="submission-list">
-    <Panel title={ui('Submissions (') + rows.length + ')'} description={ui('Risk, proposed scores and similarity percentages are simulated.')}>
+    <Panel title={evidence ? (vi ? 'Chọn bài nộp' : 'Select a submission') : ui('Submissions (') + rows.length + ')'} description={ui('Risk and proposed scores are simulated.')}>
+      {!evidence && <div className="gb-tabs">
+        {['', 'PENDING_REVIEW', 'MEET_LECTURER', 'PUBLISHED'].map(key => {
+          const count = key ? rows.filter(r => r.status === key).length : rows.length
+          return count > 0 && <button key={key} type="button" data-filter={key} aria-pressed={status === key}
+            onClick={() => setFilter({ code, status: key, offset: 0 })}>
+            {key ? ui(statusLabel[key as GradebookRow['status']]) : (vi ? 'Tất cả' : 'All submissions')} <span>{count}</span>
+          </button>
+        })}
+      </div>}
       <div className="submission-tools">
         <AssignmentSearch label={ui('Student code')} placeholder={ui('Search by student code')} value={code}
           onChange={value => setFilter({ code: value, status, offset: 0 })} />
@@ -75,19 +87,33 @@ export function SubmissionList({ rows, base, filter, setFilter }: Props) {
           columns={[
             { key: 'student', label: ui('Student code'), render: r => r.student_code },
             { key: 'language', label: ui('Language'), render: r => r.language === 'cpp' ? 'C++' : 'Python' },
-            { key: 'status', label: ui('Status'), render: r => <>{ui(statusLabel[r.status])}{r.blocker_code && <div>{r.blocker_code}</div>}</> },
+            { key: 'status', label: ui('Status'), render: r => <><span className={'gb-badge ' + r.status}>{ui(statusLabel[r.status])}</span>{r.blocker_code && <div>{r.blocker_code}</div>}</> },
+            { key: 'maximum', label: ui('Max observed similarity'), render: r => <Maximum row={r} /> },
             { key: 'risk', label: ui('Risk'), render: r => ui(r.risk ?? (r.reason === 'NO_PEER' ? 'No peer' : '—')) },
-            { key: 'proposed', label: ui('Proposed'), render: r => r.proposed_score ?? '—' },
-            { key: 'review', label: ui('Similarity & Viva'), render: r =>
-              <Link className="text-link" to={base + '&submission=' + r.submission_id}
+            ...(evidence ? [] : [
+              { key: 'proposed', label: ui('Proposed'), render: (r: GradebookRow) => r.proposed_score ?? '—' },
+              { key: 'final', label: ui('Published score'), render: (r: GradebookRow) => r.status === 'PUBLISHED'
+                ? <>{r.final_score ?? '—'}<span className="table-subtext">{ui(publicationLabel(r) ?? '')}</span></> : '—' },
+            ]),
+            { key: 'review', label: '', render: r =>
+              <Link className="text-link" to={base + '&submission=' + r.submission_id + (oral ? '#viva' : '')}
+                onClick={event => {
+                  if (oral && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey)
+                    setFilter({ ...filter, review: { id: r.submission_id, index: start + result.items.indexOf(r) } })
+                }}
                 state={{ fromSubmissions: base, rowIndex: start + result.items.indexOf(r) }}
-                aria-label={ui('Review') + ' ' + r.student_code}>
-                {r.max_similarity !== undefined ? r.max_similarity + '% · ' : ''}{ui('Review')}
+                aria-label={(evidence ? (vi ? 'Mở' : 'Open') : ui('Review')) + ' ' + r.student_code}>
+                {evidence ? (vi ? 'Mở' : 'Open') : ui('Review')}
               </Link> },
-            { key: 'final', label: ui('Published score'), render: r => r.status === 'PUBLISHED'
-              ? <>{r.final_score ?? '—'}<span className="table-subtext">{ui(publicationLabel(r) ?? '')}</span></> : '—' },
+
           ]} />
       </PagedResults>
     </Panel>
   </div>
+}
+
+export function Maximum({ row }: { row: GradebookRow }) {
+  return row.max_similarity === undefined ? '—' : <span className="gb-percent">
+    <meter aria-hidden="true" min={0} max={100} value={row.max_similarity} />{row.max_similarity}%
+  </span>
 }

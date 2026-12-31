@@ -9,10 +9,11 @@ import { ClassModal } from './ClassModal.tsx'
 type Props = {
   rooms: Classroom[]
   current?: string
+  schedule?: boolean
   onSelect: (id: string) => void
 }
 
-export function ClassPicker({ rooms, current, onSelect }: Props) {
+export function ClassPicker({ rooms, current, onSelect, schedule }: Props) {
   const { ui } = useLanguage()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -30,7 +31,11 @@ export function ClassPicker({ rooms, current, onSelect }: Props) {
     <button type="button" className="button button-secondary class-picker" aria-haspopup="dialog"
       aria-label={current === undefined ? ui('Select a class') : ui('Change class')} aria-describedby={label}
       onClick={() => { filter(''); setOpen(true) }}>
-      <span id={label}>{active?.label ?? ui('Select a class')}</span><ClassIcon name="right" />
+      {schedule && <ClassIcon name="folder" />}
+      <span id={label}>{schedule && active
+        ? <>{active.name}<small>ID {active.id.slice(-6)}</small></>
+        : active?.label ?? ui('Select a class')}</span>
+      <ClassIcon name="right" />
     </button>
     {open && <ClassModal title={ui('Select class')} close={() => setOpen(false)}>
       <div className="class-chooser">
