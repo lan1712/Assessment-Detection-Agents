@@ -56,9 +56,11 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
     const key = peerId + ':' + peerRevision
     const found = cache.current.get(key)
     const source = found ?? await api.source(delivery, peerId, signal)
-    if (!signal.aborted && !found) {
-      if (cache.current.size >= 5) cache.current.delete(cache.current.keys().next().value!)
+    if (!signal.aborted) {
+      // Refresh insertion order on hits so stepping through pairs evicts the least recently viewed.
+      cache.current.delete(key)
       cache.current.set(key, source)
+      if (cache.current.size > 5) cache.current.delete(cache.current.keys().next().value!)
     }
     return { id: peerId, revision: peerRevision, source }
   }, [api, delivery, peerId, peerRevision]))

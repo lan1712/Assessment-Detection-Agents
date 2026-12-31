@@ -1229,6 +1229,119 @@ for (const provider of ['GROUP11', undefined]) {
   })
 }
 
+const peerSource = n => base + '/submissions/' + id(1000 + n) + '/source'
+const withPeers = count => ({
+  [detail + '/pairs']: { availability: 'AVAILABLE', pairs: Array.from({ length: count }, (_, i) =>
+    ({ ...pair, right_id: id(1002 + i), percent: 90 - i })) },
+  ...Object.fromEntries(Array.from({ length: count }, (_, i) =>
+    [peerSource(i + 2), { ...source, source_code: 'peer ' + (i + 2) }])),
+})
+
+test('R3 six peers keep the five most recently viewed sources, then clear on leaving review', async t => {
+  const { reads } = await setup(t, { view: 'similarity-viva', custom: withPeers(6) })
+  await click(link(0))
+  for (const n of [2, 3, 4, 5, 6, 2, 7, 2, 3]) {
+    await click(one('[data-compare="' + (n - 2) + '"]'))
+    assert.match(one('#peer-code').textContent, new RegExp('peer ' + n))
+    await click(one('a.review-back'))
+  }
+  const times = path => reads.filter(r => r === path).length
+  assert.equal(times(peerSource(2)), 1)
+  assert.equal(times(peerSource(3)), 2)
+  assert.equal(times(detail + '/pairs'), 1)
+  await click(one('a.review-back'))
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  assert.equal(times(peerSource(2)), 2)
+})
+
+test('R3 stale source cannot overwrite a reversed peer after rapid navigation', async t => {
+  const late = Promise.withResolvers()
+  const second = [{ from_line: 2, to_line: 2 }]
+  const custom = withPeers(3)
+  custom[peerSource(3)] = () => late.promise
+  custom[detail + '/source'] = { ...source, source_code: 'first\nsecond' }
+  custom[detail + '/pairs'].pairs[2] = { ...pair, percent: 88, left_id: id(1004),
+    right_id: id(1001), right_lines: second }
+  const { reads, signals } = await setup(t, { custom })
+  await click(link(0))
+  await click(one('[data-compare="0"]'))
+  await click('Next pair')
+  assert.equal(one('#peer-code'), null)
+  await click('Next pair')
+  assert.ok(signals[reads.indexOf(peerSource(3))].aborted)
+  await act(async () => late.resolve({ ...source, source_code: 'stale' }))
+  assert.match(one('#matched-code .is-matched').textContent, /second/)
+  assert.match(one('#peer-code .is-matched').textContent, /peer 4/)
+  assert.doesNotMatch(text(), /stale/)
+  assert.equal(reads.filter(path => path.endsWith('/pairs')).length, 1)
+})
+
+test('R3 reversed peer with no line data never borrows ranges from the other side', async t => {
+  await setup(t, { view: 'similarity-viva', custom: {
+    [detail + '/pairs']: { availability: 'AVAILABLE', pairs: [
+      { ...pair, left_id: id(1002), right_id: id(1001), right_lines: [] },
+    ] },
+  } })
+  await click(link(0))
+  assert.match(one('.gb-pair:not(.gb-columns)').textContent, /— ↔ 1/)
+  await click(one('[data-compare]'))
+  assert.equal(one('#matched-code .is-matched'), null)
+  assert.ok(one('#peer-code .is-matched'))
+})
+
+for (const [label, override] of [
+  ['denied peer', { [peerSource(2)]: Response.json({ code: 'FORBIDDEN', private_reason: 'PRIVATE' }, { status: 403 }) }],
+  ['out-of-range peer', { [detail + '/pairs']: { availability: 'AVAILABLE',
+    pairs: [{ ...pair, right_lines: [{ from_line: 3, to_line: 3 }] }] } }],
+  ['partial scan', { [detail + '/pairs']: { availability: 'PARTIAL', pairs: [pair] } }],
+  ['incomplete Viva', { [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)],
+    [detail + '/viva']: [question] }],
+]) {
+  test('R3 blocks publication after comparison with ' + label, async t => {
+    const { writes } = await setup(t, { custom: override })
+    await click(link(0))
+    await inspectPair()
+    assert.doesNotMatch(text(), /PRIVATE/)
+    assert.ok(button('Publish score').matches(':disabled'))
+    assert.equal(writes.length, 0)
+  })
+}
+
+for (const decision of ['KEEP', 'ADJUST']) {
+  test('R3 Viva Back preserves draft but only explicit confirmation enables ' + decision, async t => {
+    const { back, writes, reads } = await setup(t, { custom: {
+      [book]: [{ ...apiRow(1), risk: 'high', status: 'MEET_LECTURER' }, apiRow(2)],
+      [detail + '/review']: { ...publication, final_score: decision === 'KEEP' ? 7 : 8 },
+    } })
+    await click(link(0))
+    await inspectPair()
+    if (decision === 'ADJUST') {
+      await change('select[aria-label="Decision"]', decision)
+      await change('input[inputmode="decimal"]', '8')
+      await change('textarea', 'Synthetic justification')
+    }
+    await click('Go to Viva')
+    await click(one('.gb-check input'))
+    await back()
+    assert.ok(button('Publish score').disabled)
+    await click('Go to Viva')
+    assert.equal(one('.gb-check input').checked, false)
+    await click(one('.gb-check input'))
+    await click('Confirm Viva')
+    await click(one('[data-viva-confirm]'))
+    await click(one('a.review-back'))
+    assert.equal(writes.length, 0)
+    assert.equal(reads.filter(p => p.endsWith('/viva')).length, 1)
+    await click('Publish score')
+    await click(confirmPublish)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].body.decision, decision)
+    assert.equal(writes[0].body.viva_confirmed, true)
+    assert.equal(writes[0].body.private_reason, decision === 'KEEP' ? undefined : 'Synthetic justification')
+  })
+}
+
 test('reversed duplicate pairs use the same highest match and oriented evidence in list and comparison', async t => {
   const second = [{ from_line: 2, to_line: 2 }]
   const { reads } = await setup(t, { custom: {

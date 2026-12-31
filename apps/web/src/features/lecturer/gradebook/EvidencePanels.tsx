@@ -7,6 +7,7 @@ import type { PeerMatch } from './reviewModel.ts'
 import { Panel } from '../../../shared/components/Panel.tsx'
 
 function lines(ranges: LineRange[]) {
+  if (!ranges.length) return '—'
   return ranges.map(r => r.from_line === r.to_line ? r.from_line : r.from_line + '–' + r.to_line).join(', ')
 }
 
