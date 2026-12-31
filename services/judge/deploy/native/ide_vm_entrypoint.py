@@ -88,7 +88,7 @@ def main():
     if args.action == "serve":
         import uvicorn
         uvicorn.run(build_app(args), host="127.0.0.1", port=18084, workers=1,
-                    access_log=False, log_level="warning")
+                    lifespan="on", access_log=False, log_level="warning")
     else:
         from execution.ide_run_ledger import IdeRunLedger
         from sandbox.environment_verifier import EnvironmentVerifier

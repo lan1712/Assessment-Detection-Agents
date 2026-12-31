@@ -85,6 +85,50 @@ class TestIdeFenceHTTP(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
+    def test_idle_lifespan_sweeps_stdout_without_request_and_stops(self):
+        import json
+        import time
+        from pathlib import Path
+        from execution.runs import RunStore
+
+        clock = [1000]
+        runner = Runner()
+        store = RunStore(runner=runner, readiness_check=lambda: True,
+                         ledger_directory=self.temp.name,
+                         ledger_clock=lambda: clock[0])
+        payload = row()
+        path = Path(self.temp.name) / (payload["run_id"] + ".json")
+        with patch("api.runs_http.RunStore", return_value=store), \
+                patch("api.runs_http._STDOUT_SWEEP_INTERVAL_SECONDS", 0.02), \
+                patch.object(store, "sweep_expired_stdout",
+                             wraps=store.sweep_expired_stdout) as sweep:
+            with TestClient(app_for(runner, self.temp.name)) as client:
+                self.assertEqual(client.post(BASE, json=payload, headers=HEADERS).status_code, 200)
+                before = json.loads(path.read_text())
+                self.assertIn("output", before["body"])
+                clock[0] += 901
+                deadline = time.monotonic() + 3
+                # Deliberately no HTTP request while waiting for pruning.
+                while time.monotonic() < deadline:
+                    after = json.loads(path.read_text())
+                    if "output" not in after["body"]:
+                        break
+                    time.sleep(0.01)
+                self.assertNotIn("output", after["body"])
+                self.assertEqual(after["digest"], before["digest"])
+                self.assertEqual(after["body"]["box_status"], "RELEASED")
+                self.assertGreaterEqual(sweep.call_count, 1)
+                self.assertEqual(runner.calls, 1)
+            stopped = sweep.call_count
+            time.sleep(0.08)
+            self.assertEqual(sweep.call_count, stopped)
+
+    def test_legacy_http_does_not_start_stdout_sweep(self):
+        with patch("api.runs_http._install_stdout_sweep") as installer:
+            with TestClient(app_for(Runner())):
+                pass
+            installer.assert_not_called()
+
     def test_vm_fixture_gate_blocks_unapproved_payload_without_reservation(self):
         from sandbox.ide_fixture_gate import FixtureGate, fixture_digest
         payload = row()

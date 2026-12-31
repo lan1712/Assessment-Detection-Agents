@@ -1,5 +1,8 @@
 """Opt-in authenticated native IDE run routes."""
+import asyncio
 import json
+import logging
+from contextlib import asynccontextmanager
 from secrets import compare_digest
 
 from fastapi import Request
@@ -13,11 +16,51 @@ from api.http_app import (
 from execution.runs import RunStore
 
 
+_STDOUT_SWEEP_INTERVAL_SECONDS = 15
+_RETENTION_LOGGER = logging.getLogger("judge.retention")
+
+
+def _install_stdout_sweep(app, store):
+    """One task per explicit IDE app lifespan, independent of HTTP traffic."""
+    previous = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(application):
+        async with previous(application) as state:
+            stop = asyncio.Event()
+
+            async def sweep_loop():
+                while not stop.is_set():
+                    try:
+                        await asyncio.wait_for(stop.wait(), timeout=_STDOUT_SWEEP_INTERVAL_SECONDS)
+                        break
+                    except TimeoutError:
+                        pass
+                    try:
+                        await run_in_threadpool(store.sweep_expired_stdout)
+                    except Exception:
+                        # Do not log stdout, record contents, IDs or credentials.
+                        # RunStore blocks fresh admissions until a sweep succeeds.
+                        _RETENTION_LOGGER.error("IDE_STDOUT_SWEEP_FAILED")
+
+            task = asyncio.create_task(sweep_loop())
+            try:
+                yield state
+            finally:
+                stop.set()
+                # Await an ongoing fsync/scan; no detached writer after shutdown.
+                await task
+
+    app.router.lifespan_context = lifespan
+
+
 def install_runs(app, *, api_key, runner, readiness_check, ledger_directory=None,
                  admission=None):
     store = RunStore(runner=runner, readiness_check=readiness_check,
                      ledger_directory=ledger_directory)
     expected = api_key.encode("utf-8")
+    if ledger_directory is not None:
+        _install_stdout_sweep(app, store)
 
     async def handle(request, method, route, run_id=None, *, fence=False):
         request_id = _correlation_request_id(request)

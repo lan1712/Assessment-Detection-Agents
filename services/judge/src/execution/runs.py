@@ -111,6 +111,7 @@ class RunStore:
         self._lock = Lock()
         self._entries = {}
         self._ledger = None
+        self._stdout_sweep_failed = False
         if ledger_directory is not None:
             if not callable(getattr(runner, "run_ide", None)):
                 raise ValueError("IDE ledger requires explicit per-run cleanup evidence")
@@ -131,6 +132,18 @@ class RunStore:
             # a client validation error (HTTP 422). Fail closed.
             raise JudgeTechnicalError("Run ledger unavailable") from None
 
+    def sweep_expired_stdout(self):
+        """Serialize retention with POST, GET, fence and durable completion."""
+        with self._lock:
+            if self._ledger is None:
+                raise ValueError("Explicit IDE ledger required")
+            try:
+                self._ledger_call("sweep_expired_stdout")
+            except Exception:
+                self._stdout_sweep_failed = True
+                raise
+            self._stdout_sweep_failed = False
+
     def submit(self, payload):
         request = (
             validate_run_test(payload)
@@ -150,6 +163,10 @@ class RunStore:
                 if old_digest != digest:
                     return 409, {"error_code": "RUN_ID_CONFLICT"}
                 return status, deepcopy(result)
+            if self._ledger is not None and self._stdout_sweep_failed:
+                # Retention storage failure must not admit new execution.
+                # Existing IDs remain queryable and fenced when durable.
+                return 503, {"error_code": "JUDGE_UNAVAILABLE"}
             processing = {**identity, "status": "PROCESSING"}
             if self._ledger is not None:
                 processing["box_status"] = "BUSY"

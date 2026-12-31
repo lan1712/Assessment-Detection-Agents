@@ -109,7 +109,33 @@ retention policy while stopped, with fail-closed tests covering idle,
 restart, concurrent completion, persistence failure, and no replay.
 Do not treat the current candidate as satisfying a strict physical
 stdout TTL. Review this retention gap before staging activation.
-No runtime source change is included in this documentation update.
+The original VM-tested tree e40b62ab did not contain a periodic sweep.
+
+### TTL follow-up (review candidate)
+
+Explicit IDE HTTP applications now run one retention task during their
+ASGI lifespan, every 15 seconds. The task serializes with ledger
+operations using the RunStore mutex; it prunes only expired terminal
+RUN_CODE stdout using the existing atomic TTL replacement. It does not
+delete reservations, change digest/mode/box binding, release held boxes,
+or periodically prune RUN_TEST results. Existing lazy result TTL stays
+unchanged. The expiry response remains FAILED/RUN_OUTCOME_UNKNOWN with
+the original box_status, rather than a new execution.
+
+On an I/O or validation failure, log only a fixed error marker, block
+new admissions until a successful sweep, and retain the records for
+operator investigation. Running claims are not mutated. Shutdown waits
+for an ongoing sweep. The legacy non-ledger HTTP app has no timer.
+The VM launcher explicitly enables ASGI lifespan.
+
+Expected deletion latency is the 900-second TTL plus time until the
+next 15-second sweep and scan/lock/fsync duration on healthy storage.
+This is bounded periodic scheduling, not a guarantee of exact expiry
+to the second. There is no live task while Judge is stopped; startup
+inventory prunes expired bodies. The policy does not claim physical
+secure erasure, nor deletion from separately authorized evidence.
+Native idle-duration and restart evidence must be attached after the
+follow-up is verified on VM; do not claim it based on this document.
 
 ## VPS cutover prerequisites (separate review)
 

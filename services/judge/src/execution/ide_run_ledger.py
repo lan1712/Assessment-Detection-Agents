@@ -84,7 +84,7 @@ class IdeRunLedger:
             except FileNotFoundError:
                 pass
 
-    def _read(self, run_id):
+    def _read(self, run_id, *, stdout_only=False):
         try:
             fd = os.open(self._path / (run_id + ".json"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         except FileNotFoundError:
@@ -120,7 +120,13 @@ class IdeRunLedger:
                      or body.get("status") != "FAILED"))
                 or (record["digest"] is not None and len(bytes.fromhex(record["digest"])) != 32)):
             raise ValueError("Invalid ledger record")
-        if record["expires_at"] is not None and self._clock() >= record["expires_at"]:
+        # Periodic retention only removes expired RUN_CODE stdout. Other
+        # result bodies retain the existing lazy TTL behavior.
+        expired = (record["expires_at"] is not None
+                   and self._clock() >= record["expires_at"])
+        if expired and (not stdout_only or (
+                record["status"] == 200 and body["status"] == "DONE"
+                and body["mode"] == "RUN_CODE" and "output" in body)):
             record = {**record, "status": 200,
                       "body": unknown_result(run_id, body["mode"], body["box_status"]),
                       "expires_at": None}
@@ -225,6 +231,30 @@ class IdeRunLedger:
             self._write(run_id, {**record, "status": 200, "body": released,
                                  "expires_at": None})
         return released
+
+    def sweep_expired_stdout(self):
+        """Idle-safe periodic expiry; called under the RunStore mutex.
+
+        Do not evict reservations, touch active claims, or alter the lazy TTL
+        behavior for RUN_TEST. _read uses the existing atomic expiry write.
+        """
+        with os.scandir(self._path) as entries:
+            for item in entries:
+                if not item.name.endswith(".json"):
+                    continue
+                run_id = item.name[:-5]
+                if str(UUID(run_id)) != run_id:
+                    raise ValueError("Unexpected ledger record name")
+                if run_id in self._active:
+                    continue
+                if self._read(run_id, stdout_only=True) is None:
+                    raise ValueError("Missing ledger record during retention sweep")
+        # Reconfirm a prior replace if its directory fsync failed.
+        directory = os.open(self._path, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
 
     def _sweep(self):
         now = self._clock()
