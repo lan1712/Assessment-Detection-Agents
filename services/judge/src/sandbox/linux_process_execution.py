@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from sandbox.box_layout import BoxLayout
 from sandbox.isolate_commands import IsolateCommands
 from sandbox.fifo_capture import FifoCapture
 from sandbox.bounded_execution_supervisor import (
@@ -46,9 +47,6 @@ _ENV = {
 }
 
 _META_LIMIT = 16384
-
-_COMMANDS = IsolateCommands(box_id=0)
-
 
 def _cancel(process):
     return cancel_and_reap(
@@ -132,15 +130,16 @@ def read_metadata(path):
             os.close(fd)
 
 
-def run_control(argv):
-    valid = argv == _COMMANDS.cleanup()
+def run_control(argv, *, box_id=0):
+    commands = IsolateCommands(box_id=box_id)
+    valid = argv == commands.cleanup()
 
     if (
         not valid
         and type(argv) is tuple
         and len(argv) == 5
         and all(type(arg) is str for arg in argv)
-        and argv[:3] == _COMMANDS.cleanup()[:3]
+        and argv[:3] == commands.cleanup()[:3]
         and argv[-1] == "--init"
     ):
         valid = bool(re.fullmatch(
@@ -194,17 +193,29 @@ def execute_phase(
     stdin,
     metadata_path,
     capture_directory,
+    box_id=0,
 ):
+    layout = BoxLayout(box_id)
     if type(stdin) is not bytes or len(stdin) > 65536:
         raise LinuxProcessError("Invalid stdin")
 
     metadata_path = Path(metadata_path)
     capture_directory = Path(capture_directory)
 
+    if box_id == 1 and (
+        metadata_path != layout.metadata_path
+        or capture_directory != layout.capture
+    ):
+        raise LinuxProcessError("Box path mismatch")
+    if box_id == 0 and (
+        metadata_path.is_relative_to(BoxLayout(1).runtime)
+        or capture_directory.is_relative_to(BoxLayout(1).runtime)
+    ):
+        raise LinuxProcessError("Box path mismatch")
     if os.path.lexists(metadata_path):
         raise LinuxProcessError("Stale metadata")
 
-    argv = _COMMANDS.execute(
+    argv = IsolateCommands(box_id=box_id).execute(
         language=adapter.language,
         profile_name=profile.name,
         phase=phase,

@@ -1,8 +1,9 @@
-"""Bounded, process-local RUN_CODE review state. No persistence or host fallback."""
+"""Interactive run state; legacy bounded review mode stays the default."""
 import hashlib
 import json
 from copy import deepcopy
 from threading import Lock
+from time import time
 from uuid import UUID
 
 from execution.verdict import JudgeTechnicalError
@@ -97,8 +98,9 @@ def _valid_test_result(result, request):
 
 
 class RunStore:
-    """One process only. Full capacity rejects new IDs; never evicts silently."""
-    def __init__(self, *, runner, readiness_check, capacity=64):
+    """Legacy capacity is total IDs; opt-in IDE capacity is in-flight IDs."""
+    def __init__(self, *, runner, readiness_check, capacity=64,
+                 ledger_directory=None, ledger_clock=time):
         if not callable(getattr(runner, "run_code", None)) or not callable(readiness_check):
             raise ValueError("Explicit interactive runner required")
         if type(capacity) is not int or not 1 <= capacity <= 64:
@@ -108,6 +110,20 @@ class RunStore:
         self._capacity = capacity
         self._lock = Lock()
         self._entries = {}
+        self._ledger = None
+        if ledger_directory is not None:
+            if not callable(getattr(runner, "run_ide", None)):
+                raise ValueError("IDE ledger requires explicit per-run cleanup evidence")
+            from execution.ide_run_ledger import IdeRunLedger
+            self._ledger = IdeRunLedger(ledger_directory, clock=ledger_clock)
+
+    def _ledger_call(self, method, *args):
+        try:
+            return getattr(self._ledger, method)(*args)
+        except Exception:
+            # Invalid/corrupt server state is an infrastructure error, not
+            # a client validation error (HTTP 422). Fail closed.
+            raise JudgeTechnicalError("Run ledger unavailable") from None
 
     def submit(self, payload):
         request = (
@@ -121,26 +137,43 @@ class RunStore:
             request, sort_keys=True, separators=(",", ":"), ensure_ascii=True
         ).encode("ascii")).digest()
         with self._lock:
-            previous = self._entries.get(run_id)
+            previous = (self._ledger_call("lookup", run_id) if self._ledger is not None
+                        else self._entries.get(run_id))
             if previous is not None:
                 old_digest, status, result = previous
                 if old_digest != digest:
                     return 409, {"error_code": "RUN_ID_CONFLICT"}
                 return status, deepcopy(result)
-            if len(self._entries) >= self._capacity:
-                return 503, {"error_code": "JUDGE_UNAVAILABLE"}
-            self._entries[run_id] = (
-                digest, 202, {**identity, "status": "PROCESSING"}
-            )
+            processing = {**identity, "status": "PROCESSING"}
+            if self._ledger is not None:
+                processing["box_status"] = "BUSY"
+                if not self._ledger_call("reserve", run_id, digest, processing, self._capacity):
+                    # No execution admitted; durably seal this ID. Capacity
+                    # rejection is terminal, never a permission to retry POST.
+                    self._ledger_call("fence_missing", run_id, identity["mode"])
+                    return 200, self._ledger_call("lookup", run_id)[2]
+            else:
+                if len(self._entries) >= self._capacity:
+                    return 503, {"error_code": "JUDGE_UNAVAILABLE"}
+                self._entries[run_id] = (digest, 202, processing)
 
         # Only the reserving caller can invoke the sandbox. Never retry a
         # possibly executed request, even when result/cleanup is unavailable.
+        box_status = "UNKNOWN"
         try:
-            method = (
-                self._runner.run_test if request["mode"] == "RUN_TEST"
-                else self._runner.run_code
-            )
-            result = method(request, readiness_check=self._readiness)
+            if self._ledger is not None:
+                result, evidence = self._runner.run_ide(request, readiness_check=self._readiness)
+                if evidence not in ("RELEASED", "QUARANTINED", "UNKNOWN"):
+                    raise JudgeTechnicalError("Invalid box evidence")
+                box_status = evidence
+                if box_status != "RELEASED":
+                    raise JudgeTechnicalError("Box release not verified")
+            else:
+                method = (
+                    self._runner.run_test if request["mode"] == "RUN_TEST"
+                    else self._runner.run_code
+                )
+                result = method(request, readiness_check=self._readiness)
             if type(result) is not dict:
                 raise JudgeTechnicalError("Invalid run result")
             if (
@@ -166,15 +199,49 @@ class RunStore:
         except Exception:
             status, body = 503, {"error_code": "JUDGE_UNAVAILABLE"}
 
+        except BaseException:
+            if self._ledger is not None:
+                with self._lock:
+                    self._ledger.abandon(run_id)
+            raise
+
         with self._lock:
-            self._entries[run_id] = (digest, status, deepcopy(body))
+            if self._ledger is not None:
+                from execution.ide_run_ledger import unknown_result
+                if status != 200:
+                    status, body = 200, unknown_result(run_id, identity["mode"], box_status)
+                else:
+                    body["box_status"] = box_status
+                self._ledger_call("complete", run_id, digest, status, body)
+            else:
+                self._entries[run_id] = (digest, status, deepcopy(body))
         return status, deepcopy(body)
 
     def get(self, run_id):
         canonical_run_id(run_id)
         with self._lock:
-            entry = self._entries.get(run_id)
+            entry = (self._ledger_call("lookup", run_id) if self._ledger is not None
+                     else self._entries.get(run_id))
             if entry is None:
                 return 404, {"error_code": "RUN_NOT_FOUND"}
             _, status, result = entry
             return (200 if status == 202 else status), deepcopy(result)
+
+    def fence_missing(self, run_id, mode):
+        """Reconcile an IDE run without executing or cancelling it.
+
+        The same mutex and durable ledger serialize fence and POST admission.
+        Ordinary GET remains read-only for absent IDs.
+        """
+        canonical_run_id(run_id)
+        if self._ledger is None or mode not in ("RUN_CODE", "RUN_TEST"):
+            raise ValueError("Explicit IDE fence required")
+        with self._lock:
+            entry = self._ledger_call("lookup", run_id)
+            if entry is None:
+                self._ledger_call("fence_missing", run_id, mode)
+                entry = self._ledger_call("lookup", run_id)
+            _, status, body = entry
+            if body["mode"] != mode:
+                return 409, {"error_code": "RUN_ID_CONFLICT"}
+            return (200 if status == 202 else status), deepcopy(body)

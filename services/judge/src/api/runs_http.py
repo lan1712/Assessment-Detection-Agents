@@ -1,4 +1,4 @@
-"""Opt-in authenticated native RUN_CODE routes."""
+"""Opt-in authenticated native IDE run routes."""
 import json
 from secrets import compare_digest
 
@@ -13,11 +13,12 @@ from api.http_app import (
 from execution.runs import RunStore
 
 
-def install_runs(app, *, api_key, runner, readiness_check):
-    store = RunStore(runner=runner, readiness_check=readiness_check)
+def install_runs(app, *, api_key, runner, readiness_check, ledger_directory=None):
+    store = RunStore(runner=runner, readiness_check=readiness_check,
+                     ledger_directory=ledger_directory)
     expected = api_key.encode("utf-8")
 
-    async def handle(request, method, route, run_id=None):
+    async def handle(request, method, route, run_id=None, *, fence=False):
         request_id = _correlation_request_id(request)
         supplied = request.headers.getlist("X-Internal-API-Key")
         try:
@@ -25,7 +26,16 @@ def install_runs(app, *, api_key, runner, readiness_check):
                 status, body = 401, {"error_code": "UNAUTHORIZED"}
             elif method == "POST":
                 payload = await _read_json(request)
-                status, body = await run_in_threadpool(store.submit, payload)
+                if fence:
+                    if type(payload) is not dict or set(payload) != {"mode"}:
+                        raise ValueError("Invalid fence fields")
+                    status, body = await run_in_threadpool(
+                        store.fence_missing, run_id, payload["mode"])
+                    if status == 200:
+                        # Fence reconciles capacity only; GET owns result retrieval.
+                        body = {key: body[key] for key in ("run_id", "mode", "box_status")}
+                else:
+                    status, body = await run_in_threadpool(store.submit, payload)
             else:
                 status, body = await run_in_threadpool(store.get, run_id)
         except BodyTooLargeError:
@@ -52,3 +62,11 @@ def install_runs(app, *, api_key, runner, readiness_check):
     @app.get("/internal/v1/runs/{run_id}")
     async def get_run(run_id: str, request: Request):
         return await handle(request, "GET", "/internal/v1/runs/{run_id}", run_id)
+
+    # Only the explicitly configured private IDE candidate exposes fencing.
+    # Legacy QA/review apps retain the original routes and behavior.
+    if ledger_directory is not None:
+        @app.post("/internal/v1/runs/{run_id}/fence")
+        async def fence_run(run_id: str, request: Request):
+            return await handle(request, "POST", "/internal/v1/runs/{run_id}/fence",
+                                run_id, fence=True)

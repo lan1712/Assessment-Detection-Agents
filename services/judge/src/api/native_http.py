@@ -14,7 +14,10 @@ def create_native_app(
     runner,
     readiness_check,
     enable_runs=False,
+    run_ledger_directory=None,
 ):
+    if run_ledger_directory is not None and enable_runs is not True:
+        raise ValueError("Run ledger requires explicit run feature")
     integration = NativeIntegration(
         contract=contract,
         runner=runner,
@@ -34,6 +37,7 @@ def create_native_app(
         install_runs(
             app, api_key=api_key, runner=runner,
             readiness_check=readiness_check,
+            ledger_directory=run_ledger_directory,
         )
     elif enable_runs is not False:
         raise ValueError("Invalid run feature flag")

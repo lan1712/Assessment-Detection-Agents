@@ -10,6 +10,7 @@ No mock backend, host execution or permissive verifier
 is provided as a fallback.
 """
 
+from sandbox.box_layout import BoxLayout
 from sandbox.linux_operations import NativeLinuxOperations
 from sandbox.linux_runtime_driver import LinuxRuntimeDriver
 from sandbox.runtime_transport import IsolateRuntimeTransport
@@ -23,6 +24,7 @@ class NativeRuntimeFactory:
         guard_factory,
         verifier_factory,
         inode_limit,
+        box_id=0,
     ):
         if not callable(guard_factory):
             raise ValueError(
@@ -42,6 +44,7 @@ class NativeRuntimeFactory:
                 "Explicit positive inode limit required"
             )
 
+        self._layout = BoxLayout(box_id)
         self._guard_factory = guard_factory
         self._verifier_factory = verifier_factory
         self._inode_limit = inode_limit
@@ -50,8 +53,10 @@ class NativeRuntimeFactory:
         guard = self._guard_factory()
         verifier = self._verifier_factory()
 
+        box_kwargs = {"box_id": self._layout.box_id} if self._layout.box_id else {}
         operations = NativeLinuxOperations(
             verifier=verifier,
+            **box_kwargs,
         )
 
         driver = LinuxRuntimeDriver(
