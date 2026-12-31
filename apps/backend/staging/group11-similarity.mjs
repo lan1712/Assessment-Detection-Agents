@@ -59,6 +59,14 @@ export async function advanceSimilarity(env, request = fetch) {
   const response = await request(endpoint+'/'+encodeURIComponent(scan.external_id),{
     headers,redirect:'error',signal:AbortSignal.timeout(12000),
   })
+  if (response.status === 404) {
+    // Give a newly accepted scan five minutes to become visible to GET.
+    await q(`UPDATE scans SET availability='UNAVAILABLE',reason='PROVIDER_ERROR'
+      WHERE batch_id=? AND language='python' AND provider='GROUP11' AND external_id=? AND availability='WAITING'
+        AND NOT EXISTS (SELECT 1 FROM events WHERE resource_id=? AND action='GROUP11_POST_CLAIMED'
+          AND occurred_at>unixepoch()-300)`, batch, scan.external_id, batch).run()
+    return
+  }
   if (!response.ok) throw Error('Similarity GET HTTP '+response.status)
   const result = await response.json()
   if (result.scan_id !== scan.external_id) throw Error('Scan ID mismatch')
@@ -78,8 +86,8 @@ export async function advanceSimilarity(env, request = fetch) {
   })
   if (pair[0].bp !== pair[1].bp) throw Error('Asymmetric provider scores')
   await db.batch([
-    q("INSERT INTO pairs(batch_id,language,left_id,right_id,percent_bp,left_lines,right_lines) VALUES(?,'python',?,?,?,?,?) ON CONFLICT DO NOTHING",
+    q("UPDATE scans SET availability='AVAILABLE' WHERE batch_id=? AND language='python' AND provider='GROUP11' AND external_id=? AND availability='WAITING'",batch,scan.external_id),
+    q("INSERT INTO pairs(batch_id,language,left_id,right_id,percent_bp,left_lines,right_lines) SELECT ?,'python',?,?,?,?,? WHERE changes()=1",
       batch,rows[0].submission_id,rows[1].submission_id,pair[0].bp,JSON.stringify(pair[0].lines),JSON.stringify(pair[1].lines)),
-    q("UPDATE scans SET availability='AVAILABLE' WHERE batch_id=? AND language='python' AND external_id=?",batch,scan.external_id),
   ])
 }

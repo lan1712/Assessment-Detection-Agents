@@ -86,3 +86,25 @@ test('a saved scan ID resumes via GET and exposes the documented provider', asyn
   const schema = Object.values(spec.paths).find(path => path.get?.operationId === 'pairs').get.responses['200'].content['application/json'].schema
   assert.ok(schema.properties.provider.enum.includes(pair.body.provider))
 })
+
+test('GET 404 waits for visibility then settles a missing scan without reposting', async t => {
+  const f = await fixture(t)
+  await f.advance(async () => Response.json({scan_id:'lost'}))
+  let gets = 0
+  const missing = async (url, init) => {
+    assert.ok(url.endsWith('/lost'))
+    assert.equal(init.method ?? 'GET','GET')
+    gets++
+    return new Response(null,{status:404})
+  }
+  f.s.advance(299)
+  await f.advance(missing)
+  assert.equal(f.scan().availability,'WAITING')
+  f.s.advance(1)
+  await f.advance(missing)
+  await f.advance(() => assert.fail('terminal scan contacted provider'))
+  assert.equal(gets,2)
+  assert.equal(f.scan().availability,'UNAVAILABLE')
+  assert.equal(f.scan().reason,'PROVIDER_ERROR')
+  assert.equal(f.scan().external_id,'lost')
+})
