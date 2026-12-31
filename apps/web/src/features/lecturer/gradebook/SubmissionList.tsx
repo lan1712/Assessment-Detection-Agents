@@ -54,7 +54,7 @@ export function SubmissionList({ evidence, oral, rows, base, filter, setFilter }
   }, [review, code, status, offset, start, position, setFilter])
 
   return <div ref={container} className="submission-list">
-    <Panel title={evidence ? (vi ? 'Chọn bài nộp' : 'Select a submission') : ui('Submissions (') + rows.length + ')'} description={ui('Risk, proposed scores and similarity percentages are simulated.')}>
+    <Panel title={evidence ? (vi ? 'Chọn bài nộp' : 'Select a submission') : ui('Submissions (') + rows.length + ')'} description={ui('Risk and proposed scores are simulated.')}>
       {!evidence && <div className="gb-tabs">
         {['', 'PENDING_REVIEW', 'MEET_LECTURER', 'PUBLISHED'].map(key => {
           const count = key ? rows.filter(r => r.status === key).length : rows.length

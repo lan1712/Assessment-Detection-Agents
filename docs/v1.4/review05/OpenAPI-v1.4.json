@@ -1368,6 +1368,9 @@
                         ]
                       },
                       "minItems": 0
+                    },
+                    "ide_queue": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1687,8 +1690,8 @@
                         "status": {
                           "type": "string",
                           "enum": [
-                            "PROCESSING",
-                            "FAILED"
+                            "QUEUED",
+                            "PROCESSING"
                           ]
                         }
                       },
@@ -1738,6 +1741,24 @@
                         "status",
                         "passed",
                         "total"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "FAILED"
+                          ]
+                        },
+                        "error_code": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status"
                       ]
                     }
                   ]
@@ -2281,6 +2302,12 @@
                       "enum": [
                         "NO_PEER",
                         "PROVIDER_ERROR"
+                      ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "GROUP11"
                       ]
                     }
                   },

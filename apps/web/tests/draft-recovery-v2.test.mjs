@@ -966,6 +966,32 @@ for (const scenario of ['delivery denied', 'run missing', 'run scope']) {
   })
 }
 
+test('IDE shows queued, running and output and sends one request on a double click', async t => {
+  solutionDrafts('student', row).save(languages[0], { 0: 'int main() { return 0; }' })
+  let status = { status: 'QUEUED' }
+  const requests = []
+  const api = {
+    myDeliveries: async () => [row],
+    openAssignment: async () => ({ ...problem, ide_queue: true }),
+    mySubmission: async () => { throw new ApiError('', 404, 'NO_SUBMISSION') },
+    tryCode: async (_id, body) => { requests.push(body); return { run_id: 'local-run' } },
+    runStatus: async () => status,
+  }
+  await mount(t, h(Submission, { api, userId: 'student', id: row.id }))
+  const run = button('Run code')
+  await act(async () => { run.click(); run.click() })
+  assert.equal(requests.length, 1)
+  assert.match(text(), /Waiting in the run queue/)
+  assert.ok(run.closest('fieldset').disabled)
+  status = { status: 'PROCESSING' }
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1550)) })
+  assert.match(text(), /Running on Native Judge/)
+  status = { status: 'DONE', output: 'local output\n' }
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 850)) })
+  assert.match(text(), /local output/)
+  assert.ok(!run.closest('fieldset').disabled)
+})
+
 test('P3-02 only student changes on partially edited starter lines can be copied', async t => {
   const config = { language: 'cpp', template: 'Locked header\nSTARTER_PREFIX = ___; // STARTER_SUFFIX\nLocked tail',
     editable_lines: [{ from_line: 2, to_line: 2 }] }

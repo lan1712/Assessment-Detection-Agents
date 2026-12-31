@@ -85,6 +85,11 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
   const comparing = evidenceView && hash === '#compare' && !!match
   const oral = evidenceView && oralView
   const listing = !oral && !comparing
+  const similarityNotice = scan.value?.availability !== 'AVAILABLE'
+    ? ui('Similarity alone does not establish misconduct.')
+    : scan.value.provider === 'GROUP11'
+      ? ui('Source: Group 1.1 Similarity API. These results do not establish misconduct.')
+      : ui('Percentages and highlighted lines are simulated. They do not establish misconduct.')
   const origin = state?.origin ?? (evidenceView ? 'similarity-viva' : 'gradebook')
   function open(screen: 'compare' | 'viva' | 'gradebook', peer = peerId) {
     const grade = screen === 'gradebook'
@@ -143,7 +148,7 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
       <p role="alert">{ui('Invalid comparison')}</p>}
     <div className={evidenceView ? 'gb-review gb-analysis' : 'gb-review'} hidden={!listing}>
       <div className="gb-evidence">
-        <Panel title={vi ? 'Bài nộp tương đồng' : 'Similar submissions'} description={ui('Percentages and highlighted lines are simulated. They do not establish misconduct.')}>
+        <Panel title={vi ? 'Bài nộp tương đồng' : 'Similar submissions'} description={similarityNotice}>
           <div className="gb-stats">
             <span>{vi ? 'Tương đồng cao nhất' : 'Max similarity'} <Maximum row={row} /></span>
             <span>{vi ? 'Cặp đối chiếu' : 'Comparisons'} <strong>{scan.value && scan.value.availability !== 'UNAVAILABLE' && scan.value.availability !== 'WAITING' ? matches.length : '—'}</strong></span>
@@ -196,7 +201,7 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
           : <p role="status">{peer.error || other ? ui('Comparison evidence unavailable.') : ui('Loading comparison…')}</p>}
         </div>
       </div>
-      <p>{ui('Percentages and highlighted lines are simulated. They do not establish misconduct.')}</p>
+      <p>{similarityNotice}</p>
     </>}
     {oral && <div className="gb-split v2-comparison">
       {ownCode}

@@ -1147,6 +1147,26 @@ test('v2 navigation keeps the scope across assessment screens without copying re
   assert.deepEqual(paths(links[2] + '?class=invalid&delivery=' + delivery.id), links)
 })
 
+for (const provider of ['GROUP11', undefined]) {
+  test('similarity provenance in review and comparison: ' + (provider ?? 'simulated'), async t => {
+    const { reads } = await setup(t, { custom: {
+      [detail + '/pairs']: { availability: 'AVAILABLE', provider, pairs: [pair] },
+    } })
+    assert.doesNotMatch(text(), /similarity percentages are simulated/i)
+    assert.equal(reads.some(path => path.endsWith('/pairs')), false)
+    await click(link(0))
+    function checkSource(node) {
+      assert.equal(node.textContent.includes('Source: Group 1.1 Similarity API'), !!provider)
+      assert.equal(node.textContent.includes('highlighted lines are simulated'), !provider)
+      assert.match(node.textContent, /do not establish misconduct/)
+    }
+    checkSource(one('.gb-evidence'))
+    await click(one('[data-compare]'))
+    checkSource(one('.v2-comparison + p'))
+    assert.equal(reads.filter(path => path.endsWith('/pairs')).length, 1)
+  })
+}
+
 test('reversed duplicate pairs use the same highest match and oriented evidence in list and comparison', async t => {
   const second = [{ from_line: 2, to_line: 2 }]
   const { reads } = await setup(t, { custom: {

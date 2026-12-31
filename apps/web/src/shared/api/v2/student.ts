@@ -12,7 +12,8 @@ export function studentResult(data: StudentResult): StudentResult {
 export function runResult(data: RunResult): RunResult {
   if (data?.status === 'FAILED' && typeof data.error_code === 'string')
     return { status: 'FAILED', error_code: data.error_code }
-  if (data?.status === 'FAILED' || data?.status === 'PROCESSING') return { status: data.status }
+  if (data?.status === 'FAILED' || data?.status === 'PROCESSING' || data?.status === 'QUEUED')
+    return { status: data.status }
   if (data?.status !== 'DONE') return invalid()
   const { passed, total, output } = data
   if (typeof output === 'string' && passed === undefined && total === undefined) return { status: 'DONE', output }
@@ -27,6 +28,7 @@ export function studentAssignment(data: StudentAssignment): StudentAssignment {
       !Array.isArray(data.public_tests)) return invalid()
   return {
     title: data.title, statement: data.statement, format: data.format,
+    ...(data.ide_queue === true && { ide_queue: true }),
     languages: data.languages.map(item => {
       if (!['cpp', 'python'].includes(item?.language) || typeof item.template !== 'string' ||
           !Array.isArray(item.editable_lines)) return invalid()

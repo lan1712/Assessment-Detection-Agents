@@ -15,6 +15,7 @@ import {
   iso,
 } from './core.mjs'
 import { startRun, readRun } from './native-run.mjs'
+import { enqueueIdeRun, usesIdeQueue } from './ide-run-queue.mjs'
 import { variant } from './simulation.mjs'
 import { classes, revisions, deliver, asDelivery } from './teaching.mjs'
 import { grade, board } from './grading.mjs'
@@ -120,6 +121,7 @@ async function studentEndpoint(ctx, d) {
       title: d.title,
       statement: d.statement,
       format: d.format,
+      ...(usesIdeQueue(ctx.judge, d) && { ide_queue: true }),
       languages: langs.map((l) => ({ ...l, editable_lines: JSON.parse(l.editable_lines) })),
       public_tests: tests,
     })
@@ -141,6 +143,8 @@ async function studentEndpoint(ctx, d) {
         user.id,
       ),
     )
+    if (run.ide_queued_at != null && (run.state === 'PROCESSING' || run.ide_released_at == null))
+      ctx.judge?.ide?.kick?.()
     return readRun(ctx, run)
   }
   check(d.status === 'OPEN' && now() < d.deadline_at, 'WINDOW_CLOSED', 409)
@@ -170,7 +174,7 @@ async function studentEndpoint(ctx, d) {
       422,
     )
   }
-  if (op.endsWith('/runs')) return startRun(ctx, d)
+  if (op.endsWith('/runs')) return usesIdeQueue(ctx.judge, d) ? enqueueIdeRun(ctx, d) : startRun(ctx, d)
   check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id()
   const insert = q(
