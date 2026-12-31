@@ -38,6 +38,10 @@
 @container (max-width:885px) {
   .gb-review,.gb-split { grid-template-columns:minmax(0,1fr); gap:4px }
 }
+@container (max-width:400px) {
+  .gb-evidence .gb-stats > span { flex-basis:100% }
+  .gb-evidence .gb-stats > span:last-child { grid-template-columns:1fr auto; align-items:center }
+}
 @container (max-width:550px) {
   .gb-pair { grid-template-columns:1fr 1fr; padding:12px 8px }
   .gb-pair > :nth-child(even) { text-align:right; justify-self:end }

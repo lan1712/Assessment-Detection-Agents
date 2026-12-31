@@ -1036,7 +1036,7 @@ test('a late preview is discarded if the lecturer switches deliveries', async t 
 test('gradebook separates maximum from actions and filters without reading evidence', async t => {
   const { reads } = await setup(t)
   const before = reads.length
-  assert.match(one('.submission-list thead').textContent, /Max similarity/i)
+  assert.match(one('.submission-list thead').textContent, /Max observed similarity/i)
   assert.equal(link(0).textContent.trim(), 'Review')
   await click(one('[data-filter="PUBLISHED"]'))
   assert.equal(rows().length, 20)
@@ -1145,6 +1145,68 @@ test('v2 navigation keeps the scope across assessment screens without copying re
   assert.equal(paths(links[2] + entry)[1], links[1] + entry)
   assert.equal(paths(links[0] + '?class=' + room.id)[1], links[1] + '?class=' + room.id)
   assert.deepEqual(paths(links[2] + '?class=invalid&delivery=' + delivery.id), links)
+})
+
+test('observed similarity keeps mixed rows, zero, null and absent values without extra reads', async t => {
+  const missing = apiRow(3)
+  delete missing.max_similarity
+  const { reads, resize } = await setup(t, { custom: { [book]: [
+    { ...apiRow(1), max_similarity: 0 }, { ...apiRow(2), max_similarity: null }, missing,
+    { ...apiRow(4), max_similarity: 42 }, { ...apiRow(5), risk: null, reason: 'NO_PEER', max_similarity: null },
+  ] } })
+  const cells = () => rows().map(row => row.cells[3].querySelector('.cell-value').textContent)
+  assert.deepEqual(cells(), ['0%', '—', '—', '42%', '—'])
+  assert.equal(reads.filter(path => path === book).length, 1)
+  assert.equal(reads.some(path => path.includes('/submissions/')), false)
+  const before = reads.length
+  await resize(true)
+  await change(status, 'PUBLISHED')
+  assert.deepEqual(cells(), ['—', '42%'])
+  assert.equal(reads.length, before)
+})
+
+test('observed similarity rejects malformed values and inconsistent NO_PEER data', async () => {
+  const { gradebookRows } = await vite.ssrLoadModule('/src/shared/api/v2/response.ts')
+  for (const max_similarity of [-1, 101, '0', false, NaN, Infinity]) {
+    assert.throws(() => gradebookRows([{ ...apiRow(1), max_similarity }]), { code: 'INVALID_RESPONSE' })
+  }
+  assert.throws(() => gradebookRows([{ ...apiRow(1), reason: 'NO_PEER', risk: null, max_similarity: 0 }]),
+    { code: 'INVALID_RESPONSE' })
+})
+
+for (const [availability, reason, message] of [
+  ['WAITING', undefined, 'Waiting for the scan.'],
+  ['UNAVAILABLE', 'NO_PEER', 'No other submission in this language.'],
+  ['UNAVAILABLE', 'PROVIDER_ERROR', 'Similarity provider failed.'],
+]) {
+  test('observed similarity detail explains ' + (reason ?? availability), async t => {
+    const { reads } = await setup(t, { custom: {
+      [book]: [{ ...apiRow(1), max_similarity: null, risk: null, reason }],
+      [detail + '/pairs']: { availability, reason, pairs: [] },
+    } })
+    await click(link(0))
+    assert.ok(one('.gb-evidence').textContent.includes(message))
+    assert.equal(one('.gb-evidence .gb-percent'), null)
+    assert.equal(one('[data-compare]'), null)
+    assert.deepEqual(reads.filter(path => path.endsWith('/pairs')), [detail + '/pairs'])
+  })
+}
+
+test('observed similarity PARTIAL keeps the 42% pair and marks both review and comparison', async t => {
+  const { reads, writes } = await setup(t, { custom: {
+    [book]: [1, 2].map(n => ({ ...apiRow(n), max_similarity: 42 })),
+    [detail + '/pairs']: { availability: 'PARTIAL', pairs: [{ ...pair, percent: 42 }] },
+  } })
+  assert.equal(reads.some(path => path.endsWith('/pairs')), false)
+  await click(link(0))
+  assert.match(one('.gb-evidence .gb-stats').textContent, /42% · Partial result/)
+  assert.equal(all('[data-compare]').length, 1)
+  await click(one('[data-compare]'))
+  assert.match(one('.gb-heading').textContent, /42% · Partial result/)
+  await click(one('a.review-back'))
+  assert.deepEqual(reads.filter(path => path.endsWith('/pairs')), [detail + '/pairs'])
+  assert.equal(reads.filter(path => path.endsWith('/source')).length, 2)
+  assert.equal(writes.length, 0)
 })
 
 for (const provider of ['GROUP11', undefined]) {

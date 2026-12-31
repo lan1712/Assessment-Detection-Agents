@@ -1239,6 +1239,8 @@ const translations = {
   "Static analysis": "Phân tích tĩnh",
   "Viva": "Vấn đáp",
   "Risk and proposed scores are simulated.": "Mức rủi ro và điểm đề xuất được mô phỏng.",
+  "Max observed similarity": "Tương đồng cao nhất ghi nhận",
+  "Partial result": "Kết quả một phần",
   "Similarity alone does not establish misconduct.": "Chỉ dựa vào độ tương đồng thì chưa đủ để kết luận vi phạm.",
   "Submissions (": "Bài nộp (",
   "Search by student code": "Tìm theo mã sinh viên",

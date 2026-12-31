@@ -88,7 +88,7 @@ export function SubmissionList({ evidence, oral, rows, base, filter, setFilter }
             { key: 'student', label: ui('Student code'), render: r => r.student_code },
             { key: 'language', label: ui('Language'), render: r => r.language === 'cpp' ? 'C++' : 'Python' },
             { key: 'status', label: ui('Status'), render: r => <><span className={'gb-badge ' + r.status}>{ui(statusLabel[r.status])}</span>{r.blocker_code && <div>{r.blocker_code}</div>}</> },
-            { key: 'maximum', label: vi ? 'Tương đồng cao nhất' : 'Max similarity', render: r => <Maximum row={r} /> },
+            { key: 'maximum', label: ui('Max observed similarity'), render: r => <Maximum row={r} /> },
             { key: 'risk', label: ui('Risk'), render: r => ui(r.risk ?? (r.reason === 'NO_PEER' ? 'No peer' : '—')) },
             ...(evidence ? [] : [
               { key: 'proposed', label: ui('Proposed'), render: (r: GradebookRow) => r.proposed_score ?? '—' },

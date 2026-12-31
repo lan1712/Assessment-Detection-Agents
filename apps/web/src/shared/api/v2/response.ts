@@ -33,7 +33,9 @@ function gradebookRow(row: GradebookRow): GradebookRow {
       !languages.includes(row.language) || !Number.isInteger(row.revision) || row.revision < 0 ||
       typeof row.held !== 'boolean' || (row.can_regrade !== undefined && typeof row.can_regrade !== 'boolean')) return invalid()
   const { submission_id, student_id, student_code, language, revision, held, status, proposed_score,
-    final_score, risk, reason, max_similarity, blocker_code, publication_method } = row
+    final_score, risk, reason, blocker_code, publication_method } = row
+  // Both null and an omitted field mean no observed value. Zero is a measurement.
+  const max_similarity = row.max_similarity ?? undefined
   if ((proposed_score !== undefined && !isScore(proposed_score)) ||
       (risk != null && !['low', 'medium', 'high'].includes(risk)) ||
       (reason !== undefined && !['NO_PEER', 'PROVIDER_ERROR'].includes(reason)) ||

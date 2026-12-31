@@ -85,6 +85,7 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
   const comparing = evidenceView && hash === '#compare' && !!match
   const oral = evidenceView && oralView
   const listing = !oral && !comparing
+  const partialLabel = scan.value?.availability === 'PARTIAL' ? ' · ' + ui('Partial result') : ''
   const similarityNotice = scan.value?.availability !== 'AVAILABLE'
     ? ui('Similarity alone does not establish misconduct.')
     : scan.value.provider === 'GROUP11'
@@ -139,7 +140,7 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
       q.evidence_lines.every(r => validRange(r, lineCount(source.value!))))
   return <div className="gb-detail">
     <div className="gb-heading">
-      <div><h2>{oral ? (vi ? 'Vấn đáp ·' : 'Viva ·') : comparing ? '' : ui('Review ·')} {row.student_code}{comparing && match && <> ↔ {match.peer.student_code} · {match.percent}%</>}</h2>
+      <div><h2>{oral ? (vi ? 'Vấn đáp ·' : 'Viva ·') : comparing ? '' : ui('Review ·')} {row.student_code}{comparing && match && <> ↔ {match.peer.student_code} · {match.percent}%{partialLabel}</>}</h2>
         <span>{ui(statusLabel[row.status])} · {row.language === 'cpp' ? 'C++' : 'Python'} · {ui('Risk')} {ui(row.risk ?? 'Not assessed')}</span>
       </div>
       {evidenceView && !comparing && goGrade}
@@ -150,7 +151,7 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard, evide
       <div className="gb-evidence">
         <Panel title={vi ? 'Bài nộp tương đồng' : 'Similar submissions'} description={similarityNotice}>
           <div className="gb-stats">
-            <span>{vi ? 'Tương đồng cao nhất' : 'Max similarity'} <Maximum row={row} /></span>
+            <span>{ui('Max observed similarity')} <span><Maximum row={row} />{partialLabel}</span></span>
             <span>{vi ? 'Cặp đối chiếu' : 'Comparisons'} <strong>{scan.value && scan.value.availability !== 'UNAVAILABLE' && scan.value.availability !== 'WAITING' ? matches.length : '—'}</strong></span>
           </div>
           {scan.error ? <p role="alert">{ui('Similarity unavailable. Refresh the gradebook.')}</p>
