@@ -13,7 +13,8 @@ from api.http_app import (
 from execution.runs import RunStore
 
 
-def install_runs(app, *, api_key, runner, readiness_check, ledger_directory=None):
+def install_runs(app, *, api_key, runner, readiness_check, ledger_directory=None,
+                 admission=None):
     store = RunStore(runner=runner, readiness_check=readiness_check,
                      ledger_directory=ledger_directory)
     expected = api_key.encode("utf-8")
@@ -34,6 +35,8 @@ def install_runs(app, *, api_key, runner, readiness_check, ledger_directory=None
                     if status == 200:
                         # Fence reconciles capacity only; GET owns result retrieval.
                         body = {key: body[key] for key in ("run_id", "mode", "box_status")}
+                elif admission is not None and admission(payload) is not True:
+                    status, body = 403, {"error_code": "IDE_FIXTURE_NOT_APPROVED"}
                 else:
                     status, body = await run_in_threadpool(store.submit, payload)
             else:

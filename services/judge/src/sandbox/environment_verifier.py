@@ -237,7 +237,7 @@ class EnvironmentVerifier:
             ).read_text().split()
         )
 
-    def _check_environment(self):
+    def _check_environment(self, *, allow_stale_markers=False):
         if (
             os.getuid() != self._uid
             or os.geteuid() != self._uid
@@ -280,7 +280,7 @@ class EnvironmentVerifier:
         if (layout.lifecycle_lock).lstat().st_nlink != 1:
             return False
 
-        if not _absent(layout.state / "quarantine"):
+        if not allow_stale_markers and not _absent(layout.state / "quarantine"):
             return False
 
         return (
@@ -347,6 +347,17 @@ class EnvironmentVerifier:
             return (
                 self.verify_idle() is True
                 and _absent(self._layout.state / "active")
+            )
+        except Exception:
+            return False
+
+    def verify_recovery_clean(self):
+        """Physical checks only, for locked offline recovery; never admission."""
+        try:
+            return (
+                self._check_environment(allow_stale_markers=True) is True
+                and self._check_idle() is True
+                and self._quota.verify_empty() is True
             )
         except Exception:
             return False

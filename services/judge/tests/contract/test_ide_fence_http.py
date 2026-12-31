@@ -55,10 +55,10 @@ class Runner:
         return dict(status="DONE", output="1\n"), self.state
 
 
-def app_for(runner, directory=None):
+def app_for(runner, directory=None, admission=None):
     app = FastAPI()
     install_runs(app, api_key=KEY, runner=runner, readiness_check=lambda: True,
-                 ledger_directory=directory)
+                 ledger_directory=directory, admission=admission)
     return app
 
 
@@ -84,6 +84,22 @@ class TestIdeFenceHTTP(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
+
+    def test_vm_fixture_gate_blocks_unapproved_payload_without_reservation(self):
+        from sandbox.ide_fixture_gate import FixtureGate, fixture_digest
+        payload = row()
+        runner = Runner()
+        gate = FixtureGate([fixture_digest(payload)])
+        with TestClient(app_for(runner, self.temp.name, gate)) as client:
+            changed = {**payload, "source_code": "not approved"}
+            self.assertEqual(client.post(BASE, json=changed, headers=HEADERS).status_code, 403)
+            self.assertEqual(client.get(BASE + "/" + payload["run_id"],
+                                        headers=HEADERS).status_code, 404)
+            self.assertEqual(client.post(BASE, json=payload, headers=HEADERS).status_code, 200)
+            self.assertEqual(client.post(BASE, json=payload, headers=HEADERS).status_code, 200)
+            self.assertEqual(client.post(BASE, json={**payload, "run_id": str(uuid4())},
+                                         headers=HEADERS).status_code, 403)
+        self.assertEqual(runner.calls, 1)
 
     def test_legacy_and_locked_gate_do_not_expose_fence(self):
         payload = row()

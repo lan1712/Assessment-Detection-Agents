@@ -116,6 +116,12 @@ class RunStore:
                 raise ValueError("IDE ledger requires explicit per-run cleanup evidence")
             from execution.ide_run_ledger import IdeRunLedger
             self._ledger = IdeRunLedger(ledger_directory, clock=ledger_clock)
+            restore = getattr(runner, "restore_recovery_holds", None)
+            if callable(getattr(runner, "run_ide_bound", None)):
+                if not callable(restore):
+                    raise ValueError("Bound IDE runner requires recovery holds")
+                held, ambiguous = self._ledger.recovery_holds()
+                restore(held, ambiguous=ambiguous)
 
     def _ledger_call(self, method, *args):
         try:
@@ -160,9 +166,19 @@ class RunStore:
         # Only the reserving caller can invoke the sandbox. Never retry a
         # possibly executed request, even when result/cleanup is unavailable.
         box_status = "UNKNOWN"
+        pending_release = None
         try:
             if self._ledger is not None:
-                result, evidence = self._runner.run_ide(request, readiness_check=self._readiness)
+                bound_runner = getattr(self._runner, "run_ide_bound", None)
+                if callable(bound_runner):
+                    def bind_box(box_id):
+                        with self._lock:
+                            self._ledger_call("bind_box", run_id, identity["mode"], box_id)
+                    result, evidence, pending_release = bound_runner(
+                        request, readiness_check=self._readiness, bind_box=bind_box)
+                else:
+                    # Preserve the existing synthetic/legacy IDE runner adapter.
+                    result, evidence = self._runner.run_ide(request, readiness_check=self._readiness)
                 if evidence not in ("RELEASED", "QUARANTINED", "UNKNOWN"):
                     raise JudgeTechnicalError("Invalid box evidence")
                 box_status = evidence
@@ -212,7 +228,22 @@ class RunStore:
                     status, body = 200, unknown_result(run_id, identity["mode"], box_status)
                 else:
                     body["box_status"] = box_status
-                self._ledger_call("complete", run_id, digest, status, body)
+                if pending_release is not None:
+                    # Serialize GET/fence/POST against publication and the
+                    # verified return to the pool. Never re-use before fsync.
+                    def publish():
+                        self._ledger_call("complete", run_id, digest, status, body)
+                    try:
+                        released = pending_release(publish)
+                    except BaseException:
+                        self._ledger.abandon(run_id)
+                        raise
+                    if released is not True:
+                        status, body = 200, unknown_result(
+                            run_id, identity["mode"], "QUARANTINED")
+                        self._ledger_call("complete", run_id, digest, status, body)
+                else:
+                    self._ledger_call("complete", run_id, digest, status, body)
             else:
                 self._entries[run_id] = (digest, status, deepcopy(body))
         return status, deepcopy(body)

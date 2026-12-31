@@ -38,6 +38,21 @@ class BoxPool:
         self._lock = Lock()
         self._states = dict.fromkeys(range(capacity), "IDLE")
         self._leases = {}
+        self._recovery_restored = False
+
+    def restore_recovery_holds(self, box_ids, *, ambiguous):
+        """Startup only: keep durable unresolved reservations unavailable."""
+        if (type(box_ids) is not frozenset or type(ambiguous) is not bool
+                or any(type(box_id) is not int or box_id not in self._states
+                       for box_id in box_ids)):
+            raise ValueError("Invalid recovery hold inventory")
+        with self._lock:
+            if (self._recovery_restored or self._leases
+                    or any(state != "IDLE" for state in self._states.values())):
+                raise ValueError("Recovery holds require fresh pool")
+            for box_id in self._states if ambiguous else box_ids:
+                self._states[box_id] = "QUARANTINED"
+            self._recovery_restored = True
 
     def _verified_idle(self, box_id):
         try:
@@ -81,14 +96,22 @@ class BoxPool:
             raise ValueError("Invalid or stale box lease")
         return lease.box_id
 
-    def release(self, lease, *, cleanup_confirmed):
-        """Return a box only after confirmed cleanup and a fresh idle check."""
+    def release(self, lease, *, cleanup_confirmed, before_idle=None):
+        """Verify cleanup, publish any required durable outcome, then reuse.
+
+        The trusted callback runs under the pool lock and must not re-enter it.
+        Any callback failure leaves the box quarantined.
+        """
+        if before_idle is not None and not callable(before_idle):
+            raise ValueError("Invalid release callback")
         with self._lock:
             box_id = self._validate_lease(lease)
             self._states[box_id] = "QUARANTINED"
             del self._leases[box_id]
             if cleanup_confirmed is not True or not self._verified_idle(box_id):
                 raise PoolUnavailable("Box cleanup not confirmed")
+            if before_idle is not None:
+                before_idle()
             self._states[box_id] = "IDLE"
 
     def quarantine(self, lease):

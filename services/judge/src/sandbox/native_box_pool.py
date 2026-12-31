@@ -14,6 +14,20 @@ def make_vm_pool_runner(
     *, capacity=1, judge_version, compiler_versions, isolate_version,
     inode_limit=128,
 ):
+    return _make_vm_pool(capacity=capacity, judge_version=judge_version,
+                         compiler_versions=compiler_versions, isolate_version=isolate_version,
+                         inode_limit=inode_limit, restart=False)
+
+
+def make_vm_ide_pool_runner(*, judge_version, compiler_versions, isolate_version):
+    """Compose two slots; caller MUST restore ledger before serving requests."""
+    return _make_vm_pool(capacity=2, judge_version=judge_version,
+                         compiler_versions=compiler_versions, isolate_version=isolate_version,
+                         inode_limit=128, restart=True)
+
+
+def _make_vm_pool(*, capacity, judge_version, compiler_versions, isolate_version,
+                  inode_limit, restart):
     if type(capacity) is not int or capacity not in (1, 2):
         raise ValueError("Unsupported capacity")
     from execution.test_runner import TestRunner
@@ -23,7 +37,7 @@ def make_vm_pool_runner(
     for box_id in range(capacity):
         layout = BoxLayout(box_id)
         verifier = EnvironmentVerifier(box_id=box_id)
-        if verifier.verify_pool_idle() is not True:
+        if not restart and verifier.verify_pool_idle() is not True:
             raise RuntimeError("Native pool preflight failed")
         verifiers.append(verifier)
         factory = NativeRuntimeFactory(
