@@ -262,3 +262,144 @@ technical failure, or failed private Worker connectivity.
 
 No VPC service ID, credential, staging launch command or staging readiness
 claim is provided here because none has been provisioned or verified yet.
+
+## VPS IDE profile follow-up (offline review candidate)
+
+A separate `ide_vps_entrypoint.py` and `VpsIdeEnvironmentVerifier` now
+compose the two IDE slots explicitly; the legacy single-box VPS profile
+and VM launcher are not relaxed. This is source preparation only, not
+approval to provision or activate. The new profile pins the observed
+KVM VPS hostname, UID 999, GID 986, supplementary groups, legacy verified
+Isolate/config hashes and quota UUID. Both slots require the fixed
+subuid/subgid allocation. Startup and environment checks reject active,
+failed, transitioning or uncertain state of the previous Judge,
+QA114 supervisor or private proxy socket. The transient supervisor may
+be absent after authorized closure. These checks supplement, not replace,
+operator-controlled admission freeze, drain, lifecycle ownership and
+prevention of legacy reactivation throughout cutover.
+
+The separate service must use a persistent exclusive IDE ledger, one
+process, loopback port 18084 in its private namespace, a separate key
+and root-controlled approved digest manifest. The same exact synthetic
+payload gate as the VM launcher stays mandatory, including run_id.
+For browser-based tests, Backend must agree how the exact six payloads
+and their run IDs are approved before dispatch. Do not disable the gate
+to accept arbitrary student code. The approved manifest contains digests,
+not credentials or source code. No general staging admission is implied.
+
+Preflight 63A/63A-R1 (11:53 ICT): confirmed VPS identity, hashes, UID/GID,
+subids, quota UUID, box 0 zero bytes/inodes, no sandbox/cgroup/metadata/
+markers and unchanged QA114 InvocationID. Isolate and the existing quota
+helper were root-only mode 0700; judge-runner quota-probe sudo was denied;
+box 1 runtime/helper were absent. These observed locks remain unchanged.
+Do not enable privileged access until FE/Backend confirm QA114 closure
+and the operator has preserved rollback evidence and reviewed provisioning.
+
+VPS runtime readiness, permissions, helper authorization, native execution,
+private proxy/VPC and Worker connectivity remain unverified. The source
+tests are synthetic. A separate reviewed provisioning plan is required;
+no service or credential is created by this patch.
+
+## VPS IDE readiness checklist
+
+The following checks are for the separately approved VPS cutover.
+They must not be used to activate IDE while QA114 is still authorized.
+
+Before provisioning:
+
+- Obtain explicit FE/Backend confirmation of QA114 closure.
+- Freeze admission, drain outstanding work and record the QA114 budget.
+- Confirm box 0 sandbox, cgroup, metadata and lifecycle state are clean.
+- Confirm quota is zero bytes and zero inodes, with accounting and
+  enforcement both ON.
+- Preserve the legacy deployment, service/drop-ins, proxy configuration,
+  permission policy and credential references under root-controlled storage.
+- Stop the legacy Judge and QA114 supervisor through the approved procedure.
+- Stop the legacy private proxy and prevent unintended reactivation.
+
+After separately approved provisioning of both boxes:
+
+1. With admissions closed and no active sandbox, use the explicit
+   VpsIdeEnvironmentVerifier for each box under the judge-runner identity.
+2. Call verify_pool_idle() separately for box 0 and box 1.
+3. Verify both fixed quota helpers independently; require the expected
+   sandbox UID, hard limits, accounting/enforcement ON, and zero usage.
+4. Start the approved IDE launcher with one worker and the persistent
+   IDE ledger. Inspect its own service journal for:
+
+       IDE_BOX_0_STARTUP=READY
+       IDE_BOX_1_STARTUP=READY
+
+5. A HELD or NOT_READY box is not an initial deployment PASS.
+   An interrupted run must be reconciled with the original ledger.
+6. Confirm authenticated readiness from the separate private origin,
+   verify that grading/static endpoints are unavailable, and confirm
+   the service is not exposed on a public listener.
+7. Confirm the Worker connects through IDE_JUDGE_PRIVATE with its
+   separately provisioned IDE_JUDGE_API_KEY.
+8. Admit only the specifically approved synthetic fixtures.
+
+Example offline readiness check after approved provisioning, using the
+actual reviewed candidate directory and Python executable:
+
+    sudo -u judge-runner env \
+        PYTHONDONTWRITEBYTECODE=1 \
+        PYTHONPATH="$APP_ROOT/src" \
+        "$PYTHON" -c '
+    from sandbox.environment_verifier import VpsIdeEnvironmentVerifier
+    results = {}
+    for box_id in (0, 1):
+        results[box_id] = (
+            VpsIdeEnvironmentVerifier(box_id=box_id)
+            .verify_pool_idle() is True
+        )
+        print(f"BOX_{box_id}_READINESS=" +
+              ("PASS" if results[box_id] else "FAIL"))
+    raise SystemExit(0 if all(results.values()) else 1)
+    '
+
+APP_ROOT and PYTHON must refer to the separately verified installed
+candidate and approved virtual environment. Do not copy placeholder
+paths into production or alter the verifier to force readiness.
+
+## VPS IDE rollback checklist
+
+Rollback requires separate coordinated authorization.
+
+- Freeze IDE admissions in Worker.
+- Preserve outstanding run IDs, modes, box bindings and student outcomes.
+- Drain active work or perform controlled recovery on the same ledger.
+- Stop the new IDE service only when safe.
+- Verify both boxes physically clean, with quota counters at zero.
+- Preserve the IDE ledger, including unresolved reservations.
+- Disconnect only the new IDE private origin and credential.
+- Restore verified legacy source, unit/drop-ins, permission policy and
+  proxy wiring from the preserved rollback materials.
+- Do not reset any ledger, reopen an expired QA114 session, restore
+  consumed budget or extend the QA114 deadline without owner approval.
+- Validate the legacy single-box environment and authenticated readiness
+  before accepting authorized legacy traffic.
+
+If cleanup, ownership, quota or ledger consistency is uncertain, keep
+admissions closed and investigate. Never force RELEASED or replay a run.
+
+## VPS profile local regression evidence — Batch 63B / 63B-R1
+
+- VPS source candidate tree:
+  b78f52bc0aaf98c626b831f17f317036d5f0ff50
+- VPS IDE profile: 10/10 tests passed.
+- Legacy VPS profile: 4/4 tests passed.
+- BoxPool: 43/43 tests passed.
+- IDE regression: 68/68 tests passed.
+- Full Judge regression: 923 passed, 10 skipped, 48 subtests passed.
+- Opt-in HTTP contract: 14/14 passed.
+- One existing TestClient deprecation warning.
+
+These are local synthetic/source tests. Native VPS provisioning,
+readiness, execution, VPC connectivity and Cloudflare web E2E have
+not been verified. The exact synthetic fixture/run_id gate still
+requires Backend coordination for the upcoming browser session.
+
+The current approval covers source changes and PR review only.
+QA114 remains active; no merge, deploy, Isolate unlock, sudoers or
+permission changes are authorized by this approval.

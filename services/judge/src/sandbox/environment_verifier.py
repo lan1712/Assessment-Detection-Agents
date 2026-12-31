@@ -396,3 +396,53 @@ class VpsEnvironmentVerifier(EnvironmentVerifier):
     _config_hash = "f48acc334499c011569bc637cb6ac30f4d692f87ec7ae6369273f1a9e6cf4ca5"
     _uuid = "f612d724-9454-4aab-be73-c48db4f9e3d7"
     _mount_flags = EnvironmentVerifier._mount_flags | {"usrquota"}
+
+
+def vps_ide_cutover_confirmed():
+    """Fail closed until the old service, supervisor and proxy are stopped."""
+    try:
+        for unit in ("judge-native.service",
+                     "judge-qa114-supervisor-7P46zBr3.service",
+                     "judge-private-proxy.socket"):
+            result = subprocess.run(
+                ["/usr/bin/systemctl", "show", unit,
+                 "-p", "LoadState", "-p", "ActiveState"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, timeout=5, check=False,
+                env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
+                cwd="/", close_fds=True,
+            )
+            if result.stderr or len(result.stdout) > 1024:
+                return False
+            fields = dict(line.split("=", 1) for line in
+                          result.stdout.decode("ascii").splitlines())
+            if fields.get("ActiveState") != "inactive":
+                return False
+            if fields.get("LoadState") == "loaded" and result.returncode == 0:
+                continue
+            # The session-scoped transient supervisor may disappear after stop.
+            if (unit == "judge-qa114-supervisor-7P46zBr3.service"
+                    and fields.get("LoadState") == "not-found"
+                    and result.returncode in (0, 1)):
+                continue
+            return False
+        return True
+    except Exception:
+        return False
+
+
+class VpsIdeEnvironmentVerifier(VpsEnvironmentVerifier):
+    """Explicit two-box IDE profile; legacy VPS verifier remains single-box."""
+
+    _supports_box1 = True
+
+    def _check_environment(self, *, allow_stale_markers=False):
+        return (
+            os.uname().nodename == "vpsre-4554655633"
+            and _command("/usr/bin/systemd-detect-virt").strip() == "kvm"
+            and vps_ide_cutover_confirmed() is True
+            and self._check_subids() is True
+            and super()._check_environment(
+                allow_stale_markers=allow_stale_markers
+            ) is True
+        )
