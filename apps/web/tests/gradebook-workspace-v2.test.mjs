@@ -180,17 +180,18 @@ test('a changed preview never closes an assignment', async t => {
   assert.equal(writes.length, 0)
 })
 
-test('details load evidence only on demand and validate the selected peer', async t => {
+test('details load evidence only on demand and restore the sole peer automatically', async t => {
   const { reads, data } = await setup(t)
   data[book][0].risk = 'high'
   data[book][0].status = 'MEET_LECTURER'
   await click('Refresh gradebook')
   assert.ok(!reads.some(r => /source|pairs|viva/.test(r)))
   await click(link(0))
-  assert.deepEqual(reads.slice(-3), [detail + '/source', detail + '/pairs', detail + '/viva'])
-  assert.ok(button('Publish score').disabled)
-  await change('select[aria-label="Compare with"]', '0')
-  assert.equal(reads.at(-1), base + '/submissions/' + id(1002) + '/source')
+  const peerSource = base + '/submissions/' + id(1002) + '/source'
+  assert.deepEqual(reads.slice(-4).sort(), [detail + '/source', detail + '/pairs', detail + '/viva', peerSource].sort())
+  assert.equal(one('select[aria-label="Compare with"]').value, '0')
+  assert.ok(one('#matched-code .is-matched'))
+  assert.ok(one('#peer-code .is-matched'))
   assert.ok(button('Publish score').disabled)
   await click(one('input[type=checkbox]'))
   assert.ok(!button('Publish score').disabled)
