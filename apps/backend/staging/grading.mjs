@@ -1,3 +1,4 @@
+import { importQaReport, reports } from './group11-qa-reports.mjs'
 import { advanceSimilarity } from './group11-similarity.mjs'
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
 import { dispatchGrade, reserveGrades } from './native-grade.mjs'
@@ -79,7 +80,7 @@ export async function tick(db, judge) {
   for (const d of due) await grade(ctx, d, true)
   await dispatchGrade(ctx, judge)
   const pending = await ctx.all(
-    "SELECT b.* FROM batches b WHERE b.id<>? AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
+    "SELECT b.* FROM batches b WHERE b.id<>? AND NOT EXISTS(SELECT 1 FROM scans sc WHERE sc.batch_id=b.id AND sc.provider='GROUP11') AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
     judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
@@ -97,6 +98,12 @@ export async function tick(db, judge) {
  (SELECT 1 FROM submissions s WHERE s.delivery_id=deliveries.id AND NOT EXISTS(SELECT 1 FROM current_publications p WHERE p.submission_id=s.id))`,
     )
     .run()
+  if (judge?.group11QaReports === 'max-subarray-v1' && judge.group11Key) {
+    for (const report of reports) {
+      try { await importQaReport(db, judge.group11Key, report) }
+      catch (err) { console.error('GROUP11_QA_IMPORT_FAILED',report.scan,err.message) }
+    }
+  }
   if (judge?.group11Batch && judge.group11Key) {
     try {
       await advanceSimilarity({DB: db, GROUP11_SYNTHETIC_BATCH: judge.group11Batch, GROUP11_SIMILARITY_KEY: judge.group11Key})

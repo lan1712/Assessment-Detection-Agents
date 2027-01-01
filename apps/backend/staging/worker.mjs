@@ -104,7 +104,7 @@ async function handle(req,db,geminiConfig,handleV2,judge) {
   return fail(501,'STAGING_AUTH_ONLY','Use the staging v2 workspace.')
 }
 
-const nativeJudge = env => ({group11Batch:env.GROUP11_SYNTHETIC_BATCH,group11Key:env.GROUP11_SIMILARITY_KEY,
+const nativeJudge = env => ({group11QaReports:env.GROUP11_QA_REPORTS,group11Batch:env.GROUP11_SYNTHETIC_BATCH,group11Key:env.GROUP11_SIMILARITY_KEY,
   service:env.JUDGE_PRIVATE,key:env.JUDGE_API_KEY,
   runTestSession:env.QA114_RUN_TEST_SESSION,runTestKey:env.JUDGE_QA114_RUN_TEST_KEY,
   ide: env.IDE_JUDGE_PRIVATE && env.IDE_JUDGE_PRIVATE !== env.JUDGE_PRIVATE &&

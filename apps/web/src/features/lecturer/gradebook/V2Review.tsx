@@ -38,8 +38,9 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
   const scan = useList(useCallback((signal: AbortSignal) => api.pairs(delivery, sid, signal), [api, delivery, sid]))
   const viva = useList(useCallback((signal: AbortSignal) => high ? api.viva(delivery, sid, signal)
     : Promise.resolve([]), [api, delivery, sid, high]))
-  const [index, select] = useState(-1)
+  const [selected, select] = useState(-1)
   const pairs = scan.value?.pairs ?? []
+  const index = pairs.length === 1 ? 0 : selected
   const matches = pairs.map(pair => comparison(row, pair, rows))
   const match = matches[index]
   const peerId = match?.peer.submission_id
