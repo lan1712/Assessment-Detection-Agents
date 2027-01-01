@@ -1,3 +1,4 @@
+import { runKadaneVivaQa } from './kadane-viva-job.mjs'
 import {api} from './api.mjs'
 import {tick} from './grading.mjs'
 import {error} from './core.mjs'
@@ -117,7 +118,11 @@ const nativeJudge = env => ({group11QaReports:env.GROUP11_QA_REPORTS,group11Batc
 export function createWorker(handleV2 = api) { return {
   async scheduled(controller,env){
     const judge = nativeJudge(env)
-    await Promise.all([tick(env.DB,judge), judge.ide && drainIdeQueue(env.DB,judge.ide,{sweep:true})])
+    await Promise.all([
+      tick(env.DB, judge),
+      env.GEMINI_VIVA_KADANE_QA === '1' && runKadaneVivaQa(env.DB, env.GEMINI_REGIONAL),
+      judge.ide && drainIdeQueue(env.DB, judge.ide, {sweep:true}),
+    ])
   },
   async fetch(request,env,execution) {
     const path = new URL(request.url).pathname

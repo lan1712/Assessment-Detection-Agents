@@ -36,8 +36,9 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
   const high = row.risk === 'high' || row.status === 'MEET_LECTURER'
   const source = useList(useCallback((signal: AbortSignal) => api.source(delivery, sid, signal), [api, delivery, sid]))
   const scan = useList(useCallback((signal: AbortSignal) => api.pairs(delivery, sid, signal), [api, delivery, sid]))
-  const viva = useList(useCallback((signal: AbortSignal) => high ? api.viva(delivery, sid, signal)
-    : Promise.resolve([]), [api, delivery, sid, high]))
+  const hasViva = high || row.gemini_qa_viva === true
+  const viva = useList(useCallback((signal: AbortSignal) => hasViva ? api.viva(delivery, sid, signal)
+    : Promise.resolve([]), [api, delivery, sid, hasViva]))
   const [selected, select] = useState(-1)
   const pairs = scan.value?.pairs ?? []
   const index = pairs.length === 1 ? 0 : selected
@@ -90,7 +91,8 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
         : <p role="status">{peer.error || other ? ui('Comparison evidence unavailable.') : ui('Loading comparison…')}</p>)}
     </div>
     <Panel title={ui('Viva questions')} description={ui('Lecturer only · Sample questions and expected answers for the oral review.')}>
-      {!high ? <p>{row.risk || row.reason === 'NO_PEER' ? ui('Viva is not required.') : ui('Waiting for risk assessment.')}</p>
+      {row.gemini_qa_viva && <p>{ui('Gemini QA · Review these questions and answers before using them.')}</p>}
+      {!hasViva ? <p>{row.risk || row.reason === 'NO_PEER' ? ui('Viva is not required.') : ui('Waiting for risk assessment.')}</p>
         : viva.error ? <p role="alert">{ui('Viva evidence is incomplete or unavailable. Refresh the gradebook.')}</p>
         : !viva.value ? <p role="status">{ui('Loading questions…')}</p>
         : viva.value.map((q, i) => <div key={i} className="v2-question">

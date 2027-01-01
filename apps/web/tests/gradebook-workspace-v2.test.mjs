@@ -1022,3 +1022,24 @@ test('a late preview is discarded if the lecturer switches deliveries', async t 
   assert.ok(!dialog())
   assert.equal(writes.length, 0)
 })
+
+test('a reopened Kadane QA review shows all stored Viva questions without assessed risk', async t => {
+  const questions = [[5,7], [6,6], [4,7]].map(([from_line,to_line],i) => ({
+    question: 'Kadane question ' + i, expected_answer: 'Reviewed answer ' + i, evidence_lines: [{ from_line,to_line }],
+  }))
+  const { reads, writes } = await setup(t, { view: 'similarity-viva', frozen: true,
+    query: entry + '&submission=' + id(1001), custom: {
+      [book]: [{...apiRow(1), status:'GRADING', risk: null, proposed_score: undefined, gemini_qa_viva: true}, apiRow(2)],
+      [detail + '/viva']: questions,
+    } })
+  assert.ok(reads.includes(detail + '/viva'))
+  assert.match(text(),/Gemini QA/)
+  const items=all('.v2-question')
+  assert.equal(items.length,3)
+  for (const [i,lines] of ['5–7','6','4–7'].entries()) {
+    assert.match(items[i].textContent,new RegExp('Kadane question '+i))
+    assert.match(items[i].textContent,new RegExp('Reviewed answer '+i))
+    assert.match(items[i].textContent,new RegExp('Source lines: '+lines))
+  }
+  assert.equal(writes.length,0)
+})

@@ -4,10 +4,21 @@
   },
   "name": "codentity-gemini-staging",
   "preview_urls": false,
-  "compatibility_date": "2026-01-01",
+  "compatibility_date": "2026-12-31",
   "main": "./regional-worker.mjs",
   "workers_dev": false,
   "compatibility_flags": [
     "fetch_redirect_error"
+  ],
+  "vars": {
+    "GEMINI_VIVA_PROJECT": "238495606528",
+    "GEMINI_VIVA_KEY_ID": "22df4ca4-8848-439e-81ea-f3c78066f80c"
+  },
+  "federated_credentials": [
+    {
+      "provider": "gcp",
+      "binding": "GEMINI_VIVA_GCP",
+      "workload_identity_provider": "projects/238495606528/locations/global/workloadIdentityPools/codentity-viva-stg/providers/cloudflare"
+    }
   ]
 }

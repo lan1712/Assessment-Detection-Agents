@@ -2091,6 +2091,10 @@
                           "PUBLISHED"
                         ]
                       },
+                      "gemini_qa_viva": {
+                        "type": "boolean",
+                        "description": "An existing Gemini Viva QA report is available to the owning lecturer."
+                      },
                       "proposed_score": {
                         "type": "number",
                         "minimum": 0,
