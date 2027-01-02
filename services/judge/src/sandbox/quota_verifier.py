@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from sandbox.box_layout import BoxLayout
 from sandbox.quota_evidence import QuotaEvidence
 
 
@@ -10,17 +11,23 @@ class QuotaVerifier:
         self,
         *,
         reader: Callable[[], QuotaEvidence],
+        box_id=0,
     ) -> None:
         if not callable(reader):
             raise TypeError("Quota reader must be callable")
 
         self._reader = reader
+        self._sandbox_uid = BoxLayout(box_id).sandbox_uid
 
     def _read(self) -> QuotaEvidence | None:
         try:
             result = self._reader()
 
-            if type(result) is not QuotaEvidence:
+            if (
+                type(result) is not QuotaEvidence
+                or type(result.sandbox_uid) is not int
+                or result.sandbox_uid != self._sandbox_uid
+            ):
                 return None
 
             values = (

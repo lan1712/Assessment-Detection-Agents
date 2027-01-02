@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Protocol
 
+from sandbox.box_layout import BoxLayout
 from sandbox.isolate_commands import IsolateCommands
 
 from sandbox.linux_process_execution import (
@@ -72,6 +73,7 @@ class NativeLinuxOperations:
         self,
         *,
         verifier: NativeEnvironmentVerifier,
+        box_id=0,
     ):
         required = (
             "verify_environment",
@@ -89,8 +91,14 @@ class NativeLinuxOperations:
                 "Trusted environment verifier required"
             )
 
+        self._layout = BoxLayout(box_id)
+        verifier_id = getattr(verifier, "box_id", None)
+        if box_id != 0 or type(verifier_id) is int:
+            if type(verifier_id) is not int or verifier_id != box_id:
+                raise ValueError("Verifier box mismatch")
         self._verifier = verifier
-        self._commands = IsolateCommands(box_id=0)
+        self._commands = IsolateCommands(box_id=box_id)
+        self._box_kwargs = {"box_id": box_id} if box_id else {}
         self._state = "NEW"
 
         self._limits = None
@@ -124,7 +132,7 @@ class NativeLinuxOperations:
             self._verifier.verify_idle()
         )
 
-        verify_absent(METADATA_PATH)
+        verify_absent(self._layout.metadata_path)
 
         self._state = "IDLE"
 
@@ -139,7 +147,8 @@ class NativeLinuxOperations:
             self._commands.init(
                 disk_kib=limits.disk_kib,
                 inode_limit=inode_limit,
-            )
+            ),
+            **self._box_kwargs,
         )
 
         self._confirmed(
@@ -147,12 +156,12 @@ class NativeLinuxOperations:
         )
 
         verify_directory(
-            BOX_DIRECTORY,
+            self._layout.box_directory,
             uid=os.geteuid(),
             mode=0o700,
         )
 
-        verify_empty_cgroup(CGROUP_DIRECTORY)
+        verify_empty_cgroup(self._layout.cgroup)
 
         self._limits = limits
         self._inode_limit = inode_limit
@@ -205,7 +214,7 @@ class NativeLinuxOperations:
             source.decode("utf-8")
 
             stage_file(
-                BOX_DIRECTORY,
+                self._layout.box_directory,
                 adapter.source_name,
                 source,
                 executable=False,
@@ -220,7 +229,7 @@ class NativeLinuxOperations:
             and adapter.language == "cpp"
         ):
             stage_file(
-                BOX_DIRECTORY,
+                self._layout.box_directory,
                 adapter.artifact_name,
                 artifact,
                 executable=True,
@@ -292,8 +301,9 @@ class NativeLinuxOperations:
             profile=profile,
             phase=phase,
             stdin=stdin,
-            metadata_path=METADATA_PATH,
-            capture_directory=CAPTURE_DIRECTORY,
+            metadata_path=self._layout.metadata_path,
+            capture_directory=self._layout.capture,
+            **self._box_kwargs,
         )
 
         self._state = "EXECUTED"
@@ -305,10 +315,10 @@ class NativeLinuxOperations:
 
         self._state = "CHECKING_CGROUP"
 
-        verify_empty_cgroup(CGROUP_DIRECTORY)
+        verify_empty_cgroup(self._layout.cgroup)
 
         verify_directory(
-            BOX_DIRECTORY,
+            self._layout.box_directory,
             uid=os.geteuid(),
             mode=0o700,
         )
@@ -330,7 +340,7 @@ class NativeLinuxOperations:
             )
 
         return read_artifact(
-            BOX_DIRECTORY / adapter.artifact_name,
+            self._layout.box_directory / adapter.artifact_name,
             maximum_bytes=maximum_bytes,
             expected_uid=os.geteuid(),
         )
@@ -341,12 +351,13 @@ class NativeLinuxOperations:
         self._state = "CLEANING"
 
         run_control(
-            self._commands.cleanup()
+            self._commands.cleanup(),
+            **self._box_kwargs,
         )
 
-        read_metadata(METADATA_PATH)
+        read_metadata(self._layout.metadata_path)
 
-        os.unlink(METADATA_PATH)
+        os.unlink(self._layout.metadata_path)
 
         self._state = "CLEANED"
 
@@ -359,7 +370,7 @@ class NativeLinuxOperations:
             self._verifier.verify_clean()
         )
 
-        verify_absent(METADATA_PATH)
+        verify_absent(self._layout.metadata_path)
 
         self._limits = None
         self._inode_limit = None

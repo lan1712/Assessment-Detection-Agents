@@ -7,7 +7,12 @@
 #include <linux/dqblk_xfs.h>
 
 #define DEVICE "/dev/loop0"
+#ifndef SANDBOX_UID
 #define SANDBOX_UID 165536
+#endif
+#if SANDBOX_UID != 165536 && SANDBOX_UID != 165537
+#error Unsupported sandbox UID
+#endif
 
 static int query(
     const char *name,

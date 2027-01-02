@@ -2,6 +2,8 @@
 
 import subprocess
 
+from sandbox.box_layout import BoxLayout
+
 from sandbox.quota_evidence import (
     QuotaEvidence,
     QuotaEvidenceError,
@@ -17,10 +19,12 @@ _COMMAND = (
 )
 
 
-def read_quota_evidence() -> QuotaEvidence:
+def read_quota_evidence(*, box_id=0) -> QuotaEvidence:
+    layout = BoxLayout(box_id)
+    command = _COMMAND[:-1] + (layout.quota_helper,)
     try:
         result = subprocess.run(
-            _COMMAND,
+            command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -50,4 +54,6 @@ def read_quota_evidence() -> QuotaEvidence:
             "Unexpected quota diagnostic"
         )
 
-    return parse_quota_evidence(result.stdout)
+    if box_id == 0:
+        return parse_quota_evidence(result.stdout)
+    return parse_quota_evidence(result.stdout, box_id=box_id)

@@ -41,8 +41,8 @@ class IsolateCommands:
     box_id: int
 
     def __post_init__(self):
-        # MVP currently supports one dedicated box.
-        if type(self.box_id) is not int or self.box_id != 0:
+        # Only the two explicitly supported slots are accepted.
+        if type(self.box_id) is not int or self.box_id not in (0, 1):
             raise ValueError("Unsupported box ID")
 
     def _base(self) -> tuple[str, ...]:

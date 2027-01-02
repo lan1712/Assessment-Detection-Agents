@@ -7,6 +7,7 @@ from pathlib import Path
 import stat
 import subprocess
 
+from sandbox.box_layout import BoxLayout
 from sandbox.quota_reader import read_quota_evidence
 from sandbox.quota_verifier import QuotaVerifier
 
@@ -121,11 +122,42 @@ class EnvironmentVerifier:
     _uuid = QUOTA_UUID
     _mount_flags = frozenset({"rw", "nosuid", "nodev"})
 
-    def __init__(self, *, quota=None):
-        self._quota = (
-            QuotaVerifier(reader=read_quota_evidence)
-            if quota is None else quota
-        )
+    _supports_box1 = True
+
+    def __init__(self, *, quota=None, box_id=0):
+        self._layout = BoxLayout(box_id)
+        if box_id == 1 and not self._supports_box1:
+            raise ValueError("Profile does not support box 1")
+        if quota is None:
+            reader = (
+                read_quota_evidence if box_id == 0
+                else lambda: read_quota_evidence(box_id=1)
+            )
+            quota = QuotaVerifier(reader=reader, box_id=box_id)
+        self._quota = quota
+
+    @property
+    def box_id(self):
+        return self._layout.box_id
+
+    def _check_subids(self):
+        # Box 1 is approved only on the dedicated VM with this allocation.
+        for path in (Path("/etc/subuid"), Path("/etc/subgid")):
+            info = path.lstat()
+            if (
+                not _trusted_ancestors(path)
+                or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != 0
+                or info.st_mode & 0o022
+            ):
+                return False
+            entries = [
+                line for line in path.read_text().splitlines()
+                if line.startswith("isolate:")
+            ]
+            if entries != ["isolate:165536:65536"]:
+                return False
+        return True
 
     def _check_mount(self):
         data = json.loads(_command(
@@ -205,7 +237,7 @@ class EnvironmentVerifier:
             ).read_text().split()
         )
 
-    def _check_environment(self):
+    def _check_environment(self, *, allow_stale_markers=False):
         if (
             os.getuid() != self._uid
             or os.geteuid() != self._uid
@@ -215,18 +247,20 @@ class EnvironmentVerifier:
         ):
             return False
 
+        layout = self._layout
         paths = (
             (BOX_ROOT, stat.S_IFDIR, 0, 0, 0o755),
             (RUNTIME, stat.S_IFDIR, 0, 986, 0o750),
-            (STATE, stat.S_IFDIR, self._uid, 986, 0o700),
-            (METADATA, stat.S_IFDIR, self._uid, 986, 0o700),
-            (CAPTURE, stat.S_IFDIR, 0, 986, 0o751),
+            (layout.runtime, stat.S_IFDIR, 0, 986, 0o750),
+            (layout.state, stat.S_IFDIR, self._uid, 986, 0o700),
+            (layout.metadata, stat.S_IFDIR, self._uid, 986, 0o700),
+            (layout.capture, stat.S_IFDIR, 0, 986, 0o751),
             (
-                CAPTURE / "stderr.fifo",
-                stat.S_IFIFO, self._uid, 165536, 0o620,
+                layout.fifo,
+                stat.S_IFIFO, self._uid, layout.sandbox_gid, 0o620,
             ),
             (
-                RUNTIME / "lifecycle.lock",
+                layout.lifecycle_lock,
                 stat.S_IFREG, 0, 986, 0o660,
             ),
             (LOCK_ROOT, stat.S_IFDIR, 0, 0, 0o755),
@@ -240,30 +274,31 @@ class EnvironmentVerifier:
         if not all(_matches(*item) for item in paths):
             return False
 
-        if (CAPTURE / "stderr.fifo").lstat().st_nlink != 1:
+        if (layout.fifo).lstat().st_nlink != 1:
             return False
 
-        if (RUNTIME / "lifecycle.lock").lstat().st_nlink != 1:
+        if (layout.lifecycle_lock).lstat().st_nlink != 1:
             return False
 
-        if not _absent(STATE / "quarantine"):
+        if not allow_stale_markers and not _absent(layout.state / "quarantine"):
             return False
 
         return (
             _sha256(ISOLATE) == self._iso_hash
             and _sha256(CONFIG) == self._config_hash
+            and (self.box_id == 0 or self._check_subids())
             and self._check_mount()
             and self._check_service()
         )
 
     def _check_idle(self):
-        if not _absent(BOX) or not _absent(CG_BOX):
+        if not _absent(self._layout.box) or not _absent(self._layout.cgroup):
             return False
 
-        if any(METADATA.iterdir()):
+        if any(self._layout.metadata.iterdir()):
             return False
 
-        lock = LOCK_ROOT / "0"
+        lock = self._layout.isolate_lock
 
         if _absent(lock):
             return True
@@ -275,14 +310,14 @@ class EnvironmentVerifier:
         )
 
     def _check_initialized(self):
-        lock = LOCK_ROOT / "0"
+        lock = self._layout.isolate_lock
 
         return (
             _matches(
-                BOX / "box",
+                self._layout.box_directory,
                 stat.S_IFDIR, self._uid, 986, 0o700,
             )
-            and stat.S_ISDIR(CG_BOX.lstat().st_mode)
+            and stat.S_ISDIR(self._layout.cgroup.lstat().st_mode)
             and _matches(
                 lock, stat.S_IFREG, 0, 0, 0o644
             )
@@ -300,6 +335,27 @@ class EnvironmentVerifier:
         try:
             return (
                 self.verify_environment() is True
+                and self._check_idle() is True
+                and self._quota.verify_empty() is True
+            )
+        except Exception:
+            return False
+
+    def verify_pool_idle(self):
+        """Idle outside a lease; unlike phase readiness, active is forbidden."""
+        try:
+            return (
+                self.verify_idle() is True
+                and _absent(self._layout.state / "active")
+            )
+        except Exception:
+            return False
+
+    def verify_recovery_clean(self):
+        """Physical checks only, for locked offline recovery; never admission."""
+        try:
+            return (
+                self._check_environment(allow_stale_markers=True) is True
                 and self._check_idle() is True
                 and self._quota.verify_empty() is True
             )
@@ -334,8 +390,59 @@ class EnvironmentVerifier:
 class VpsEnvironmentVerifier(EnvironmentVerifier):
     """Explicit #108 deployment only. Never infer this profile from the host."""
 
+    _supports_box1 = False
     _uid = 999
     _iso_hash = "aae753cd39022fb67eaf409eaa19456a9c865e75ceb2442ffdae01d9fc42e52a"
     _config_hash = "f48acc334499c011569bc637cb6ac30f4d692f87ec7ae6369273f1a9e6cf4ca5"
     _uuid = "f612d724-9454-4aab-be73-c48db4f9e3d7"
     _mount_flags = EnvironmentVerifier._mount_flags | {"usrquota"}
+
+
+def vps_ide_cutover_confirmed():
+    """Fail closed until the old service, supervisor and proxy are stopped."""
+    try:
+        for unit in ("judge-native.service",
+                     "judge-qa114-supervisor-7P46zBr3.service",
+                     "judge-private-proxy.socket"):
+            result = subprocess.run(
+                ["/usr/bin/systemctl", "show", unit,
+                 "-p", "LoadState", "-p", "ActiveState"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, timeout=5, check=False,
+                env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
+                cwd="/", close_fds=True,
+            )
+            if result.stderr or len(result.stdout) > 1024:
+                return False
+            fields = dict(line.split("=", 1) for line in
+                          result.stdout.decode("ascii").splitlines())
+            if fields.get("ActiveState") != "inactive":
+                return False
+            if fields.get("LoadState") == "loaded" and result.returncode == 0:
+                continue
+            # The session-scoped transient supervisor may disappear after stop.
+            if (unit == "judge-qa114-supervisor-7P46zBr3.service"
+                    and fields.get("LoadState") == "not-found"
+                    and result.returncode in (0, 1)):
+                continue
+            return False
+        return True
+    except Exception:
+        return False
+
+
+class VpsIdeEnvironmentVerifier(VpsEnvironmentVerifier):
+    """Explicit two-box IDE profile; legacy VPS verifier remains single-box."""
+
+    _supports_box1 = True
+
+    def _check_environment(self, *, allow_stale_markers=False):
+        return (
+            os.uname().nodename == "vpsre-4554655633"
+            and _command("/usr/bin/systemd-detect-virt").strip() == "kvm"
+            and vps_ide_cutover_confirmed() is True
+            and self._check_subids() is True
+            and super()._check_environment(
+                allow_stale_markers=allow_stale_markers
+            ) is True
+        )

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import re
 
+from sandbox.box_layout import BoxLayout
+
 
 class QuotaEvidenceError(RuntimeError):
     """Missing, malformed or unsafe quota evidence."""
@@ -16,6 +18,7 @@ class QuotaEvidence:
     inode_hard: int
     current_bytes: int
     current_inodes: int
+    sandbox_uid: int = 165536
 
     def matches_limits(
         self, *, disk_kib: int, inode_limit: int
@@ -38,7 +41,8 @@ class QuotaEvidence:
         )
 
 
-def parse_quota_evidence(data: bytes) -> QuotaEvidence:
+def parse_quota_evidence(data: bytes, *, box_id=0) -> QuotaEvidence:
+    layout = BoxLayout(box_id)
     if type(data) is not bytes or not 0 < len(data) <= 16384:
         raise QuotaEvidenceError("Invalid evidence size")
 
@@ -73,7 +77,7 @@ def parse_quota_evidence(data: bytes) -> QuotaEvidence:
 
     expected = {
         "DEVICE": "/dev/loop0",
-        "SANDBOX_UID": "165536",
+        "SANDBOX_UID": str(layout.sandbox_uid),
         "Q_GETFMT_RC": "0",
         "QUOTA_FORMAT": "4",
         "Q_GETINFO_RC": "0",
@@ -146,6 +150,7 @@ def parse_quota_evidence(data: bytes) -> QuotaEvidence:
         inode_hard=number("INODE_HARD"),
         current_bytes=number("CURRENT_BYTES"),
         current_inodes=number("CURRENT_INODES"),
+        sandbox_uid=layout.sandbox_uid,
     )
 
     if not (

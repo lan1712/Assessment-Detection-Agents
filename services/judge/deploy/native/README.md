@@ -155,3 +155,50 @@ remaining limitations.
 
 Independent security review and formal Security Gate approval
 remain required before accepting real submissions.
+
+## IDE two-box recovery VM candidate (#161)
+
+`ide_vm_entrypoint.py` is a synthetic-only launcher for the existing
+Judge-MVP VirtualBox profile (2 vCPU, 2 GiB). It is not a VPS deployment
+or an authorization for general student code. Run with the existing
+judge-runner account and the candidate's source directory on PYTHONPATH.
+Use one process, one persistent private ledger directory (0700, owned by
+judge-runner) and the same root-owned configuration for each restart.
+The key file is root:judge-runner 0640. The approved-digests file is a
+JSON list of SHA-256 values computed with
+`sandbox.ide_fixture_gate.fixture_digest` over the exact validated
+synthetic payloads, including their run IDs. Approve the fixtures before
+creating the manifest; do not regenerate IDs on restart.
+
+Example invocation (paths are operator-provisioned):
+
+    python ide_vm_entrypoint.py --ledger /private/session/ledger serve \
+        --schema /private/config/rc1.json \
+        --key-file /private/config/ide-key \
+        --approved-digests /private/config/approved-digests.json
+
+The listener is loopback-only on 18084. Only health, run and fence
+routes are exposed. Before listening, logs show READY for verified idle
+slots and HELD for slots with unresolved ledger claims. NOT_READY for
+an unheld slot prevents startup. With both slots HELD, GET/fence remain
+available, but health/ready is 503 and no sandbox is admitted.
+
+Offline recovery: stop the IDE service and verify the lifecycle lock is
+available. Inspect the actual ledger binding and confirm the named box
+has no sandbox, cgroup, residual metadata or quota usage. Do not clear
+any ledger/lock files manually. Invoke the recovery command as
+judge-runner, with the same ledger and the exact bound identity:
+
+    python ide_vm_entrypoint.py --ledger /private/session/ledger recover \
+        --run-id RUN_UUID --mode RUN_CODE --box-id 0 --clear-stale-markers
+
+The optional marker flag allows only validated active/quarantine
+markers after physical cleanup is confirmed; it does not perform
+Isolate cleanup or delete metadata. A dirty box, ambiguous binding or
+unknown marker requires separate operator investigation. The ledger
+retains the original digest and failed outcome, publishing RELEASED
+only after verification. Restart the same service/ledger to make that
+slot usable; unresolved reservations for other boxes remain held.
+The Worker must continue polling by original run_id and mode and must
+not replay an interrupted run. VM restart evidence and VPS migration
+approval are separate from this source change.
