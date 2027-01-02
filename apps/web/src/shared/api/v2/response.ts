@@ -31,7 +31,8 @@ export function reviewResult(data: ReviewResult): ReviewResult {
 function gradebookRow(row: GradebookRow): GradebookRow {
   if (!isUuid(row?.submission_id) || !isUuid(row.student_id) || typeof row.student_code !== 'string' ||
       !languages.includes(row.language) || !Number.isInteger(row.revision) || row.revision < 0 ||
-      typeof row.held !== 'boolean' || (row.can_regrade !== undefined && typeof row.can_regrade !== 'boolean')) return invalid()
+      typeof row.held !== 'boolean' || (row.can_regrade !== undefined && typeof row.can_regrade !== 'boolean') ||
+      (row.gemini_qa_viva !== undefined && typeof row.gemini_qa_viva !== 'boolean')) return invalid()
   const { submission_id, student_id, student_code, language, revision, held, status, proposed_score,
     final_score, risk, reason, max_similarity, blocker_code, publication_method } = row
   if ((proposed_score !== undefined && !isScore(proposed_score)) ||
@@ -44,6 +45,7 @@ function gradebookRow(row: GradebookRow): GradebookRow {
 
   const common = { submission_id, student_id, student_code, language, revision, held,
     ...(row.can_regrade !== undefined && { can_regrade: row.can_regrade }),
+    ...(row.gemini_qa_viva === true && { gemini_qa_viva: true }),
     ...(proposed_score !== undefined && { proposed_score }),
     ...(max_similarity !== undefined && { max_similarity }),
     ...(publication_method !== undefined && { publication_method }) }

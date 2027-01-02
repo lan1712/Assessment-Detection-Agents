@@ -882,6 +882,7 @@ const translations = {
   "Comparison evidence unavailable.": "Không có dữ liệu đối chiếu.",
   "Loading comparison…": "Đang tải dữ liệu đối chiếu…",
   "Viva questions": "Câu hỏi vấn đáp",
+  "Gemini QA · Review these questions and answers before using them.": "Gemini QA · Rà lại câu hỏi và đáp án trước khi sử dụng.",
   "Lecturer only · Sample questions and expected answers for the oral review.": "Chỉ giảng viên xem được · Câu hỏi mẫu và đáp án gợi ý để vấn đáp.",
   "Viva is not required.": "Không yêu cầu vấn đáp.",
   "Waiting for risk assessment.": "Đang chờ đánh giá rủi ro.",

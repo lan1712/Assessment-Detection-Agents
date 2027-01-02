@@ -5,6 +5,7 @@
   "triggers": { "crons": ["* * * * *"] },
   "main": "./worker.mjs",
   "vars": {
+    "GROUP11_QA_REPORTS": "max-subarray-v1",
     "GROUP11_SYNTHETIC_BATCH": "31f7f15d-44c3-4f04-a176-6e045092170a",
     "IDE_RUN_CONCURRENCY": "2",
     "QA114_RUN_TEST_SESSION": {

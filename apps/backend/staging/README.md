@@ -239,3 +239,13 @@ kết quả từ giây 60. Hết hạn đọc kết quả không xóa chỗ đan
 Xác nhận đến muộn trả chỗ và giữ nguyên kết quả đã ghi cho Student.
 
 Ca local trong `native-run.test.mjs` chạy với SQLite và Judge giả lập.
+
+## Kadane Viva QA
+
+The private regional Worker can generate Viva for the approved Kadane excerpt.
+Configure its staging-scoped Google verifier binding and set
+`GEMINI_VIVA_API_KEY` as a Cloudflare Secret. Set the main staging Worker's
+`GEMINI_VIVA_KADANE_QA` runtime variable to `1` only for an approved QA run.
+Cron claims a single job for the frozen QA submission. The owning Lecturer
+reads the stored evidence after reload, regardless of whether the run flag is
+still set. The sample does not affect grades.

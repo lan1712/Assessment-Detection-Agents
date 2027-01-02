@@ -1,3 +1,5 @@
+import { kadaneVivaJobKey } from './kadane-viva-job.mjs'
+import { importQaReport, reports } from './group11-qa-reports.mjs'
 import { advanceSimilarity } from './group11-similarity.mjs'
 import { query, found, json, check, id, iso, hash, fields, now, text } from './core.mjs'
 import { dispatchGrade, reserveGrades } from './native-grade.mjs'
@@ -79,7 +81,7 @@ export async function tick(db, judge) {
   for (const d of due) await grade(ctx, d, true)
   await dispatchGrade(ctx, judge)
   const pending = await ctx.all(
-    "SELECT b.* FROM batches b WHERE b.id<>? AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
+    "SELECT b.* FROM batches b WHERE b.id<>? AND NOT EXISTS(SELECT 1 FROM scans sc WHERE sc.batch_id=b.id AND sc.provider='GROUP11') AND EXISTS(SELECT 1 FROM frozen f WHERE f.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.submission_id=f.submission_id AND j.stage='JUDGE')) ORDER BY b.closed_at LIMIT 1",
     judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
@@ -97,6 +99,12 @@ export async function tick(db, judge) {
  (SELECT 1 FROM submissions s WHERE s.delivery_id=deliveries.id AND NOT EXISTS(SELECT 1 FROM current_publications p WHERE p.submission_id=s.id))`,
     )
     .run()
+  if (judge?.group11QaReports === 'max-subarray-v1' && judge.group11Key) {
+    for (const report of reports) {
+      try { await importQaReport(db, judge.group11Key, report) }
+      catch (err) { console.error('GROUP11_QA_IMPORT_FAILED',report.scan,err.message) }
+    }
+  }
   if (judge?.group11Batch && judge.group11Key) {
     try {
       await advanceSimilarity({DB: db, GROUP11_SYNTHETIC_BATCH: judge.group11Batch, GROUP11_SIMILARITY_KEY: judge.group11Key})
@@ -130,10 +138,13 @@ const reviewEvidence = `
     )
   )))`
 
+const qaVivaEvidence = `FROM jobs WHERE job_key='${kadaneVivaJobKey}' AND stage='VIVA'
+  AND state='SUCCEEDED' AND provider='GEMINI' AND json_extract(evidence_json,'$.purpose')='KADANE_QA'`
 const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.student_code,e.revision base_revision,
  e.proposed_cents,e.held,e.risk,e.ready,e.ai_feedback,p.final_cents,p.teacher_feedback,p.decision,
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
  sc.availability,sc.reason,sc.provider scan_provider,f.batch_id,
+ EXISTS(SELECT 1 ${qaVivaEvidence} AND submission_id=s.id) gemini_qa_viva,
  (EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='guard_revoked_evaluation')
    AND sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
    AND NOT EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND provider IS NOT 'MOCK')) mock_evidence,
@@ -199,6 +210,7 @@ export async function board(ctx, d) {
         revision: revision(r),
         held: !!r.held,
         can_regrade: !!canRegrade(r),
+        ...(r.gemini_qa_viva && r.risk !== 'high' && { gemini_qa_viva: true }),
         risk: r.risk ?? null,
         reason: r.reason ?? undefined,
         blocker_code: r.failure ? blocker(r.failure) : undefined,
@@ -235,6 +247,10 @@ export async function board(ctx, d) {
     })
   }
   if (op === 'GET /deliveries/:id/submissions/:id/viva') {
+    if (r.gemini_qa_viva && r.risk !== 'high') {
+      const qa = found(await one(`SELECT evidence_json ${qaVivaEvidence} AND submission_id=?`, sid))
+      return json(JSON.parse(qa.evidence_json).questions)
+    }
     check(r.ready && r.risk === 'high', 'NOT_FOUND', 404)
     const rows = await all(
       'SELECT question,expected_answer,evidence_lines FROM viva WHERE submission_id=? ORDER BY ordinal',

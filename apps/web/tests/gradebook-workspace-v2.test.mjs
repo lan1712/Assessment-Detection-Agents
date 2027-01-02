@@ -180,17 +180,18 @@ test('a changed preview never closes an assignment', async t => {
   assert.equal(writes.length, 0)
 })
 
-test('details load evidence only on demand and validate the selected peer', async t => {
+test('details load evidence only on demand and restore the sole peer automatically', async t => {
   const { reads, data } = await setup(t)
   data[book][0].risk = 'high'
   data[book][0].status = 'MEET_LECTURER'
   await click('Refresh gradebook')
   assert.ok(!reads.some(r => /source|pairs|viva/.test(r)))
   await click(link(0))
-  assert.deepEqual(reads.slice(-3), [detail + '/source', detail + '/pairs', detail + '/viva'])
-  assert.ok(button('Publish score').disabled)
-  await change('select[aria-label="Compare with"]', '0')
-  assert.equal(reads.at(-1), base + '/submissions/' + id(1002) + '/source')
+  const peerSource = base + '/submissions/' + id(1002) + '/source'
+  assert.deepEqual(reads.slice(-4).sort(), [detail + '/source', detail + '/pairs', detail + '/viva', peerSource].sort())
+  assert.equal(one('select[aria-label="Compare with"]').value, '0')
+  assert.ok(one('#matched-code .is-matched'))
+  assert.ok(one('#peer-code .is-matched'))
   assert.ok(button('Publish score').disabled)
   await click(one('input[type=checkbox]'))
   assert.ok(!button('Publish score').disabled)
@@ -1020,4 +1021,25 @@ test('a late preview is discarded if the lecturer switches deliveries', async t 
   assert.ok(old.aborted)
   assert.ok(!dialog())
   assert.equal(writes.length, 0)
+})
+
+test('a reopened Kadane QA review shows all stored Viva questions without assessed risk', async t => {
+  const questions = [[5,7], [6,6], [4,7]].map(([from_line,to_line],i) => ({
+    question: 'Kadane question ' + i, expected_answer: 'Reviewed answer ' + i, evidence_lines: [{ from_line,to_line }],
+  }))
+  const { reads, writes } = await setup(t, { view: 'similarity-viva', frozen: true,
+    query: entry + '&submission=' + id(1001), custom: {
+      [book]: [{...apiRow(1), status:'GRADING', risk: null, proposed_score: undefined, gemini_qa_viva: true}, apiRow(2)],
+      [detail + '/viva']: questions,
+    } })
+  assert.ok(reads.includes(detail + '/viva'))
+  assert.match(text(),/Gemini QA/)
+  const items=all('.v2-question')
+  assert.equal(items.length,3)
+  for (const [i,lines] of ['5–7','6','4–7'].entries()) {
+    assert.match(items[i].textContent,new RegExp('Kadane question '+i))
+    assert.match(items[i].textContent,new RegExp('Reviewed answer '+i))
+    assert.match(items[i].textContent,new RegExp('Source lines: '+lines))
+  }
+  assert.equal(writes.length,0)
 })
