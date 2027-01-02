@@ -59,7 +59,10 @@ export async function dispatchGeminiViva(ctx, settings) {
   } catch {
     return block('INVALID_EVIDENCE')
   }
-  const payload = JSON.stringify({model:report.model,source_sha256:current.source_sha256,questions:questions.length})
+  const payload = JSON.stringify({
+    model:report.model, source_sha256:current.source_sha256, questions:questions.length,
+    source_excerpt:{from_line,to_line},
+  })
   const guard = `EXISTS(SELECT 1 FROM jobs WHERE ${claimed}) AND EXISTS(
     SELECT 1 FROM evaluations WHERE submission_id=? AND revision=? AND risk='high' AND ready=0)`
   const bound = [job.id,lease,job.submission_id,current.revision]

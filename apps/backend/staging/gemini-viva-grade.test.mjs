@@ -75,6 +75,15 @@ for (const [language, source] of Object.entries(inputs)) {
     assert.equal(readiness.get('high',1).n,2)
     assert.equal(externalCalls,2)
 
+    const book = await fixture.call('teacher',path+'/gradebook')
+    assert.equal(book.status,200)
+    assert.deepEqual(book.body.find(row=>row.submission_id===submission).viva_source_excerpt,{from_line:2,to_line:2})
+    const pairs = await fixture.call('teacher',path+'/submissions/'+submission+'/pairs')
+    assert.equal(pairs.status,200)
+    assert.equal(pairs.body.pairs[0].percent,100)
+    const full = [{from_line:1,to_line:source.split('\n').length}]
+    assert.deepEqual(pairs.body.pairs[0].left_lines,full)
+    assert.deepEqual(pairs.body.pairs[0].right_lines,full)
     const viva = path+'/submissions/'+submission+'/viva'
     assert.deepEqual((await fixture.call('teacher',viva)).body,questions)
     assert.equal((await fixture.call('alice',viva)).status,403)

@@ -27,9 +27,6 @@ export async function processBatch(ctx, batch) {
     if (!group.length) continue
     const solo = group.length === 1
     const approved = row => vivaSample(ctx.judge?.viva?.samples, row.delivery_id, lang, row.source_sha256)
-    const rangesFor = (row, identical) => identical && approved(row)
-      ? [{from_line:approved(row).from_line,to_line:approved(row).to_line}]
-      : matchedCalculation(row, lang)
     const evidenceBySubmission = new Map()
     const duplicates = new Set()
     for (const a of group)
@@ -43,8 +40,12 @@ export async function processBatch(ctx, batch) {
         for (const b of group.slice(i + 1)) {
           const identical = normalize(a.source_code) === normalize(b.source_code)
           const percent = identical ? 10000 : 6500
-          const left = rangesFor(a, identical)
-          const right = rangesFor(b, identical)
+          const sameApprovedSource = approved(a) && a.source_code === b.source_code
+          const fullRange = sameApprovedSource
+            ? [{ from_line: 1, to_line: a.source_code.replace(/\r?\n$/, '').split(/\r?\n/).length }]
+            : null
+          const left = fullRange ?? matchedCalculation(a, lang)
+          const right = fullRange ?? matchedCalculation(b, lang)
           if (left.length && right.length) {
             evidenceBySubmission.set(a.submission_id, left)
             evidenceBySubmission.set(b.submission_id, right)
