@@ -1,3 +1,4 @@
+import { dispatchGeminiViva } from './gemini-viva-grade.mjs'
 import { kadaneVivaJobKey } from './kadane-viva-job.mjs'
 import { importQaReport, reports } from './group11-qa-reports.mjs'
 import { advanceSimilarity } from './group11-similarity.mjs'
@@ -85,6 +86,7 @@ export async function tick(db, judge) {
     judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
+  await dispatchGeminiViva(ctx, judge?.viva)
   await ctx
     .q(
       `INSERT INTO decisions
