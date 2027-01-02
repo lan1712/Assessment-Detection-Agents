@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { generateKadaneViva } from './gemini-viva-qa.mjs'
+import { generateApprovedViva, generateKadaneViva } from './gemini-viva-qa.mjs'
+import { hash } from './core.mjs'
 
 const excerpt = [
   '    if not nums:',
@@ -20,6 +21,46 @@ const config = (billing, verifiedKey = key) => ({
   GEMINI_VIVA_KEY_ID: '12345678-1234-1234-1234-123456789abc',
   GEMINI_VIVA_API_KEY: key,
   GEMINI_VIVA_GCP: { fetch: async url => Response.json(url.endsWith('/billingInfo') ? billing : { keyString: verifiedKey }) },
+})
+
+test('approved regression excerpts pair Gemini questions with verified C++ and Python answers', async () => {
+  const cppExcerpt = [
+    'int longest_run(const std::vector<int>& values) {',
+    '    if (values.empty()) return 0;',
+    '    int current = 1, best = 1;',
+    '    for (std::size_t i = 1; i < values.size(); ++i) {',
+    '        current = values[i] > values[i - 1] ? current + 1 : 1;',
+    '        if (current > best) best = current;',
+    '    }',
+    '    return best;',
+  ].join('\n')
+  const fixtures = [
+    {language:'cpp', from_line:4, to_line:11, excerpt:cppExcerpt, line:8,
+      answer:/\b3\b.*\b4\b/},
+    {language:'python', from_line:2, to_line:8, excerpt, line:6,
+      answer:/x > current \+ x.*current < 0/},
+  ]
+  for (const {line, answer, ...payload} of fixtures) {
+    const {excerpt, ...scope} = payload
+    const env = {...config({billingEnabled:false}),
+      GEMINI_VIVA_APPROVED_EXCERPTS:[{...scope, excerpt_sha256:await hash(excerpt)}]}
+    const questions = ['First Gemini question?', 'Second Gemini question?'].map(question=>({
+      question, expected_answer:'Gemini answer', evidence_lines:[{from_line:line,to_line:line}],
+    }))
+    const response = await generateApprovedViva(new Request('https://gemini.internal/internal/viva/approved', {
+      method:'POST', body:JSON.stringify(payload),
+    }), env, async (_url, init) => {
+      const body = JSON.parse(init.body)
+      assert.equal(body.generationConfig.responseJsonSchema.maxItems, 2)
+      assert.match(body.systemInstruction.parts[0].text, /Do not repeat/)
+      return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(questions)}]}}]})
+    })
+    assert.equal(response.status,200)
+    const report = await response.json()
+    assert.deepEqual(report.questions.slice(1),questions)
+    assert.deepEqual(report.questions[0].evidence_lines,[{from_line:line,to_line:line}])
+    assert.match(report.questions[0].expected_answer,answer)
+  }
 })
 
 test('Kadane Viva fails closed on an unexpected source, billing or a mismatched key', async () => {
