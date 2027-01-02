@@ -36,15 +36,15 @@ test('approved regression excerpts pair Gemini questions with verified C++ and P
   ].join('\n')
   const fixtures = [
     {language:'cpp', from_line:4, to_line:11, excerpt:cppExcerpt, line:8,
-      answer:/\b3\b.*\b4\b/},
+      answer:/\b3\b.*\b4\b/, geminiLines:[5,9]},
     {language:'python', from_line:2, to_line:8, excerpt, line:6,
-      answer:/x > current \+ x.*current < 0/},
+      answer:/x > current \+ x.*current < 0/, geminiLines:[7]},
   ]
-  for (const {line, answer, ...payload} of fixtures) {
+  for (const {line, answer, geminiLines, ...payload} of fixtures) {
     const {excerpt, ...scope} = payload
     const env = {...config({billingEnabled:false}),
       GEMINI_VIVA_APPROVED_EXCERPTS:[{...scope, excerpt_sha256:await hash(excerpt)}]}
-    const questions = [payload.from_line,line+1].map((evidence,i)=>({
+    const questions = geminiLines.map((evidence,i)=>({
       question:'Gemini question '+i+'?', expected_answer:'Gemini answer',
       evidence_lines:[{from_line:evidence,to_line:evidence}],
     }))
@@ -53,17 +53,24 @@ test('approved regression excerpts pair Gemini questions with verified C++ and P
     })
     const respond = rows => async (_url, init) => {
       const body = JSON.parse(init.body)
-      assert.equal(body.generationConfig.responseJsonSchema.maxItems, 2)
+      assert.equal(body.generationConfig.responseJsonSchema.minItems, questions.length)
+      assert.equal(body.generationConfig.responseJsonSchema.maxItems, questions.length)
       assert.match(body.systemInstruction.parts[0].text, /Do not repeat/)
       return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(rows)}]}}]})
     }
     const response = await generateApprovedViva(approved(), env, respond(questions))
     assert.equal(response.status,200)
     const report = await response.json()
-    assert.deepEqual(report.questions.slice(1),questions)
+    assert.equal(report.questions.length,3)
+    assert.deepEqual(report.questions.slice(-questions.length),questions)
     assert.deepEqual(report.questions[0].evidence_lines,[{from_line:line,to_line:line}])
     assert.match(report.questions[0].expected_answer,answer)
-    const overlapping = [{...questions[0],evidence_lines:[{from_line:line,to_line:line}]},questions[1]]
+    if (payload.language === 'python') {
+      assert.match(report.questions[1].expected_answer,/\[-5\].*trả âm vô cùng thay vì -5/)
+      assert.match(report.questions[1].expected_answer,/phép cập nhật best xét cả phần tử đầu tiên/)
+      assert.deepEqual(report.questions[1].evidence_lines,[{from_line:4,to_line:5},{from_line:7,to_line:8}])
+    }
+    const overlapping = [{...questions[0],evidence_lines:[{from_line:line,to_line:line}]},...questions.slice(1)]
     const invalid = await generateApprovedViva(approved(), env, respond(overlapping))
     assert.equal(invalid.status,502)
     assert.deepEqual(await invalid.json(),{code:'INVALID_EVIDENCE'})
