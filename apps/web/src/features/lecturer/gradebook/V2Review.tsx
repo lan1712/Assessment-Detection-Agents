@@ -92,6 +92,11 @@ export function V2Review({ api, delivery, row, rows, beginDecision, guard }: Pro
     </div>
     <Panel title={ui('Viva questions')} description={ui('Lecturer only · Sample questions and expected answers for the oral review.')}>
       {row.gemini_qa_viva && <p>{ui('Gemini QA · Review these questions and answers before using them.')}</p>}
+      {row.viva_source_excerpt && <p>{ui('Source excerpt used to generate Viva:')} {ui('Lines')} {
+        row.viva_source_excerpt.from_line === row.viva_source_excerpt.to_line
+          ? row.viva_source_excerpt.from_line
+          : row.viva_source_excerpt.from_line + '–' + row.viva_source_excerpt.to_line
+      }</p>}
       {!hasViva ? <p>{row.risk || row.reason === 'NO_PEER' ? ui('Viva is not required.') : ui('Waiting for risk assessment.')}</p>
         : viva.error ? <p role="alert">{ui('Viva evidence is incomplete or unavailable. Refresh the gradebook.')}</p>
         : !viva.value ? <p role="status">{ui('Loading questions…')}</p>

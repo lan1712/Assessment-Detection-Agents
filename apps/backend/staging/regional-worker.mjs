@@ -1,10 +1,11 @@
-import { generateKadaneViva } from './gemini-viva-qa.mjs'
+import { generateApprovedViva, generateKadaneViva } from './gemini-viva-qa.mjs'
 import { generate } from './gemini105.mjs'
 
 // Only the staging API can invoke this Worker via a private service binding.
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname
+    if (path === '/internal/viva/approved') return generateApprovedViva(request, env)
     if (path === '/internal/viva/kadane-qa') return generateKadaneViva(request, env)
     if (path !== '/internal/test-drafts') return new Response(null, { status: 404 })
     if (request.method !== 'POST') return new Response(null, { status: 405 })

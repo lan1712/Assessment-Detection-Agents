@@ -889,6 +889,7 @@ const translations = {
   "Viva evidence is incomplete or unavailable. Refresh the gradebook.": "Dữ liệu vấn đáp thiếu hoặc không khả dụng. Hãy làm mới bảng điểm.",
   "Loading questions…": "Đang tải câu hỏi…",
   "Expected answer:": "Đáp án gợi ý:",
+  "Source excerpt used to generate Viva:": "Đoạn mã dùng để sinh Viva:",
   "Source lines:": "Dòng mã nguồn:",
   "Regrade submission?": "Chấm lại bài nộp?",
   "Confirm regrade": "Xác nhận chấm lại",

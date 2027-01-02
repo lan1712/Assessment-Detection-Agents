@@ -1,3 +1,4 @@
+import { dispatchGeminiViva } from './gemini-viva-grade.mjs'
 import { kadaneVivaJobKey } from './kadane-viva-job.mjs'
 import { importQaReport, reports } from './group11-qa-reports.mjs'
 import { advanceSimilarity } from './group11-similarity.mjs'
@@ -85,6 +86,7 @@ export async function tick(db, judge) {
     judge?.group11Batch ?? '',
   )
   for (const batch of pending) await processBatch(ctx, batch)
+  await dispatchGeminiViva(ctx, judge?.viva)
   await ctx
     .q(
       `INSERT INTO decisions
@@ -145,6 +147,11 @@ const selectScores = `SELECT s.id submission_id,s.language,s.student_id,u.studen
  (SELECT max(revision) FROM decisions WHERE submission_id=s.id) last_revision,
  sc.availability,sc.reason,sc.provider scan_provider,f.batch_id,
  EXISTS(SELECT 1 ${qaVivaEvidence} AND submission_id=s.id) gemini_qa_viva,
+ (SELECT json_extract(j.evidence_json,'$.source_excerpt') FROM jobs j
+   WHERE j.job_key='VIVA:'||s.id AND j.submission_id=s.id AND j.stage='VIVA'
+   AND j.provider='GEMINI' AND j.state='SUCCEEDED'
+   AND json_extract(j.evidence_json,'$.source_sha256')=s.source_sha256
+   AND j.generation=(SELECT max(n.generation) FROM jobs n WHERE n.job_key=j.job_key)) viva_source_excerpt,
  (EXISTS(SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='guard_revoked_evaluation')
    AND sc.provider='MOCK' AND EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND stage='ASSESS' AND provider='MOCK')
    AND NOT EXISTS(SELECT 1 FROM jobs WHERE submission_id=s.id AND provider IS NOT 'MOCK')) mock_evidence,
@@ -211,6 +218,7 @@ export async function board(ctx, d) {
         held: !!r.held,
         can_regrade: !!canRegrade(r),
         ...(r.gemini_qa_viva && r.risk !== 'high' && { gemini_qa_viva: true }),
+        ...(r.ready && r.viva_source_excerpt && { viva_source_excerpt: JSON.parse(r.viva_source_excerpt) }),
         risk: r.risk ?? null,
         reason: r.reason ?? undefined,
         blocker_code: r.failure ? blocker(r.failure) : undefined,

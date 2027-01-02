@@ -249,3 +249,20 @@ Configure its staging-scoped Google verifier binding and set
 Cron claims a single job for the frozen QA submission. The owning Lecturer
 reads the stored evidence after reload, regardless of whether the run flag is
 still set. The sample does not affect grades.
+
+
+## Staging Gemini Viva for approved high-risk synthetic work
+
+Add a sample in `GEMINI_VIVA_APPROVED_SAMPLES` on the staging app Worker
+with delivery ID, language, exact UTF-8 source SHA-256 and a one-based line
+range (`from_line`, `to_line`). Add the matching scope to
+`GEMINI_VIVA_APPROVED_EXCERPTS` on the private regional Worker with language,
+the same line numbers and the SHA-256 of just that LF-joined excerpt.
+Provision the synthetic exercise and selected tests before adding the sample.
+
+The staging simulator identifies the high-risk case with identical approved
+submissions in the frozen batch. Judge, Static, Assessment and Similarity in
+this flow are explicitly MOCK. Only the private regional Worker invokes Gemini.
+A VIVA job gets one attempt. The evaluation stays unready until validated
+questions and evidence lines are persisted. A blocked job requires investigation;
+the Worker never publishes score or issues another inference automatically.

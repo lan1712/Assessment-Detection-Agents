@@ -2091,6 +2091,15 @@
                           "PUBLISHED"
                         ]
                       },
+                      "viva_source_excerpt": {
+                        "type": "object",
+                        "description": "One-based source range used by the completed Gemini Viva job, available to the owning lecturer.",
+                        "required": ["from_line", "to_line"],
+                        "properties": {
+                          "from_line": {"type": "integer", "minimum": 1},
+                          "to_line": {"type": "integer", "minimum": 1}
+                        }
+                      },
                       "gemini_qa_viva": {
                         "type": "boolean",
                         "description": "An existing Gemini Viva QA report is available to the owning lecturer."

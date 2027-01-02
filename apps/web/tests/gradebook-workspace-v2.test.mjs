@@ -1043,3 +1043,20 @@ test('a reopened Kadane QA review shows all stored Viva questions without assess
   }
   assert.equal(writes.length,0)
 })
+
+test('full-file similarity is displayed separately from the Gemini Viva excerpt', async t => {
+  const sourceCode = { language: 'cpp', source_code: 'first\nsecond\nthird' }
+  const matched = [{ from_line: 1, to_line: 3 }]
+  const { writes } = await setup(t, { frozen: true, query: entry + '&submission=' + id(1001), custom: {
+    [book]: [{ ...apiRow(1), status: 'MEET_LECTURER', risk: 'high',
+      viva_source_excerpt: { from_line: 2, to_line: 3 } }, apiRow(2)],
+    [detail + '/source']: sourceCode,
+    [base + '/submissions/' + id(1002) + '/source']: sourceCode,
+    [detail + '/pairs']: { availability: 'AVAILABLE',
+      pairs: [{ ...pair, percent: 100, left_lines: matched, right_lines: matched }] },
+  } })
+  assert.equal(all('#matched-code .is-matched').length,3)
+  assert.equal(all('#peer-code .is-matched').length,3)
+  assert.match(text(),/Source excerpt used to generate Viva: Lines 2–3/)
+  assert.deepEqual(writes,[])
+})

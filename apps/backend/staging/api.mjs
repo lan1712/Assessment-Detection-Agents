@@ -1,3 +1,4 @@
+import { vivaSample } from './gemini-viva-grade.mjs'
 import {
   query,
   writeContext,
@@ -175,7 +176,9 @@ async function studentEndpoint(ctx, d) {
     )
   }
   if (op.endsWith('/runs')) return usesIdeQueue(ctx.judge, d) ? enqueueIdeRun(ctx, d) : startRun(ctx, d)
-  check(variant(d.statement, b.language, source) >= 0, 'SYNTHETIC_SAMPLE_REQUIRED', 422)
+  const sourceHash = await hash(source)
+  check(variant(d.statement, b.language, source) >= 0 ||
+    vivaSample(ctx.judge?.viva?.samples, d.id, b.language, sourceHash), 'SYNTHETIC_SAMPLE_REQUIRED', 422)
   const sid = id()
   const insert = q(
     'INSERT INTO submissions(id,delivery_id,student_id,revision_id,language,source_code,source_sha256,accepted_at) VALUES(?,?,?,?,?,?,?,unixepoch())',
@@ -185,7 +188,7 @@ async function studentEndpoint(ctx, d) {
     d.revision_id,
     b.language,
     source,
-    await hash(source),
+    sourceHash,
   )
   return save([insert], { submission_id: sid, language: b.language }, 201, sid)
 }
