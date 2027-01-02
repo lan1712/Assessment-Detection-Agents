@@ -44,22 +44,29 @@ test('approved regression excerpts pair Gemini questions with verified C++ and P
     const {excerpt, ...scope} = payload
     const env = {...config({billingEnabled:false}),
       GEMINI_VIVA_APPROVED_EXCERPTS:[{...scope, excerpt_sha256:await hash(excerpt)}]}
-    const questions = ['First Gemini question?', 'Second Gemini question?'].map(question=>({
-      question, expected_answer:'Gemini answer', evidence_lines:[{from_line:line,to_line:line}],
+    const questions = [payload.from_line,line+1].map((evidence,i)=>({
+      question:'Gemini question '+i+'?', expected_answer:'Gemini answer',
+      evidence_lines:[{from_line:evidence,to_line:evidence}],
     }))
-    const response = await generateApprovedViva(new Request('https://gemini.internal/internal/viva/approved', {
+    const approved = () => new Request('https://gemini.internal/internal/viva/approved', {
       method:'POST', body:JSON.stringify(payload),
-    }), env, async (_url, init) => {
+    })
+    const respond = rows => async (_url, init) => {
       const body = JSON.parse(init.body)
       assert.equal(body.generationConfig.responseJsonSchema.maxItems, 2)
       assert.match(body.systemInstruction.parts[0].text, /Do not repeat/)
-      return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(questions)}]}}]})
-    })
+      return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(rows)}]}}]})
+    }
+    const response = await generateApprovedViva(approved(), env, respond(questions))
     assert.equal(response.status,200)
     const report = await response.json()
     assert.deepEqual(report.questions.slice(1),questions)
     assert.deepEqual(report.questions[0].evidence_lines,[{from_line:line,to_line:line}])
     assert.match(report.questions[0].expected_answer,answer)
+    const overlapping = [{...questions[0],evidence_lines:[{from_line:line,to_line:line}]},questions[1]]
+    const invalid = await generateApprovedViva(approved(), env, respond(overlapping))
+    assert.equal(invalid.status,502)
+    assert.deepEqual(await invalid.json(),{code:'INVALID_EVIDENCE'})
   }
 })
 
